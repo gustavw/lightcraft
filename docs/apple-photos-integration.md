@@ -1,7 +1,7 @@
 # Apple Photos integration: design (Phase 0)
 
-- **Status:** approved 2026-12-30. Phase 1 is built (`crates/photokit`, `tools/photos-test-app.sh`) and passes its automated
-  tests; its two runs by the user (section 10, step 6) remain.
+- **Status:** approved 2026-12-30. Phase 1 is done (`crates/photokit`, `tools/photos-test-app.sh`): its automated tests
+  pass, and the user reported on 2026-12-30 that the runs of section 10, step 6 worked.
 - **Specification:** [APPLE_PHOTOS_SPEC.md](../APPLE_PHOTOS_SPEC.md). Section numbers below refer to it.
 - **Evidence labels:** *tested* = run on this Mac; *read* = seen in code, SDK headers or Apple's documentation;
   *open* = needs a live test in the test account.

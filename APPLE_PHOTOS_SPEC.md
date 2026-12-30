@@ -3,7 +3,7 @@
 - **Status:** draft 2, 2026-12-30. Replaces the original specification.
 - **Branch:** `apple_photos`
 - **Design:** [docs/apple-photos-integration.md](docs/apple-photos-integration.md) (Phase 0, approved)
-- **Next step:** the user's test runs that finish Phase 1 (section 10).
+- **Next step:** Phase 2, browsing the library (section 10).
 
 MUST, SHOULD and MAY are used as in RFC 2119. `AGENTS.md` applies to all work. Section 3 takes precedence over every
 functional requirement.
