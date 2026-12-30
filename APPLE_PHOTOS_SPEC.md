@@ -112,6 +112,9 @@ The guard therefore uses the checks below, in this order. Every check fails clos
 similar photos, sharp and blurred photos, different dates, GPS and other metadata, edited and unedited photos, favourites,
 albums and nested folders.
 
+`tools/apple_photos_testset.py` downloads, derives and verifies the files. Favourites, albums and edits are made in the
+test library itself.
+
 Assets MUST be our own, synthetic, public domain, or explicitly provided for this purpose. Provenance is recorded. None
 may come from the user's library.
 
@@ -174,14 +177,21 @@ This is a design requirement, equal in weight to the functional ones.
 
 ### 5.2 Branch workflow
 
-- `main` follows upstream's `release` branch and holds no feature work. The fork already has a daily sync job.
-- Feature work happens only on `apple_photos`.
-- Merge `main` into `apple_photos` after each upstream release. Merge, do not rebase.
-- Enable `git rerere` so repeated conflicts are resolved the same way.
+Remotes: `origin` is the fork `gustavw/lightcraft`, `upstream` is `storytold/lightcraft`, and `vmax77` holds the
+reference branch (section 4.2).
+
+- Feature work happens only on `apple_photos`. The fork's `main` holds no work of its own.
+- The base is upstream's `release` branch. After each upstream release:
+  `git fetch upstream release && git merge upstream/release`. Merge, do not rebase.
+- `git rerere` is enabled so repeated conflicts are resolved the same way.
 - After each merge, run `cargo xtask ci --quick`, the Apple Photos tests and the footprint check from rule 3.
 - An upstream pull request is prepared on its own branch from upstream `main`, small and independent.
 
-The sync job runs only in `vmax77/lightcraft`. A fork under another account needs its own.
+### 5.3 HEIC
+
+Apple Photos libraries are largely HEIC, so this fork turns the `heif` feature on by default in `apps/lightcraft` and
+`apps/lightcraft-cli` (one line each). Upstream leaves it off because HEVC patents are the distributor's decision.
+Review that before distributing builds to others, and do not include this change in upstream pull requests.
 
 ## 6. Architecture
 
@@ -335,7 +345,6 @@ Rendering a 45 MP raw at 100 % takes about 5 s upstream today. Improving that is
 
 | Decision | Owner | Needed before |
 |---|---|---|
-| Which GitHub account holds the fork | User | First push |
 | Name and creation of the test account | User | Phase 1 |
 | Stable signing certificate for test builds | User | Phase 1 |
 | Whether and when to propose parts upstream | User, then upstream maintainers | After Phase 3 |
