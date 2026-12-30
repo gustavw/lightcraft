@@ -2,6 +2,7 @@
 
 - **Status:** approved 2026-12-30. Phase 1 is done (`crates/photokit`, `tools/photos-test-app.sh`): its automated tests
   pass, and the user reported on 2026-12-30 that the runs of section 10, step 6 worked.
+  Browsing (Phase 2) is built and tested on the stand-in library only; see section 11.
 - **Specification:** [APPLE_PHOTOS_SPEC.md](../APPLE_PHOTOS_SPEC.md). Section numbers below refer to it.
 - **Evidence labels:** *tested* = run on this Mac; *read* = seen in code, SDK headers or Apple's documentation;
   *open* = needs a live test in the test account.
@@ -93,8 +94,8 @@ One check at the command entry point (`Session::execute`) looks at whether the o
 | Albums | Mapped to Apple Photos albums |
 | Import, move, rename, relink, Trash, sidecar writes, folder tools, missing photos | Refused, with a reason |
 
-New commands not on a list are refused until classified, so an upstream update cannot add an unsafe one unnoticed.
-A test lists every registered command and fails when one is unclassified.
+Commands not on the list of allowed ones are refused, so an upstream update cannot add an unsafe one unnoticed. While
+the integration is read-only (Phase 2), the list is: looking, finding, choosing, and picks, rejects and colour labels.
 
 ## 4. Safety guard
 
@@ -180,3 +181,25 @@ are reused as they are.
 6. The user runs the application once in the test account, and once in the normal account, where it must refuse.
 
 Step 6 in the normal account runs only after the automated tests show that refusal happens before any PhotoKit call.
+
+## 11. Phase 2 as built
+
+| Part | Where |
+|---|---|
+| Metadata, albums, changes and pictures from PhotoKit | `crates/photokit/src/imp.rs` |
+| Companion library, catalog changes, allowed commands, the thread that owns the photo library | `crates/engine/src/apple_photos_live/` |
+| Menu item, activity row, pictures for what is on screen | `crates/ui-egui/src/photos_live.rs` |
+
+Choices made while building:
+
+- An asset's identifier is part of its record's path, so no second list can disagree with the catalog.
+- A RAW+JPEG pair is one photo, shown under its raw file's name. The picture is the one Photos shows.
+- Photos hidden in Apple Photos are left out. Favourites are shown as an album.
+- A photo deleted in Apple Photos goes to Recently Deleted here, and comes back with its marks if it is recovered.
+- Changes are found by asking for the change token every 3 seconds, not with an observer.
+- Capture times are shown in this Mac's time zone. PhotoKit gives the moment, not the camera's zone.
+- Camera, lens and exposure are empty until the original has been read. PhotoKit does not give them.
+- Stand-in pictures are 1,440 pixels on the long edge and take at most 2 GB.
+
+Not built yet, and needed before Phase 2 is done: the cache for originals (FR-09), and a mark for photos whose original is
+only in iCloud (FR-01). No PhotoKit call added in this phase has run against a real library yet.

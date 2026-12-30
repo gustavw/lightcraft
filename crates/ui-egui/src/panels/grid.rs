@@ -879,6 +879,9 @@ pub(crate) fn request_thumb_with(app: &mut LightcraftApp, id: PhotoId, size: usi
     {
         return;
     }
+    if crate::photos_live::waits_for_picture(app, id) {
+        return;
+    }
     let Some(job) = app.session.thumb_job(id, size) else { return };
     #[cfg(test)]
     {

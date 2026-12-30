@@ -1,0 +1,93 @@
+//! Apple Photos in the window, on a stand-in library.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use lightcraft_engine::Session;
+use lightcraft_engine::apple_photos_live::LIBRARY_NAME;
+use lightcraft_engine::apple_photos_live::worker::Live;
+use lightcraft_photokit::Library;
+use lightcraft_photokit::standin::{Cloud, Shared, TestAccount};
+use serde_json::json;
+
+use crate::headless::Headless;
+use crate::render::Slot;
+use crate::{LightcraftApp, Services};
+
+struct Dir(PathBuf);
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn picture() -> Vec<u8> {
+    let image = lightcraft_raster::Rgba8 { width: 60, height: 40, data: vec![[200, 90, 30, 255]; 60 * 40] };
+    lightcraft_codecs::encode_png(&lightcraft_codecs::EncodeImage::rgba8(&image), &Default::default()).unwrap()
+}
+
+/// The app on a new companion library, whose Photos hold three photos: the last has no picture.
+fn app(name: &str) -> (Dir, Shared, Headless) {
+    let dir = std::env::temp_dir().join(format!("lc-ui-photos-live-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let host = TestAccount(dir.clone());
+    let photos = Shared::registered(&host);
+    photos.edit(|l| {
+        for name in ["a.jpg", "b.RW2", "c.RW2"] {
+            l.add(name, b"", Cloud::OnThisMac);
+        }
+        l.items[0].picture = picture();
+        l.items[1].picture = picture();
+    });
+    let mut session = Session::new().with_fs();
+    session.open_library(dir.join("own"), false).unwrap();
+    let mut app = LightcraftApp::new(session, Services::default());
+    let library = photos.clone();
+    app.photos_live.start = Some(Box::new(move |token, stand_ins, wake| {
+        let (host, library) = (host.clone(), library.clone());
+        Live::start(move || Library::open(&host, || library), token, stand_ins, wake)
+    }));
+    let mut h = Headless::new(app, [1200.0, 800.0], 1.0);
+    h.app.run("app.openLibrary", json!({"path": dir.join(LIBRARY_NAME).to_string_lossy()})).unwrap();
+    (Dir(dir), photos, h)
+}
+
+fn pictures(h: &Headless) -> usize {
+    h.app.session.catalog.photos().filter(|p| h.app.renderer.textures.contains_key(&Slot::Thumb(p.id))).count()
+}
+
+#[test]
+fn the_grid_shows_the_pictures_photos_gives() {
+    let (_dir, photos, mut h) = app("grid");
+    assert!(h.step_until(Duration::from_secs(20), |h| pictures(h) == 2), "{} pictures", pictures(&h));
+    assert_eq!(h.app.session.catalog.photos().count(), 3);
+    assert!(h.app.session.activity.list().is_empty(), "the row goes when Photos has been read");
+    let warned = h.app.session.catalog.photos().filter(|p| crate::thumb::offline_original(&h.app, p).is_some()).count();
+    assert_eq!(warned, 0, "an original that stays in Photos is not offline");
+
+    // taken in while the window is open
+    photos.edit(|l| {
+        l.add("d.jpg", b"", Cloud::OnThisMac);
+        l.items[3].picture = picture();
+    });
+    assert!(h.step_until(Duration::from_secs(20), |h| pictures(h) == 3), "{} pictures", pictures(&h));
+
+    // back in the user's own library, nothing of this goes on
+    let own = _dir.0.join("own");
+    h.app.run("app.openLibrary", json!({"path": own.to_string_lossy()})).unwrap();
+    h.step();
+    assert!(!crate::photos_live::is_open(&h.app) && h.app.session.catalog.is_empty());
+}
+
+#[test]
+fn a_refusal_is_said_and_shows_nothing() {
+    let (dir, photos, mut h) = app("refusal");
+    photos.edit(|l| l.albums.clear());
+    assert!(h.step_until(Duration::from_secs(20), |h| h.app.ui.toast.is_some()));
+    let text = h.app.ui.toast.as_ref().map(|t| t.0.clone()).unwrap_or_default();
+    assert!(text.contains("Apple Photos"), "{text}");
+    assert_eq!(h.app.session.catalog.photos().count(), 0);
+    drop(dir);
+}

@@ -46,6 +46,7 @@ pub mod missing_count;
 mod missing_sweep;
 pub mod motion;
 pub mod panels;
+pub mod photos_live;
 pub mod pick;
 pub mod recheck;
 pub mod region;
@@ -338,6 +339,7 @@ pub struct LightcraftApp {
     /// `library.missing` requests from the control channel and the check that answers them on a
     /// worker thread ([`missing_sweep`]).
     pub(crate) missing: missing_sweep::State,
+    pub photos_live: photos_live::State,
     /// Modifiers announced for synthetic input (held from a button down to its release). This is
     /// only the app's synthetic ownership; the real host state is tracked separately in
     /// `host_mods`, so a canceled synthetic gesture never clears a physically held key.

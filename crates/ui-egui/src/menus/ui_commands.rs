@@ -331,6 +331,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ("app.settings", "Settings…", Some("Cmd+,"), "Edit"),
     ("app.newLibrary", "New Library…", None, "File"),
     ("app.openLibrary", "Open Library…", Some("Cmd+O"), "File"),
+    (crate::photos_live::OPEN, "Browse Apple Photos", None, "File"),
     ("app.recentLibraries", "Recent Libraries", None, ""),
     ("app.clearRecentLibraries", "Clear Recent Libraries", None, ""),
     // Settings ▸ Display

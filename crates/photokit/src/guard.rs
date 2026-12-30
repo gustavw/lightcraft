@@ -156,6 +156,20 @@ fn check_process(host: &impl Host) -> Result<Account, Refusal> {
     Ok(account)
 }
 
+/// Checks 1 to 3 alone: whether opening the library is worth trying. Touches no PhotoKit.
+pub fn preflight(host: &impl Host) -> Result<(), Refusal> {
+    registered(host).map(drop)
+}
+
+fn registered(host: &impl Host) -> Result<(Account, Setup), Refusal> {
+    let account = check_process(host)?;
+    let setup = read_setup(&account)?.ok_or_else(|| Refusal::Setup("run setup first".into()))?;
+    if setup.marker_id.is_none() {
+        return Err(Refusal::Setup("setup was not finished".into()));
+    }
+    Ok((account, setup))
+}
+
 fn setup_file(account: &Account) -> PathBuf {
     account.home.join("Library/Application Support").join(TEST_BUNDLE).join("guard.json")
 }
@@ -280,11 +294,7 @@ impl WritePass<'_> {
 impl<P: PhotosLibrary> Library<P> {
     /// Checks 1 to 5. `photos` is called only after 1 to 3 have passed.
     pub fn open(host: &impl Host, photos: impl FnOnce() -> P) -> Result<Self, Refusal> {
-        let account = check_process(host)?;
-        let setup = read_setup(&account)?.ok_or_else(|| Refusal::Setup("run setup first".into()))?;
-        if setup.marker_id.is_none() {
-            return Err(Refusal::Setup("setup was not finished".into()));
-        }
+        let (account, setup) = registered(host)?;
         let mut photos = photos();
         full_access(&mut photos)?;
         check_library(&photos, &setup)?;

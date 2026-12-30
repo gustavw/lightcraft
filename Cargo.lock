@@ -6223,6 +6223,7 @@ dependencies = [
  "lightcraft-gpu",
  "lightcraft-merge",
  "lightcraft-meta",
+ "lightcraft-photokit",
  "lightcraft-pipeline",
  "lightcraft-preview",
  "lightcraft-raster",

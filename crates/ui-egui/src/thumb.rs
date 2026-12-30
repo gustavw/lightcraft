@@ -572,6 +572,9 @@ fn failure_mark(app: &LightcraftApp, ui: &mut egui::Ui, th: &Thumb, t: &Tokens, 
 /// Whether the photo's original is offline (a cached answer, checked off the UI thread; unknown counts as
 /// online) and, when it is, whether a smart preview stands in for it.
 pub(crate) fn offline_original(app: &LightcraftApp, photo: &Photo) -> Option<bool> {
+    if crate::photos_live::is_open(app) {
+        return None;
+    }
     let lightcraft_catalog::Source::File { path } = &photo.source else { return None };
     let avail = &app.session.media.availability;
     if !avail.is_offline(path) {

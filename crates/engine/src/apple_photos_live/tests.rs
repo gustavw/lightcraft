@@ -4,9 +4,9 @@ use std::time::{Duration, Instant};
 use lightcraft_catalog::Flag;
 use serde_json::json;
 
-use super::photokit::guard::{Account, Confirmed, Host, Library, MIN_MACOS, TEST_ACCOUNT, TEST_BUNDLE, set_up};
-use super::photokit::standin::{Cloud, StandIn};
-use super::photokit::{Access, Album, Asset, Changes, PhotosLibrary, PictureError, Refusal};
+use super::photokit::guard::Library;
+use super::photokit::standin::{Cloud, Shared, TestAccount};
+use super::photokit::{Album, Refusal};
 use super::sync::{Applied, State};
 use super::worker::{Event, Live, Wanted};
 use super::*;
@@ -36,90 +36,14 @@ impl Drop for Dir {
     }
 }
 
-impl Host for Dir {
-    fn macos_major(&self) -> Option<u32> {
-        Some(MIN_MACOS)
-    }
-    fn bundle_id(&self) -> Option<String> {
-        Some(TEST_BUNDLE.into())
-    }
-    fn has_usage_description(&self) -> bool {
-        true
-    }
-    fn account(&self) -> Option<Account> {
-        Some(Account { uid: 777, name: TEST_ACCOUNT.into(), home: self.0.clone() })
-    }
-}
-
-/// The stand-in library shared with the test, which plays the other app.
-#[derive(Clone)]
-struct Shared(std::sync::Arc<std::sync::Mutex<StandIn>>);
-
-impl Shared {
-    fn edit<T>(&self, f: impl FnOnce(&mut StandIn) -> T) -> T {
-        f(&mut self.0.lock().unwrap())
-    }
-}
-
-impl PhotosLibrary for Shared {
-    fn request_access(&mut self) -> Access {
-        self.edit(|l| l.request_access())
-    }
-    fn asset_count(&self) -> usize {
-        self.edit(|l| l.asset_count())
-    }
-    fn assets(&self, start: usize, limit: usize) -> Vec<Asset> {
-        self.edit(|l| l.assets(start, limit))
-    }
-    fn asset_ids(&self) -> Vec<String> {
-        self.edit(|l| l.asset_ids())
-    }
-    fn favourites(&self) -> Vec<String> {
-        self.edit(|l| l.favourites())
-    }
-    fn assets_by_id(&self, ids: &[String]) -> Vec<Asset> {
-        self.edit(|l| l.assets_by_id(ids))
-    }
-    fn albums(&self) -> Vec<Album> {
-        self.edit(|l| l.albums())
-    }
-    fn album_assets(&self, album: &str) -> Vec<String> {
-        self.edit(|l| l.album_assets(album))
-    }
-    fn change_token(&self) -> Result<Vec<u8>, String> {
-        self.edit(|l| l.change_token())
-    }
-    fn changes_since(&self, token: &[u8]) -> Option<Changes> {
-        self.edit(|l| l.changes_since(token))
-    }
-    fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, PictureError> {
-        self.edit(|l| l.picture(id, long_edge))
-    }
-    fn create_album(&mut self, title: &str) -> Result<String, String> {
-        self.edit(|l| l.create_album(title))
-    }
-}
-
-/// A registered stand-in library.
 fn photos(dir: &Dir) -> Shared {
-    let shared = Shared(Default::default());
-    let library = shared.clone();
-    set_up(dir, move || library, Confirmed::by_user(true).unwrap()).unwrap();
-    shared
+    Shared::registered(&TestAccount(dir.0.clone()))
 }
 
 fn start(dir: &Dir, photos: &Shared, token: Vec<u8>) -> Live {
-    let photos = photos.clone();
-    let host = Dir(dir.0.clone());
-    Live::start(
-        move || {
-            let host = std::mem::ManuallyDrop::new(host); // the test's own `Dir` removes the folder
-            Library::open(&*host, || photos)
-        },
-        token,
-        || (),
-    )
-    .unwrap()
+    let (photos, host) = (photos.clone(), TestAccount(dir.0.clone()));
+    let stand_ins = crate::smart::dir(&dir.library());
+    Live::start(move || Library::open(&host, || photos), token, stand_ins, || ()).unwrap()
 }
 
 /// Apply what the thread says until `done`.
@@ -365,4 +289,19 @@ fn only_known_commands_run_on_apple_photos() {
     own.execute("library.select", &json!({"ids": [1]})).unwrap();
     own.execute("photo.rate", &json!({"rating": 3})).unwrap();
     assert!(own.apply_apple_photos(Default::default()).is_err(), "never into the user's own library");
+}
+
+#[test]
+fn the_oldest_stand_ins_make_room_for_new_ones() {
+    let dir = Dir::new("trim");
+    let shard = dir.0.join("ab");
+    std::fs::create_dir_all(&shard).unwrap();
+    for (age, name) in [(30, "old.lcsp"), (20, "mid.lcsp"), (10, "new.lcsp"), (5, "half.part")] {
+        std::fs::write(shard.join(name), [0; 100]).unwrap();
+        let at = std::time::SystemTime::now() - Duration::from_secs(age);
+        std::fs::File::options().write(true).open(shard.join(name)).unwrap().set_modified(at).unwrap();
+    }
+    super::worker::trim(&dir.0, 250);
+    let left = |n: &str| shard.join(n).exists();
+    assert_eq!([left("old.lcsp"), left("mid.lcsp"), left("new.lcsp"), left("half.part")], [false, true, true, false]);
 }

@@ -161,6 +161,7 @@ impl LightcraftApp {
             pending_picks: vec![],
             opening_library: None,
             missing: Default::default(),
+            photos_live: Default::default(),
             synthetic_mods: egui::Modifiers::NONE,
             synthetic_mods_release: false,
             host_mods: egui::Modifiers::NONE,

@@ -143,6 +143,12 @@ pub fn open() -> Result<Library<impl PhotosLibrary>, Refusal> {
     Library::open(&imp::ThisProcess, imp::PhotoKit::new)
 }
 
+/// Whether [`open`] is worth trying in this process: the checks that need no PhotoKit.
+#[cfg(target_os = "macos")]
+pub fn preflight() -> Result<(), Refusal> {
+    guard::preflight(&imp::ThisProcess)
+}
+
 /// Register the empty library of the test account ([`guard::set_up`]).
 #[cfg(target_os = "macos")]
 pub fn set_up(confirmed: guard::Confirmed) -> Result<guard::Setup, Refusal> {

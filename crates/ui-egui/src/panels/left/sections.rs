@@ -574,6 +574,9 @@ const TITLE_HEIGHT: f32 = 44.0;
 /// one at a time on a thread of their own; the files of photos that come in are checked as they do. On a network
 /// share that is one stream of checks, never a pass over the library per edit.
 pub(crate) fn missing_count(app: &mut LightcraftApp, ui: &mut egui::Ui) -> (usize, bool) {
+    if crate::photos_live::is_open(app) {
+        return (0, false); // originals stay in Apple Photos: none is missing
+    }
     let (library, now) = (app.session.library_generation(), app.tick_now());
     let s = &app.session;
     // the count first: it notes the photos that changed unfollowed, which makes a check of every file due now

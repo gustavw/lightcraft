@@ -119,6 +119,7 @@ mod panel_restore;
 pub(super) mod panels;
 mod paste_feedback;
 mod people_scope;
+mod photos_live;
 mod point_pick_keys;
 mod ported_fills;
 mod preset_favorites;

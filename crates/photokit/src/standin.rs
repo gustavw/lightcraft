@@ -1,8 +1,11 @@
 //! An in-memory photo library with simulated iCloud states (APPLE_PHOTOS_SPEC.md 3.5). It says how
 //! LightCraft behaves, never how iCloud does.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
+use crate::guard::{self, Account, Host};
 use crate::{Access, Album, Asset, Changes, PhotosLibrary, PictureError};
 
 /// Where an original is, and what happens when it is asked for.
@@ -174,6 +177,83 @@ impl PhotosLibrary for StandIn {
         let id = format!("STANDIN-ALBUM-{:04}/L0/040", self.albums.len());
         self.albums.push(Album { id: id.clone(), title: title.to_owned(), ..Album::default() });
         Ok(id)
+    }
+}
+
+/// A test account whose home is this folder.
+#[derive(Clone, Debug)]
+pub struct TestAccount(pub PathBuf);
+
+impl Host for TestAccount {
+    fn macos_major(&self) -> Option<u32> {
+        Some(guard::MIN_MACOS)
+    }
+    fn bundle_id(&self) -> Option<String> {
+        Some(guard::TEST_BUNDLE.into())
+    }
+    fn has_usage_description(&self) -> bool {
+        true
+    }
+    fn account(&self) -> Option<Account> {
+        Some(Account { uid: 777, name: guard::TEST_ACCOUNT.into(), home: self.0.clone() })
+    }
+}
+
+/// A stand-in library that a test goes on changing, as another app would, while LightCraft has it.
+#[derive(Clone, Default)]
+pub struct Shared(Arc<Mutex<StandIn>>);
+
+impl Shared {
+    /// A library that passes the guard on `host`: empty, set up and registered.
+    pub fn registered(host: &TestAccount) -> Shared {
+        let shared = Shared::default();
+        let library = shared.clone();
+        let done = guard::Confirmed::by_user(true).and_then(|yes| guard::set_up(host, move || library, yes));
+        debug_assert!(done.is_ok(), "{done:?}");
+        shared
+    }
+
+    pub fn edit<T>(&self, f: impl FnOnce(&mut StandIn) -> T) -> T {
+        f(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+impl PhotosLibrary for Shared {
+    fn request_access(&mut self) -> Access {
+        self.edit(|l| l.request_access())
+    }
+    fn asset_count(&self) -> usize {
+        self.edit(|l| l.asset_count())
+    }
+    fn assets(&self, start: usize, limit: usize) -> Vec<Asset> {
+        self.edit(|l| l.assets(start, limit))
+    }
+    fn asset_ids(&self) -> Vec<String> {
+        self.edit(|l| l.asset_ids())
+    }
+    fn favourites(&self) -> Vec<String> {
+        self.edit(|l| l.favourites())
+    }
+    fn assets_by_id(&self, ids: &[String]) -> Vec<Asset> {
+        self.edit(|l| l.assets_by_id(ids))
+    }
+    fn albums(&self) -> Vec<Album> {
+        self.edit(|l| l.albums())
+    }
+    fn album_assets(&self, album: &str) -> Vec<String> {
+        self.edit(|l| l.album_assets(album))
+    }
+    fn change_token(&self) -> Result<Vec<u8>, String> {
+        self.edit(|l| l.change_token())
+    }
+    fn changes_since(&self, token: &[u8]) -> Option<Changes> {
+        self.edit(|l| l.changes_since(token))
+    }
+    fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, PictureError> {
+        self.edit(|l| l.picture(id, long_edge))
+    }
+    fn create_album(&mut self, title: &str) -> Result<String, String> {
+        self.edit(|l| l.create_album(title))
     }
 }
 

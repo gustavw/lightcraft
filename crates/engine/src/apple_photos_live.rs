@@ -105,5 +105,11 @@ pub fn stand_in(picture: &[u8]) -> Result<Vec<u8>, String> {
     crate::smart::encode(&picture.into_working(), None)
 }
 
+/// A stand-in was just written to `file`: what was known about it no longer holds.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn stand_in_made(s: &Session, file: &Path) {
+    s.media.smart_availability.invalidate(&[file.to_path_buf()]);
+}
+
 #[cfg(test)]
 mod tests;

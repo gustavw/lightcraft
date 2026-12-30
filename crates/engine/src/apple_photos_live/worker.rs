@@ -16,6 +16,8 @@ const PAGE: usize = 500;
 pub const FOLLOW: Duration = Duration::from_secs(3);
 /// Long edge of a stand-in.
 const STAND_IN_EDGE: u32 = 1440;
+/// The most disk space stand-ins take; the oldest go first, and are made again when shown.
+const STAND_INS_MAX: u64 = 2 << 30;
 
 /// A stand-in to make: of which asset, in which file.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -44,11 +46,13 @@ pub struct Live {
 
 impl Live {
     /// Start following the library that `open` gives, from `token` (empty: from the beginning).
+    /// `stand_ins` is the folder their pictures go in, kept within its limit.
     /// `open` runs on the new thread: it may wait for the user to allow access. `wake` is called
     /// after each event.
     pub fn start<P: PhotosLibrary + 'static>(
         open: impl FnOnce() -> Result<Library<P>, Refusal> + Send + 'static,
         token: Vec<u8>,
+        stand_ins: PathBuf,
         wake: impl Fn() + Send + 'static,
     ) -> std::io::Result<Live> {
         let (ask, wanted) = channel();
@@ -60,7 +64,10 @@ impl Live {
                 sent
             };
             match open() {
-                Ok(library) => drop(follow(&library, token, &wanted, &send)),
+                Ok(library) => {
+                    trim(&stand_ins, STAND_INS_MAX);
+                    let _ = follow(&library, token, &wanted, &send);
+                }
                 Err(why) => drop(send(Event::Refused(why))),
             }
         })?;
@@ -115,6 +122,30 @@ fn make(photos: &impl PhotosLibrary, wanted: Wanted) -> Event {
         write(&wanted.file, &bytes).map_err(|e| e.to_string())
     });
     Event::StandIn(wanted, made)
+}
+
+/// Bring `dir`'s stand-ins within `max` bytes, and drop what an interrupted write left.
+pub(super) fn trim(dir: &Path, max: u64) {
+    let entries = |d: &Path| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    let mut files = Vec::new();
+    for file in entries(dir).iter().filter(|d| d.is_dir()).flat_map(|d| entries(d)) {
+        if file.extension().is_some_and(|e| e == "part") {
+            let _ = std::fs::remove_file(&file);
+        } else if let Ok(m) = file.metadata() {
+            files.push((m.modified().ok(), m.len(), file));
+        }
+    }
+    files.sort_by_key(|f| f.0);
+    let mut total: u64 = files.iter().map(|f| f.1).sum();
+    for (_, size, file) in files {
+        if total <= max {
+            break;
+        }
+        // (one that can't be removed now is tried again at the next start)
+        if std::fs::remove_file(file).is_ok() {
+            total -= size;
+        }
+    }
 }
 
 fn write(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
