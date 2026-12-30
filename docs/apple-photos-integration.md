@@ -1,7 +1,7 @@
 # Apple Photos integration: design (Phase 0)
 
 - **Status:** approved 2026-12-30. Phases 1 and 2 are done and verified by the user in the test account (section 11).
-  Phase 3 has started. Since the connection was made general, this document covers what is Apple's; saving edits is
+  Phase 3 is done. Since the connection was made general, this document covers what is Apple's; saving edits is
   designed in [photo-provider-design.md](photo-provider-design.md), section 11.
 - **Specification:** [APPLE_PHOTOS_SPEC.md](../APPLE_PHOTOS_SPEC.md). Section numbers below refer to it.
 - **Evidence labels:** *tested* = run on this Mac; *read* = seen in code, SDK headers or Apple's documentation;
@@ -254,3 +254,7 @@ The user ran it in the test account on 2026-12-30 (macOS 27, no iCloud), and it 
 
 Saving and reading back three times and reverting took 0.6 to 1.4 seconds a photo. The item count did not change. Not
 tried: photos in iCloud, and a change that the user is asked about and refuses.
+
+The user then went through part J of the test protocol in LightCraft itself and reported that all of it seems to pass:
+developing, saving, opening a saved edit again, a conflict with an edit made in Photos, reverting, and the same for HEIC,
+JPEG and RAW+JPEG. Not checked: photos in iCloud, and the web build with these changes.
