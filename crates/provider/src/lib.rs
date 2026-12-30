@@ -126,6 +126,83 @@ impl std::fmt::Display for FetchError {
 
 impl std::error::Error for FetchError {}
 
+/// LightCraft's settings for an edit, kept with the photo by its provider.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Settings {
+    /// Of the format of `data`: another version is left alone.
+    pub version: String,
+    pub data: Vec<u8>,
+}
+
+/// What a provider shows for a photo.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Edited {
+    /// The original.
+    #[default]
+    No,
+    /// An edit saved by LightCraft, with its settings.
+    Here(Settings),
+    /// An edit made by anything else.
+    Elsewhere,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EditState {
+    /// Another value after every edit and revert, whoever made it. Opaque.
+    pub revision: String,
+    pub edited: Edited,
+}
+
+/// Why an edit was not saved, read or reverted. After all but [`Self::Unknown`], the photo is as it was.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EditError {
+    NotFound,
+    /// The provider doesn't let this photo be edited.
+    NotEditable,
+    /// The photo is no longer in the state that the change builds on.
+    Changed,
+    /// The settings are larger than [`Editor::limit`].
+    TooLarge,
+    Cancelled,
+    /// The person said no when the provider asked them.
+    Declined,
+    /// No answer came in time: it may have been done.
+    Unknown,
+    /// The provider's reason.
+    Failed(String),
+}
+
+impl std::fmt::Display for EditError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotFound => f.write_str("the photo is no longer there"),
+            Self::NotEditable => f.write_str("this photo can't be edited there"),
+            Self::Changed => f.write_str("the photo has been edited or reverted there meanwhile"),
+            Self::TooLarge => f.write_str("the settings are too large to be kept with the photo"),
+            Self::Cancelled => f.write_str("cancelled"),
+            Self::Declined => f.write_str("the change was not allowed"),
+            Self::Unknown => f.write_str("no answer came, so it is not known whether it was done"),
+            Self::Failed(why) => f.write_str(why),
+        }
+    }
+}
+
+impl std::error::Error for EditError {}
+
+/// A provider's ability to keep edits: it shows the edited picture for the photo, and keeps the
+/// original. Calls may wait for the network and for the person to allow the change.
+pub trait Editor {
+    /// The largest [`Settings::data`] it keeps.
+    fn limit(&self) -> usize;
+    fn state(&self, id: &str, cancel: &AtomicBool) -> Result<EditState, EditError>;
+    /// Shows the image file `picture`, upright and in full size, for the photo. Refused with
+    /// [`EditError::Changed`] when its revision is not `on` right before the change. The caller
+    /// reads the state back.
+    fn save(&self, id: &str, picture: &Path, settings: &Settings, on: &str, cancel: &AtomicBool) -> Result<(), EditError>;
+    /// Shows the original again, on the same condition.
+    fn revert(&self, id: &str, on: &str, cancel: &AtomicBool) -> Result<(), EditError>;
+}
+
 /// A program or service that keeps photos.
 pub trait Provider: Send + Sync {
     fn info(&self) -> Info;
@@ -169,4 +246,8 @@ pub trait PhotoLibrary: Send + Sync {
     /// network when it isn't here. `progress` is told the fraction so far. After an error, what
     /// is in `to` is incomplete.
     fn fetch_original(&self, id: &str, to: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<(), FetchError>;
+    /// Keeping edits, when the provider can.
+    fn editor(&self) -> Option<&dyn Editor> {
+        None
+    }
 }

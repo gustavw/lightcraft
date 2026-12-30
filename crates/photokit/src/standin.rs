@@ -2,12 +2,13 @@
 
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 
 pub use lightcraft_provider::standin::Cloud;
 use lightcraft_provider::standin::StandIn as Items;
-use lightcraft_provider::{Album, Asset, Changes, FetchError, PhotoLibrary};
+use lightcraft_provider::{Album, Asset, Changes, EditError, EditState, FetchError, PhotoLibrary, Settings};
 
-use crate::{Access, PhotosLibrary};
+use crate::{Access, Clear, PhotosLibrary};
 
 #[derive(Clone, Debug)]
 pub struct StandIn {
@@ -15,11 +16,13 @@ pub struct StandIn {
     pub lib: Items,
     /// Makes album creation fail with this reason.
     pub refuse_changes: Option<String>,
+    /// The assets whose content was changed.
+    pub written: Arc<Mutex<Vec<String>>>,
 }
 
 impl Default for StandIn {
     fn default() -> Self {
-        Self { access: Access::Authorized, lib: Items::default(), refuse_changes: None }
+        Self { access: Access::Authorized, lib: Items::default(), refuse_changes: None, written: Arc::default() }
     }
 }
 
@@ -40,6 +43,14 @@ impl PhotosLibrary for StandIn {
         let id = format!("STANDIN-ALBUM-{:04}/L0/040", self.lib.albums.len());
         self.lib.albums.push(Album { id: id.clone(), title: title.to_owned(), ..Album::default() });
         Ok(id)
+    }
+    fn edit_state(&self, _: &str, _: &AtomicBool) -> Result<EditState, EditError> {
+        Ok(EditState::default())
+    }
+    fn change_content(&self, _: &str, _: Option<(&Path, &Settings)>, _: &str, clear: Clear<'_>, _: &AtomicBool) -> Result<(), EditError> {
+        let pass = clear()?;
+        self.written.lock().unwrap().extend(pass.ids().iter().map(|id| id.to_string()));
+        Ok(())
     }
 }
 

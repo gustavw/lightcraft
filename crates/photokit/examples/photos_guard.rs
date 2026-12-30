@@ -1,7 +1,8 @@
-//! The Phase 1 test application (docs/apple-photos-integration.md, 10): passes the guard, or says
-//! why not, and reads nothing but counts. Packaged by `tools/photos-test-app.sh`.
+//! The test application (docs/apple-photos-integration.md, 10): passes the guard, or says why not.
+//! `edits` also saves an edit to a few registered test photos, checks it and reverts it (section
+//! 12); the other commands read nothing but counts. Packaged by `tools/photos-test-app.sh`.
 //!
-//! `photos_guard REPORT check | setup [--icloud-off-confirmed] | register MANIFEST`
+//! `photos_guard REPORT check | setup [--icloud-off-confirmed] | register MANIFEST | edits`
 
 #[cfg(target_os = "macos")]
 fn main() {
@@ -11,6 +12,7 @@ fn main() {
         let (path, command) = args.split_first().map_or(("", &[][..]), |(p, c)| (p.as_str(), c));
         let (passed, text) = match mac::run(command) {
             Ok(text) => (true, format!("PASSED\n{text}\n")),
+            Err(text) if command == ["edits"] => (false, format!("FAILED\n{text}\n")),
             Err(text) => (false, format!("REFUSED\n{text}\n")),
         };
         print!("{text}");
@@ -34,8 +36,13 @@ fn main() {
 
 #[cfg(target_os = "macos")]
 mod mac {
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::AtomicBool;
+    use std::time::Instant;
+
     use lightcraft_photokit::guard::Confirmed;
     use lightcraft_photokit::{Library, PhotosLibrary, Refusal};
+    use lightcraft_provider::{Asset, EditError, Edited, Editor, PhotoLibrary, Settings};
     use objc2_foundation::{NSDate, NSRunLoop};
 
     pub fn turn_run_loop() {
@@ -66,7 +73,108 @@ mod mac {
                 lib.register(&files).map_err(say)?;
                 Ok(describe(&lib))
             }
-            _ => Err("usage: photos_guard REPORT check | setup [--icloud-off-confirmed] | register MANIFEST".into()),
+            ["edits"] => edits(&lightcraft_photokit::open().map_err(say)?),
+            _ => Err("usage: photos_guard REPORT check | setup [--icloud-off-confirmed] | register MANIFEST | edits".into()),
+        }
+    }
+
+    /// A folder that goes away with its files.
+    struct Temp(PathBuf);
+
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// An unedited photo of each kind: a plain one, a raw and a RAW+JPEG pair.
+    fn samples(lib: &Library<impl PhotosLibrary>, editor: &dyn Editor) -> Vec<(&'static str, Asset)> {
+        let ends = |name: &str, with: &str| name.to_lowercase().ends_with(with);
+        let kinds: [(&str, &dyn Fn(&Asset) -> bool); 3] = [
+            ("JPEG", &|a| a.raw_name.is_none() && ends(&a.file_name, ".jpg")),
+            ("raw", &|a| a.raw_name.is_none() && ends(&a.file_name, ".rw2")),
+            ("RAW+JPEG", &|a| a.raw_name.is_some()),
+        ];
+        let assets = lib.photos().assets(0, 100);
+        let free = |a: &&Asset| !a.hidden && editor.state(&a.id, &AtomicBool::new(false)).is_ok_and(|s| s.edited == Edited::No);
+        kinds.iter().filter_map(|(kind, is)| Some((*kind, assets.iter().filter(|a| is(a)).find(free)?.clone()))).collect()
+    }
+
+    fn edits(lib: &Library<impl PhotosLibrary>) -> Result<String, String> {
+        let editor = lib.editor().ok_or("no way to edit")?;
+        let dir = Temp(std::env::temp_dir().join(format!("photos-guard-{}", std::process::id())));
+        std::fs::create_dir_all(&dir.0).map_err(|e| e.to_string())?;
+        let before = lib.photos().asset_count();
+        let samples = samples(lib, editor);
+        let mut lines = Vec::new();
+        let mut failed = samples.len() < 3;
+        for (kind, asset) in &samples {
+            let start = Instant::now();
+            let went = one(lib, editor, asset, &dir.0, &mut lines);
+            failed |= went.is_err();
+            let how = went.map_or_else(|why| format!("FAILED: {why}"), |()| "OK".into());
+            lines.push(format!("{how} - {kind} {} ({:.1} s)", asset.raw_name.as_ref().unwrap_or(&asset.file_name), start.elapsed().as_secs_f32()));
+        }
+        let after = lib.photos().asset_count();
+        failed |= before != after;
+        lines.push(format!("{} of 3 kinds tried. Items before and after: {before}, {after}.", samples.len()));
+        if failed { Err(lines.join("\n")) } else { Ok(lines.join("\n")) }
+    }
+
+    /// Save an upside-down picture with settings of growing size, and revert. The photo is left unedited.
+    fn one(lib: &impl PhotoLibrary, editor: &dyn Editor, asset: &Asset, dir: &Path, lines: &mut Vec<String>) -> Result<(), String> {
+        let go = AtomicBool::new(false);
+        let id = &asset.id;
+        let original = |name: &str| {
+            let to = dir.join(name);
+            lib.fetch_original(id, &to, &go, &mut |_| ()).map_err(|e| e.to_string())?;
+            std::fs::read(to).map_err(|e| e.to_string())
+        };
+        let first = original("before")?;
+        let picture = turned(&lib.picture(id, asset.width.max(asset.height))?, dir)?;
+        let start = editor.state(id, &go).map_err(|e| e.to_string())?.revision;
+        let mut on = start.clone();
+        let mut went = Ok(());
+        for size in [1_000, 100_000, 1_000_000] {
+            let settings = Settings { version: "test".into(), data: (0..size).map(|i| (i % 251) as u8).collect() };
+            if let Err(why) = editor.save(id, &picture, &settings, &on, &go) {
+                went = Err(format!("saving with {size} bytes of settings: {why}"));
+                break;
+            }
+            let now = editor.state(id, &go).map_err(|e| e.to_string())?;
+            if now.edited != Edited::Here(settings) || now.revision == on {
+                went = Err(format!("what was saved with {size} bytes of settings did not come back"));
+                break;
+            }
+            on = now.revision;
+            lines.push(format!("  saved and read back with {size} bytes of settings"));
+        }
+        let now = editor.state(id, &go).map_err(|e| e.to_string())?;
+        if now.revision == start {
+            return went; // nothing was saved, so there is nothing to revert
+        }
+        let stale = editor.revert(id, &start, &go);
+        let reverted = editor.revert(id, &now.revision, &go).map_err(|e| format!("reverting: {e} (revert it in Photos)"));
+        went?;
+        reverted?;
+        if stale != Err(EditError::Changed) {
+            return Err(format!("a change on an old state was not refused: {stale:?}"));
+        }
+        if editor.state(id, &go).map_err(|e| e.to_string())?.edited != Edited::No {
+            return Err("still edited after reverting".into());
+        }
+        if original("after")? != first { Err("the original has changed".into()) } else { Ok(()) }
+    }
+
+    /// `picture` upside down, as a JPEG file.
+    fn turned(picture: &[u8], dir: &Path) -> Result<PathBuf, String> {
+        let (from, to) = (dir.join("picture.tiff"), dir.join("picture.jpg"));
+        std::fs::write(&from, picture).map_err(|e| e.to_string())?;
+        let sips = std::process::Command::new("/usr/bin/sips").args(["-s", "format", "jpeg", "-r", "180"]).arg(&from).arg("--out").arg(&to).output();
+        match sips {
+            Ok(done) if done.status.success() && to.exists() => Ok(to),
+            Ok(done) => Err(format!("sips: {}", String::from_utf8_lossy(&done.stderr))),
+            Err(e) => Err(format!("sips: {e}")),
         }
     }
 

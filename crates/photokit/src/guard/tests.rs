@@ -4,6 +4,7 @@ use std::path::Path;
 use super::*;
 use crate::standin::{Cloud, StandIn};
 
+#[derive(Clone)]
 struct FakeHost {
     macos: u32,
     bundle: &'static str,
@@ -70,7 +71,7 @@ fn refused_before_photokit(host: &FakeHost) -> Refusal {
         created.set(created.get() + 1);
         StandIn::default()
     };
-    let opened = Library::open(host, photos).err().expect("open must refuse");
+    let opened = Library::open(host.clone(), photos).err().expect("open must refuse");
     let set = set_up(host, photos, yes()).expect_err("setup must refuse");
     assert_eq!(created.get(), 0, "PhotoKit was reached");
     assert_eq!(opened, set);
@@ -110,7 +111,7 @@ fn this_process_is_refused() {
 fn a_missing_damaged_or_altered_setup_file_never_reaches_photokit() {
     let home = Home::new("file");
     let open = |created: &Cell<bool>| {
-        let r = Library::open(&home.host(), || {
+        let r = Library::open(home.host(), || {
             created.set(true);
             StandIn::default()
         });
@@ -134,17 +135,17 @@ fn a_missing_damaged_or_altered_setup_file_never_reaches_photokit() {
 fn only_the_registered_library_opens() {
     let home = Home::new("library");
     let lib = registered(&home);
-    assert!(Library::open(&home.host(), || lib.clone()).is_ok());
-    assert_eq!(Library::open(&home.host(), StandIn::default).err(), Some(Refusal::NoMarker), "another library");
+    assert!(Library::open(home.host(), || lib.clone()).is_ok());
+    assert_eq!(Library::open(home.host(), StandIn::default).err(), Some(Refusal::NoMarker), "another library");
     let mut renamed = lib.clone();
     renamed.lib.albums[0].title.push('x');
-    assert_eq!(Library::open(&home.host(), || renamed).err(), Some(Refusal::NoMarker));
+    assert_eq!(Library::open(home.host(), || renamed).err(), Some(Refusal::NoMarker));
     let mut full = lib.clone();
     (0..=MAX_ASSETS).for_each(|i| drop(full.lib.add(&format!("{i}.jpg"), b"", Cloud::Here)));
-    assert_eq!(Library::open(&home.host(), || full).err(), Some(Refusal::TooManyAssets(MAX_ASSETS + 1)));
+    assert_eq!(Library::open(home.host(), || full).err(), Some(Refusal::TooManyAssets(MAX_ASSETS + 1)));
     for access in [Access::Limited, Access::Denied, Access::Restricted, Access::NotDetermined] {
         let partial = StandIn { access, ..lib.clone() };
-        assert_eq!(Library::open(&home.host(), || partial).err(), Some(Refusal::Access(access)), "a partial view can't be checked");
+        assert_eq!(Library::open(home.host(), || partial).err(), Some(Refusal::Access(access)), "a partial view can't be checked");
     }
 }
 
@@ -168,14 +169,14 @@ fn a_setup_that_stopped_half_way_is_finished_by_the_next() {
     let home = Home::new("half");
     let refuses = StandIn { refuse_changes: Some("no".into()), ..StandIn::default() };
     assert_eq!(set_up(&home.host(), || refuses, yes()), Err(Refusal::Photos("no".into())));
-    assert!(matches!(Library::open(&home.host(), StandIn::default).err(), Some(Refusal::Setup(_))), "not usable yet");
+    assert!(matches!(Library::open(home.host(), StandIn::default).err(), Some(Refusal::Setup(_))), "not usable yet");
     // the album was made, but the program ended before it was noted
     let title = read_setup(&home.host().account).unwrap().unwrap().marker_title;
     let mut made = StandIn::default();
     made.lib.albums = vec![Album { id: "made".into(), title, ..Default::default() }];
     let setup = set_up(&home.host(), || made.clone(), yes()).unwrap();
     assert_eq!(setup.marker_id.as_deref(), Some("made"), "the album is used, not made twice");
-    assert!(Library::open(&home.host(), || made).is_ok());
+    assert!(Library::open(home.host(), || made).is_ok());
 }
 
 #[test]
@@ -184,7 +185,7 @@ fn only_registered_test_photos_can_be_written() {
     let mut lib = registered(&home);
     let known = lib.lib.add("DC-S1RM2_4x3.RW2", b"", Cloud::Here);
     let files: BTreeSet<String> = ["DC-S1RM2_4x3.RW2".to_owned()].into();
-    let mut open = Library::open(&home.host(), || lib.clone()).unwrap();
+    let mut open = Library::open(home.host(), || lib.clone()).unwrap();
     assert!(open.clear_write(&home.host(), &[&known]).is_err(), "not registered yet");
     assert_eq!(open.register(&files), Ok(1));
     assert_eq!(open.clear_write(&home.host(), &[&known]).unwrap().ids(), [known.as_str()]);
@@ -198,9 +199,30 @@ fn only_registered_test_photos_can_be_written() {
     assert_eq!(open.clear_write(&home.host(), &[&known]).err(), Some(Refusal::NoMarker));
 
     lib.lib.add("my-own-photo.jpg", b"", Cloud::Here);
-    let mut open = Library::open(&home.host(), || lib).unwrap();
+    let mut open = Library::open(home.host(), || lib).unwrap();
     assert_eq!(open.register(&files), Err(Refusal::UnknownAsset("my-own-photo.jpg".into())));
     std::fs::remove_file(home.file()).unwrap();
     assert!(matches!(open.clear_write(&home.host(), &[&known]).err(), Some(Refusal::Setup(_))), "the setup was withdrawn");
     assert!(!Path::new(&home.file()).exists());
+}
+
+#[test]
+fn edits_and_reverts_pass_the_guard() {
+    let home = Home::new("edits");
+    let mut lib = registered(&home);
+    let known = lib.lib.add("a.jpg", b"", Cloud::Here);
+    let written = lib.written.clone();
+    let mut open = Library::open(home.host(), || lib).unwrap();
+    open.register(&["a.jpg".to_owned()].into()).unwrap();
+    let settings = Settings { version: "1".into(), data: vec![1] };
+    let both = |open: &Library<StandIn>, id: &str| {
+        let (editor, go) = (open.editor().unwrap(), AtomicBool::new(false));
+        [editor.save(id, Path::new("a.jpg"), &settings, "", &go).is_ok(), editor.revert(id, "", &go).is_ok()]
+    };
+    assert_eq!(both(&open, "other"), [false; 2], "not a test photo");
+    assert_eq!(both(&open, &known), [true; 2]);
+    assert_eq!(*written.lock().unwrap(), [known.clone(), known.clone()]);
+    open.photos.lib.albums.clear();
+    assert_eq!(both(&open, &known), [false; 2], "another library");
+    assert_eq!(written.lock().unwrap().len(), 2, "nothing more was written");
 }

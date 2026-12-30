@@ -21,10 +21,10 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use block2::RcBlock;
-use lightcraft_provider::{Album, Asset, Changes, FetchError, PhotoLibrary};
+use lightcraft_provider::{Album, Asset, Changes, EditError, EditState, Edited, FetchError, PhotoLibrary, Settings};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{AnyObject, Bool};
-use objc2::{ClassType, msg_send, sel};
+use objc2::{AllocAnyThread, ClassType, msg_send, sel};
 use objc2_app_kit::NSImage;
 use objc2_core_foundation::CGSize;
 use objc2_foundation::{
@@ -32,15 +32,16 @@ use objc2_foundation::{
     NSString, ns_string,
 };
 use objc2_photos::{
-    PHAccessLevel, PHAsset, PHAssetCollection, PHAssetCollectionChangeRequest, PHAssetCollectionSubtype, PHAssetCollectionType, PHAssetMediaType,
-    PHAssetResource, PHAssetResourceManager, PHAssetResourceRequestOptions, PHAssetResourceType, PHAuthorizationStatus, PHCollection,
-    PHCollectionList, PHFetchOptions, PHFetchResult, PHImageContentMode, PHImageErrorKey, PHImageManager, PHImageRequestOptions,
-    PHImageRequestOptionsDeliveryMode, PHImageRequestOptionsResizeMode, PHObject, PHObjectType, PHPersistentChange, PHPersistentChangeToken,
-    PHPhotoLibrary, PHPhotosError,
+    PHAccessLevel, PHAdjustmentData, PHAsset, PHAssetChangeRequest, PHAssetCollection, PHAssetCollectionChangeRequest, PHAssetCollectionSubtype,
+    PHAssetCollectionType, PHAssetEditOperation, PHAssetMediaType, PHAssetResource, PHAssetResourceManager, PHAssetResourceRequestOptions,
+    PHAssetResourceType, PHAuthorizationStatus, PHCollection, PHCollectionList, PHContentEditingInput, PHContentEditingInputErrorKey,
+    PHContentEditingInputRequestOptions, PHContentEditingOutput, PHFetchOptions, PHFetchResult, PHImageContentMode, PHImageErrorKey, PHImageManager,
+    PHImageRequestOptions, PHImageRequestOptionsDeliveryMode, PHImageRequestOptionsResizeMode, PHObject, PHObjectType, PHPersistentChange,
+    PHPersistentChangeToken, PHPhotoLibrary, PHPhotosError,
 };
 
-use crate::guard::{Account, Host};
-use crate::{Access, PhotosLibrary, pair};
+use crate::guard::{Account, Host, WritePass};
+use crate::{Access, Clear, PhotosLibrary, pair};
 
 /// How long to wait for the user to answer the permission prompt.
 const PROMPT_WAIT: Duration = Duration::from_secs(600);
@@ -48,6 +49,8 @@ const PROMPT_WAIT: Duration = Duration::from_secs(600);
 const FETCH_IDLE: Duration = Duration::from_secs(120);
 /// The same when only this Mac is asked.
 const LOOK_IDLE: Duration = Duration::from_secs(10);
+/// Names LightCraft's settings among edits in Photos (`PHAdjustmentData.formatIdentifier`). Never changes.
+const EDIT_FORMAT: &str = "io.github.gustavw.lightcraft.develop";
 /// Most albums and folders listed.
 const MAX_ALBUMS: usize = 100_000;
 /// Deepest folder nesting followed.
@@ -400,7 +403,200 @@ fn changes(token: &[u8]) -> Result<Changes, String> {
     }
 }
 
+fn named(id: &str) -> Result<Retained<PHAsset>, EditError> {
+    assets_named(&[id.to_owned()]).into_iter().next().ok_or(EditError::NotFound)
+}
+
+/// The adjustment's time and format tell one edit or revert from the next. Read from `asset` as
+/// it was fetched, so fetch it anew to see what holds now.
+fn revision(asset: &PHAsset) -> (String, bool) {
+    // SAFETY: PHAsset getters without arguments (macOS 15; the guard has checked for a later one): an
+    // NSInteger enum, a nullable NSDate and a nullable NSString (PHAsset.h).
+    let (state, at, format): (isize, Option<Retained<NSDate>>, _) =
+        unsafe { (msg_send![asset, adjustmentsState], msg_send![asset, adjustmentTimestamp], asset.adjustmentFormatIdentifier()) };
+    let at = at.map(|d| d.timeIntervalSince1970().to_bits()).unwrap_or_default();
+    // 0 is no adjustment and 3 the camera's own. Any other counts as an edit, one this code doesn't know too.
+    (format!("{state}:{at:x}:{}", format.map(|f| f.to_string()).unwrap_or_default()), !matches!(state, 0 | 3))
+}
+
+/// What Photos made of an editing request, handed from its handler to the waiting thread.
+struct Handed<T>(T);
+
+// SAFETY: made in the completion handler and from then on used by the waiting thread only. Apple
+// documents filling an editing output on a background queue.
+unsafe impl<T> Send for Handed<T> {}
+
+enum Step<T> {
+    Progress,
+    Done(Result<Handed<T>, String>),
+}
+
+/// Ask for the editing input of `asset`, from iCloud when needed. `take` runs in the handler.
+fn editing<T: 'static>(asset: &PHAsset, cancel: &AtomicBool, take: impl Fn(&PHContentEditingInput) -> T + 'static) -> Result<T, EditError> {
+    let (tx, rx) = mpsc::channel();
+    let heard = tx.clone();
+    let progressed = RcBlock::new(move |_: f64, _: NonNull<Bool>| {
+        let _ = heard.send(Step::Progress);
+    });
+    let handler = RcBlock::new(move |input: *mut PHContentEditingInput, info: NonNull<NSDictionary>| {
+        // SAFETY: PhotoKit passes nil or a valid input, and a valid dictionary, that live for the
+        // call. The info's error key is documented to hold an NSError.
+        let answer = unsafe {
+            match input.as_ref() {
+                Some(input) => Ok(Handed(take(input))),
+                None => Err(info
+                    .as_ref()
+                    .objectForKey(PHContentEditingInputErrorKey)
+                    .and_then(|e| e.downcast::<NSError>().ok())
+                    .map_or_else(|| "the photo could not be prepared".to_owned(), |e| reason(&e))),
+            }
+        };
+        let _ = tx.send(Step::Done(answer));
+    });
+    let ours = RcBlock::new(|data: NonNull<PHAdjustmentData>| {
+        // SAFETY: PhotoKit passes a valid object that lives for the call; the getter returns an NSString.
+        Bool::new(unsafe { data.as_ref().formatIdentifier() }.to_string() == EDIT_FORMAT)
+    });
+    // SAFETY: `new` makes default options; the setters take a bool and blocks of the declared types,
+    // which the options copy. PhotoKit copies the handler, which has the declared signature.
+    let request = unsafe {
+        let options = PHContentEditingInputRequestOptions::new();
+        options.setNetworkAccessAllowed(true);
+        options.setProgressHandler(Some(&progressed));
+        options.setCanHandleAdjustmentData(&ours);
+        asset.requestContentEditingInputWithOptions_completionHandler(Some(&options), &handler)
+    };
+    // SAFETY: cancels the request made above, by the id PhotoKit gave it.
+    let stop = |why| unsafe {
+        asset.cancelContentEditingInputRequest(request);
+        Err(why)
+    };
+    let mut heard = Instant::now();
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return stop(EditError::Cancelled);
+        }
+        match rx.recv_timeout(Duration::from_millis(200)) {
+            Ok(Step::Progress) => heard = Instant::now(),
+            Ok(Step::Done(answer)) => return answer.map(|h| h.0).map_err(EditError::Failed),
+            Err(RecvTimeoutError::Timeout) if heard.elapsed() < FETCH_IDLE => {}
+            Err(_) => return stop(EditError::Failed("Photos did not prepare the photo".into())),
+        }
+    }
+}
+
+/// The picture and settings of an edit, ready to be committed.
+fn output(asset: &PHAsset, picture: &Path, settings: &Settings, cancel: &AtomicBool) -> Result<Retained<PHContentEditingOutput>, EditError> {
+    let failed = |e: std::io::Error| EditError::Failed(e.to_string());
+    // SAFETY: an initializer taking the valid input PhotoKit passed.
+    let output =
+        editing(asset, cancel, |input| unsafe { PHContentEditingOutput::initWithContentEditingInput(PHContentEditingOutput::alloc(), input) })?;
+    // SAFETY: a getter without arguments returning a non-null file URL.
+    let to = unsafe { output.renderedContentURL() }.path().ok_or_else(|| EditError::Failed("Photos gave no file to write to".into()))?;
+    if std::fs::copy(picture, Path::new(&to.to_string())).map_err(failed)? == 0 {
+        return Err(EditError::Failed("the edited picture is empty".into()));
+    }
+    // SAFETY: an initializer taking two NSStrings and NSData, and a setter that retains the result.
+    unsafe {
+        let (format, version, data) = (ns_string(EDIT_FORMAT), ns_string(&settings.version), NSData::with_bytes(&settings.data));
+        let kept = PHAdjustmentData::initWithFormatIdentifier_formatVersion_data(PHAdjustmentData::alloc(), &format, &version, &data);
+        output.setAdjustmentData(Some(&kept));
+    }
+    Ok(output)
+}
+
+fn ns_string(text: &str) -> Retained<NSString> {
+    NSString::from_str(text)
+}
+
+/// Make the change that `make` requests, and wait for Photos and for the user to allow it. Takes
+/// the guard's pass: nothing is changed without one.
+fn commit(_pass: &WritePass, make: impl Fn() + 'static) -> Result<(), EditError> {
+    let (tx, rx) = mpsc::channel();
+    let done = RcBlock::new(move |ok: Bool, error: *mut NSError| {
+        // SAFETY: nil or a valid NSError that lives for the call.
+        let answer = match unsafe { error.as_ref() } {
+            _ if ok.as_bool() => Ok(()),
+            Some(e) if e.code() == PHPhotosError::UserCancelled.0 => Err(EditError::Declined),
+            Some(e) => Err(EditError::Failed(reason(e))),
+            None => Err(EditError::Failed("Photos did not make the change".into())),
+        };
+        let _ = tx.send(answer);
+    });
+    let change = RcBlock::new(make);
+    // SAFETY: both blocks have the declared signatures and own what they use; PhotoKit copies them.
+    unsafe { PHPhotoLibrary::sharedPhotoLibrary().performChanges_completionHandler(RcBlock::as_ptr(&change), Some(&done)) };
+    rx.recv_timeout(PROMPT_WAIT).unwrap_or(Err(EditError::Unknown))
+}
+
 impl PhotosLibrary for PhotoKit {
+    fn edit_state(&self, id: &str, cancel: &AtomicBool) -> Result<EditState, EditError> {
+        autoreleasepool(|_| {
+            let asset = named(id)?;
+            let (revision, edited) = revision(&asset);
+            if !edited {
+                return Ok(EditState { revision, edited: Edited::No });
+            }
+            // SAFETY: getters without arguments returning an optional object, NSStrings and NSData,
+            // copied at once.
+            let kept = editing(&asset, cancel, |input| unsafe {
+                input.adjustmentData().map(|d| (d.formatIdentifier().to_string(), d.formatVersion().to_string(), d.data().to_vec()))
+            })?;
+            let edited = match kept {
+                Some((format, version, data)) if format == EDIT_FORMAT => Edited::Here(Settings { version, data }),
+                _ => Edited::Elsewhere,
+            };
+            Ok(EditState { revision, edited })
+        })
+    }
+
+    fn change_content(&self, id: &str, edit: Option<(&Path, &Settings)>, on: &str, clear: Clear<'_>, cancel: &AtomicBool) -> Result<(), EditError> {
+        autoreleasepool(|_| {
+            let asset = named(id)?;
+            // SAFETY: getters taking nothing or an integer enum, and returning an enum and a bool.
+            if unsafe { asset.mediaType() != PHAssetMediaType::Image || !asset.canPerformEditOperation(PHAssetEditOperation::Content) } {
+                return Err(EditError::NotEditable);
+            }
+            let output = match edit {
+                Some((picture, settings)) => Some(output(&asset, picture, settings, cancel)?),
+                None => {
+                    // Photos reverts only what is on this Mac (PHAssetChangeRequest.h)
+                    let (main, raw) = originals(&asset);
+                    for resource in main.iter().chain(&raw) {
+                        download(resource, true, &mut std::io::sink(), cancel, &mut |_| ()).map_err(|e| match e {
+                            FetchError::Cancelled => EditError::Cancelled,
+                            e => EditError::Failed(e.to_string()),
+                        })?;
+                    }
+                    None
+                }
+            };
+            // What took time is done. From here on: still the same edit, still allowed, then the change.
+            let asset = named(id)?;
+            if revision(&asset).0 != on {
+                return Err(EditError::Changed);
+            }
+            if cancel.load(Ordering::Relaxed) {
+                return Err(EditError::Cancelled);
+            }
+            let pass = clear()?;
+            if pass.ids() != [id] {
+                return Err(EditError::Failed("the guard cleared another photo".into()));
+            }
+            commit(&pass, move || {
+                // SAFETY: called inside a change block, as PhotoKit requires, on an asset and an
+                // output that the block retains.
+                unsafe {
+                    let request = PHAssetChangeRequest::changeRequestForAsset(&asset);
+                    match &output {
+                        Some(output) => request.setContentEditingOutput(Some(output)),
+                        None => request.revertAssetContentToOriginal(),
+                    }
+                }
+            })
+        })
+    }
+
     fn request_access(&mut self) -> Access {
         // SAFETY: a class method taking an access level and returning an integer status. The guard
         // has checked that the usage description is there.

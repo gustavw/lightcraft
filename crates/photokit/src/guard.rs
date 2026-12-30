@@ -19,7 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use lightcraft_provider::{Album, Asset, Changes, FetchError, PhotoLibrary};
+use lightcraft_provider::{Album, Asset, Changes, EditError, EditState, Editor, FetchError, PhotoLibrary, Settings};
 
 use crate::{Access, PhotosLibrary};
 
@@ -145,7 +145,7 @@ impl Setup {
 }
 
 /// Checks 1 and 2.
-fn check_process(host: &impl Host) -> Result<Account, Refusal> {
+fn check_process(host: &(impl Host + ?Sized)) -> Result<Account, Refusal> {
     if host.bundle_id().as_deref() != Some(TEST_BUNDLE) {
         return Err(Refusal::NotTestBuild);
     }
@@ -278,6 +278,7 @@ fn check_library(photos: &impl PhotosLibrary, setup: &Setup) -> Result<(), Refus
 /// The registered test library. Holding one means the guard has passed.
 pub struct Library<P> {
     photos: P,
+    host: Box<dyn Host + Send + Sync>,
     account: Account,
     setup: Setup,
 }
@@ -296,12 +297,12 @@ impl WritePass<'_> {
 
 impl<P: PhotosLibrary> Library<P> {
     /// Checks 1 to 5. `photos` is called only after 1 to 3 have passed.
-    pub fn open(host: &impl Host, photos: impl FnOnce() -> P) -> Result<Self, Refusal> {
-        let (account, setup) = registered(host)?;
+    pub fn open(host: impl Host + Send + Sync + 'static, photos: impl FnOnce() -> P) -> Result<Self, Refusal> {
+        let (account, setup) = registered(&host)?;
         let mut photos = photos();
         full_access(&mut photos)?;
         check_library(&photos, &setup)?;
-        Ok(Self { photos, account, setup })
+        Ok(Self { photos, host: Box::new(host), account, setup })
     }
 
     pub fn setup(&self) -> &Setup {
@@ -336,7 +337,7 @@ impl<P: PhotosLibrary> Library<P> {
     }
 
     /// Checks 2 to 6 again, right before writing to `ids`.
-    pub fn clear_write<'a>(&self, host: &impl Host, ids: &[&'a str]) -> Result<WritePass<'a>, Refusal> {
+    pub fn clear_write<'a>(&self, host: &(impl Host + ?Sized), ids: &[&'a str]) -> Result<WritePass<'a>, Refusal> {
         if check_process(host)? != self.account {
             return Err(Refusal::WrongAccount);
         }
@@ -346,10 +347,42 @@ impl<P: PhotosLibrary> Library<P> {
             None => Ok(WritePass { ids: ids.to_vec() }),
         }
     }
+
+    fn change(&self, id: &str, edit: Option<(&Path, &Settings)>, on: &str, cancel: &AtomicBool) -> Result<(), EditError> {
+        let clear = || self.clear_write(&*self.host, &[id]).map_err(|e| EditError::Failed(e.to_string()));
+        // (now as well: nothing is prepared for a photo that may not be written to)
+        clear()?;
+        self.photos.change_content(id, edit, on, &clear, cancel)
+    }
+}
+
+/// The largest settings handed to Photos. Apple documents no limit.
+const MAX_SETTINGS: usize = 1 << 20;
+
+/// Every write passes checks 2 to 6.
+impl<P: PhotosLibrary> Editor for Library<P> {
+    fn limit(&self) -> usize {
+        MAX_SETTINGS
+    }
+    fn state(&self, id: &str, cancel: &AtomicBool) -> Result<EditState, EditError> {
+        self.photos.edit_state(id, cancel)
+    }
+    fn save(&self, id: &str, picture: &Path, settings: &Settings, on: &str, cancel: &AtomicBool) -> Result<(), EditError> {
+        if settings.data.len() > MAX_SETTINGS {
+            return Err(EditError::TooLarge);
+        }
+        self.change(id, Some((picture, settings)), on, cancel)
+    }
+    fn revert(&self, id: &str, on: &str, cancel: &AtomicBool) -> Result<(), EditError> {
+        self.change(id, None, on, cancel)
+    }
 }
 
 /// The library as the rest of LightCraft gets it: [`Library::recheck`] is its check.
 impl<P: PhotosLibrary> PhotoLibrary for Library<P> {
+    fn editor(&self) -> Option<&dyn Editor> {
+        Some(self)
+    }
     fn check(&self) -> Result<(), String> {
         self.recheck().map_err(|e| e.to_string())
     }

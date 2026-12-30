@@ -35,7 +35,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>27.0</string>
 $([ $program = lightcraft ] || echo '  <key>LSUIElement</key><true/>')
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSPhotoLibraryUsageDescription</key><string>Shows the photos of the disposable LightCraft test library.</string>
+  <key>NSPhotoLibraryUsageDescription</key><string>Shows and edits the photos of the disposable LightCraft test library.</string>
 </dict>
 </plist>
 PLIST
@@ -65,4 +65,5 @@ launcher "1 Set up.command" 'echo "Is it true that NO Apple Account is signed in
 printf "Type yes to confirm: "; read -r answer; [ "$answer" = yes ] || { echo "Stopped."; exit 1; }' 'setup --icloud-off-confirmed'
 launcher "2 Register test photos.command" '' 'register "$here/manifest.json"'
 launcher "3 Check.command" '' 'check'
+launcher "4 Try saving edits.command" 'echo "This edits up to three test photos and reverts them. It can take some minutes."' 'edits'
 echo "$app"

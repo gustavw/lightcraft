@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use crate::{Album, Asset, Changes, FetchError, Info, PhotoLibrary, Provider};
+use crate::{Album, Asset, Changes, EditError, EditState, Edited, Editor, FetchError, Info, PhotoLibrary, Provider, Settings};
 
 /// Where an original is, and what happens when it is asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +27,11 @@ pub struct Item {
     pub cloud: Cloud,
     /// What [`PhotoLibrary::picture`] gives; empty: none.
     pub picture: Vec<u8>,
+    pub edited: Edited,
+    /// How many edits and reverts there have been.
+    pub edits: usize,
+    /// What [`Self::picture`] was before the first edit.
+    pub unedited: Vec<u8>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -41,6 +46,8 @@ pub struct StandIn {
     pub down: Option<String>,
     /// It is no longer the library that was opened.
     pub swapped: bool,
+    /// What every save and revert answers instead of being done.
+    pub refuses: Option<EditError>,
     /// Tokens before this position have expired.
     pub expired_before: usize,
 }
@@ -55,7 +62,7 @@ impl StandIn {
         let id = format!("STANDIN-{n:04}/L0/001");
         let at = Some(1_700_000_000.0 + n as f64);
         let asset = Asset { id: id.clone(), file_name: file_name.to_owned(), width: 60, height: 40, created: at, modified: at, ..Asset::default() };
-        self.items.push(Item { asset, original: original.to_vec(), cloud, picture: Vec::new() });
+        self.items.push(Item { asset, original: original.to_vec(), cloud, picture: Vec::new(), edited: Edited::No, edits: 0, unedited: Vec::new() });
         self.history.push(Changes { changed: vec![id.clone()], ..Changes::default() });
         id
     }
@@ -67,6 +74,36 @@ impl StandIn {
             edit(&mut item.asset);
         }
         self.history.push(Changes { changed: vec![id.to_owned()], ..Changes::default() });
+    }
+
+    /// Another app edits or reverts the picture.
+    pub fn edit_elsewhere(&mut self, id: &str, picture: &[u8], edited: Edited) {
+        for item in self.items.iter_mut().filter(|i| i.asset.id == id) {
+            if item.edited == Edited::No {
+                item.unedited = std::mem::take(&mut item.picture);
+            }
+            item.picture = if edited == Edited::No { item.unedited.clone() } else { picture.to_vec() };
+            item.edited = edited.clone();
+            item.edits += 1;
+        }
+        self.change_elsewhere(id, |_| ());
+    }
+
+    fn state(&self, id: &str) -> Result<EditState, EditError> {
+        self.up().map_err(EditError::Failed)?;
+        let item = self.items.iter().find(|i| i.asset.id == id).ok_or(EditError::NotFound)?;
+        Ok(EditState { revision: format!("r{}", item.edits), edited: item.edited.clone() })
+    }
+
+    fn change(&mut self, id: &str, picture: &[u8], edited: Edited, on: &str) -> Result<(), EditError> {
+        if self.state(id)?.revision != on {
+            return Err(EditError::Changed);
+        }
+        if let Some(why) = &self.refuses {
+            return Err(why.clone());
+        }
+        self.edit_elsewhere(id, picture, edited);
+        Ok(())
     }
 
     /// Another app or device deletes the asset.
@@ -191,7 +228,29 @@ impl Provider for Shared {
     }
 }
 
+/// The largest settings the stand-in keeps.
+pub const LIMIT: usize = 100_000;
+
+impl Editor for Shared {
+    fn limit(&self) -> usize {
+        LIMIT
+    }
+    fn state(&self, id: &str, _: &AtomicBool) -> Result<EditState, EditError> {
+        self.edit(|l| l.state(id))
+    }
+    fn save(&self, id: &str, picture: &Path, settings: &Settings, on: &str, _: &AtomicBool) -> Result<(), EditError> {
+        let picture = std::fs::read(picture).map_err(|e| EditError::Failed(e.to_string()))?;
+        self.edit(|l| l.change(id, &picture, Edited::Here(settings.clone()), on))
+    }
+    fn revert(&self, id: &str, on: &str, _: &AtomicBool) -> Result<(), EditError> {
+        self.edit(|l| l.change(id, &[], Edited::No, on))
+    }
+}
+
 impl PhotoLibrary for Shared {
+    fn editor(&self) -> Option<&dyn Editor> {
+        Some(self)
+    }
     fn check(&self) -> Result<(), String> {
         self.edit(|l| l.check())
     }

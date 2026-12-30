@@ -19,7 +19,9 @@ mod standin;
 mod imp;
 
 pub use guard::{Library, Refusal};
-use lightcraft_provider::{Asset, Info, PhotoLibrary, Provider};
+use lightcraft_provider::{Asset, EditError, EditState, Info, PhotoLibrary, Provider, Settings};
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
 
 /// What the user allowed (`PHAuthorizationStatus` for read-write access).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,7 +59,14 @@ pub trait PhotosLibrary: PhotoLibrary {
     fn assets(&self, start: usize, limit: usize) -> Vec<Asset>;
     /// Makes an empty album and returns its identifier.
     fn create_album(&mut self, title: &str) -> Result<String, String>;
+    fn edit_state(&self, id: &str, cancel: &AtomicBool) -> Result<EditState, EditError>;
+    /// Saves an edit, or reverts when there is none. `clear` is asked right before the change is
+    /// made, after everything that takes time: without its pass nothing is written.
+    fn change_content(&self, id: &str, edit: Option<(&Path, &Settings)>, on: &str, clear: Clear<'_>, cancel: &AtomicBool) -> Result<(), EditError>;
 }
+
+/// The guard's answer to whether an asset may be written to now ([`Library::clear_write`]).
+pub type Clear<'a> = &'a dyn Fn() -> Result<guard::WritePass<'a>, EditError>;
 
 /// Apple Photos as a provider for linked libraries.
 pub struct ApplePhotos;
@@ -83,7 +92,7 @@ impl Provider for ApplePhotos {
 /// Open the registered test library in this process, or say why not.
 #[cfg(target_os = "macos")]
 pub fn open() -> Result<Library<impl PhotosLibrary + 'static>, Refusal> {
-    Library::open(&imp::ThisProcess, imp::PhotoKit::new)
+    Library::open(imp::ThisProcess, imp::PhotoKit::new)
 }
 
 /// Whether [`open`] is worth trying in this process: the checks that need no PhotoKit.

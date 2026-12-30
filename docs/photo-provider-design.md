@@ -145,7 +145,7 @@ Other differences from the proposal:
 
 ## 11. Saving edits (Phase 3)
 
-Status: design, 2026-12-30. Not built yet.
+Status: design, 2026-12-30. The interface and Apple Photos' side of it are built; the engine and the window are not.
 
 A provider that can keep edits gives an `Editor`; one that can't gives none, and Save and Revert are then hidden. Nothing
 here is about Apple.

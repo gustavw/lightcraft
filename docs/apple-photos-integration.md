@@ -232,3 +232,15 @@ day fetched originals from the real Photos app in the test account, and reported
 
 What is not verified: anything with iCloud. The test account has none, so the cloud mark and fetching from iCloud have run
 on the stand-in library only (APPLE_PHOTOS_SPEC.md, 3.5).
+
+## 12. Phase 3, step 1: saving through PhotoKit
+
+`crates/photokit` can save an edit with its settings, read them back and revert. The guard clears each photo twice: before
+anything is prepared, and right before the change. Nothing in LightCraft uses it yet.
+
+`4 Try saving edits.command` answers questions 2, 3 and 4 of section 7 in the test account. For one JPEG, one raw and one
+RAW+JPEG pair it saves an upside-down picture with 1 KB, 100 KB and 1 MB of settings, reads each back, checks that a change
+on an old state is refused, reverts, and compares the original byte for byte. The pictures are JPEG, so question 5 (HEIC)
+is not answered by it.
+
+What is verified: the guard's part, on the stand-in library. The calls to PhotoKit have only been compiled.
