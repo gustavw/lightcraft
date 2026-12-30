@@ -389,6 +389,7 @@ fn what_the_original_says_joins_what_photos_says() {
     let mut s = dir.session();
     sync(&dir, &mut s, &lib);
     let mut info = crate::files::probe_bytes("P.png", &png(6, 4)).unwrap();
+    info.file_size = 1234;
     info.meta.camera = "Panasonic DC-S1RM2".into();
     info.meta.caption = "from the file".into();
     s.apply_apple_original(&id, info).unwrap();
@@ -396,6 +397,6 @@ fn what_the_original_says_joins_what_photos_says() {
     sync(&dir, &mut s, &lib);
     let p = photo(&s, &id);
     assert_eq!((p.meta.camera.as_str(), p.meta.caption.as_str(), p.rating), ("Panasonic DC-S1RM2", "Harbour", 3));
-    assert_eq!(p.meta.gps, Some((59.3, 18.1)));
+    assert_eq!((p.meta.gps, p.file_size), (Some((59.3, 18.1)), 1234));
     assert!(s.undo.is_empty());
 }

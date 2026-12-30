@@ -126,3 +126,28 @@ fn fetched_originals_give_their_metadata_and_can_be_cleared() {
     h.step();
     assert!(h.app.run(crate::photos_live::FETCH, json!({})).is_err(), "only for Apple Photos");
 }
+
+#[test]
+fn the_info_panel_follows_a_fetch() {
+    let (_dir, photos, mut h) = app("info");
+    photos.edit(|l| l.items[1].original = picture());
+    let wait = Duration::from_secs(20);
+    assert!(h.step_until(wait, |h| h.app.session.catalog.photos().count() == 3));
+    let probe = h.app.session.media.file_probe.clone().unwrap();
+    h.app.session.media.file_probe = Some(std::sync::Arc::new(move |path: &str| {
+        let mut info = probe(path)?;
+        info.meta.camera = "Panasonic DC-S9".into();
+        info.file_size = 26 << 20;
+        Ok(info)
+    }));
+    let id = h.app.session.catalog.photos().find(|p| p.file_name == "b.RW2").unwrap().id.0;
+    h.app.run("library.select", json!({"ids": [id]})).unwrap();
+    h.app.ui.right = crate::state::RightPanel::Info;
+    h.step();
+    let says = |h: &Headless, what: &str| h.painted_text().iter().any(|t| t.contains(what));
+    assert!(says(&h, "Dimensions") && !says(&h, "DC-S9"));
+
+    h.app.run(crate::photos_live::FETCH, json!({})).unwrap();
+    assert!(h.step_until(wait, |h| says(h, "DC-S9")), "the camera shows without choosing the photo again");
+    assert!(says(&h, "26") && !says(&h, "0 B"), "{:?}", h.painted_text());
+}

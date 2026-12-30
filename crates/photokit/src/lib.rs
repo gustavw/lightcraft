@@ -118,6 +118,8 @@ pub enum FetchError {
     Failed(String),
     /// What arrived could not be written.
     Write(String),
+    /// It arrived, but LightCraft can't read it.
+    Unreadable(String),
 }
 
 impl std::fmt::Display for FetchError {
@@ -128,6 +130,7 @@ impl std::fmt::Display for FetchError {
             Self::Interrupted => f.write_str("the download stopped before it was complete"),
             Self::Cancelled => f.write_str("cancelled"),
             Self::Failed(why) => write!(f, "Apple Photos could not give the original: {why}"),
+            Self::Unreadable(why) => write!(f, "the original was fetched but can't be read: {why}"),
             Self::Write(why) => write!(f, "the original could not be saved: {why}"),
         }
     }

@@ -280,6 +280,10 @@ mod imp {
             }
             Event::Original(asset, info) => {
                 if let Err(e) = app.session.apply_apple_original(&asset, *info) {
+                    // stop there: a count of what was fetched must not take this message's place
+                    if let Some((_, cancel)) = app.photos_live.originals.take() {
+                        cancel.store(true, Ordering::Relaxed);
+                    }
                     app.toast_error(ctx, e.to_string());
                 }
             }

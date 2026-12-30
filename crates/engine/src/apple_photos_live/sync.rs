@@ -259,11 +259,22 @@ impl Session {
         let Some(p) = self.catalog.photos().find(|p| asset_of(p).as_deref() == Some(asset)) else { return Ok(()) };
         let old = &p.meta;
         let meta = Meta { gps: old.gps, caption: old.caption.clone(), keywords: old.keywords.clone(), ..info.meta };
-        if meta == *old {
-            return Ok(());
+        let mut ops = Vec::new();
+        if meta != *old {
+            ops.push(Op::SetMeta { id: p.id, meta: Box::new(meta) });
         }
-        let op = Op::SetMeta { id: p.id, meta: Box::new(meta) };
-        self.apply_outside_history(vec![op])
+        if p.file_size != info.file_size {
+            ops.push(Op::SetContent {
+                id: p.id,
+                width: p.width,
+                height: p.height,
+                file_size: info.file_size,
+                content_hash: p.content_hash.clone(),
+                preview_only: p.preview_only.clone(),
+                preview_checked: p.preview_checked.clone(),
+            });
+        }
+        self.apply_outside_history(ops)
     }
 
     /// Apply `ops` without an undo step, logged for saving like any change.

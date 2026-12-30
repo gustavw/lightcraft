@@ -95,7 +95,7 @@ fn one<P: PhotosLibrary>(library: &Library<P>, fetch: &Fetch, wanted: &Wanted, t
         trim(&fetch.dir, fetch.limit, &HashSet::from([wanted.file.clone()]));
     }
     used(&wanted.file);
-    (fetch.probe)(&wanted.file.to_string_lossy()).map_err(FetchError::Failed)
+    (fetch.probe)(&wanted.file.to_string_lossy()).map_err(FetchError::Unreadable)
 }
 
 fn part_of(file: &Path) -> PathBuf {
