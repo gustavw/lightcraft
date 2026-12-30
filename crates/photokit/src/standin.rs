@@ -3,7 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::{Access, Album, Asset, PhotosLibrary};
+use crate::{Access, Album, Asset, Changes, PhotosLibrary, PictureError};
 
 /// Where an original is, and what happens when it is asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,8 +29,8 @@ pub struct Item {
     pub asset: Asset,
     pub original: Vec<u8>,
     pub cloud: Cloud,
-    /// Goes up when another app changes the asset.
-    pub modified: u64,
+    /// What [`PhotosLibrary::picture`] gives; empty: none.
+    pub picture: Vec<u8>,
 }
 
 #[derive(Clone, Debug)]
@@ -40,11 +40,25 @@ pub struct StandIn {
     pub albums: Vec<Album>,
     /// Makes album creation fail with this reason.
     pub refuse_changes: Option<String>,
+    /// Asset identifiers by album.
+    pub members: Vec<(String, Vec<String>)>,
+    /// What happened, one entry per change; a change token is a position in it.
+    pub history: Vec<Changes>,
+    /// Tokens before this position have expired.
+    pub expired_before: usize,
 }
 
 impl Default for StandIn {
     fn default() -> Self {
-        Self { access: Access::Authorized, items: Vec::new(), albums: Vec::new(), refuse_changes: None }
+        Self {
+            access: Access::Authorized,
+            items: Vec::new(),
+            albums: Vec::new(),
+            refuse_changes: None,
+            members: Vec::new(),
+            history: Vec::new(),
+            expired_before: 0,
+        }
     }
 }
 
@@ -52,23 +66,38 @@ impl Default for StandIn {
 const PART: usize = 4;
 
 impl StandIn {
+    /// A new asset, newer than those before it.
     pub fn add(&mut self, file_name: &str, original: &[u8], cloud: Cloud) -> String {
-        let id = format!("STANDIN-{:04}/L0/001", self.items.len());
-        let asset = Asset { id: id.clone(), file_name: file_name.to_owned() };
-        self.items.push(Item { asset, original: original.to_vec(), cloud, modified: 1 });
+        let n = self.items.len();
+        let id = format!("STANDIN-{n:04}/L0/001");
+        let at = Some(1_700_000_000.0 + n as f64);
+        let asset = Asset { id: id.clone(), file_name: file_name.to_owned(), width: 60, height: 40, created: at, modified: at, ..Asset::default() };
+        self.items.push(Item { asset, original: original.to_vec(), cloud, picture: Vec::new() });
+        self.history.push(Changes { changed: vec![id.clone()], ..Changes::default() });
         id
     }
 
-    /// Another app or device changes the asset.
-    pub fn change_elsewhere(&mut self, id: &str) {
+    /// Another app or device changes the asset, or gives it new metadata with `edit`.
+    pub fn change_elsewhere(&mut self, id: &str, edit: impl Fn(&mut Asset)) {
         for item in self.items.iter_mut().filter(|i| i.asset.id == id) {
-            item.modified += 1;
+            item.asset.modified = item.asset.modified.map(|m| m + 1.0);
+            edit(&mut item.asset);
         }
+        self.history.push(Changes { changed: vec![id.to_owned()], ..Changes::default() });
     }
 
     /// Another app or device deletes the asset.
     pub fn delete_elsewhere(&mut self, id: &str) {
         self.items.retain(|i| i.asset.id != id);
+        self.members.iter_mut().for_each(|(_, m)| m.retain(|a| a != id));
+        self.history.push(Changes { deleted: vec![id.to_owned()], ..Changes::default() });
+    }
+
+    /// Another app replaces every album and folder.
+    pub fn set_albums(&mut self, albums: Vec<(Album, Vec<String>)>) {
+        self.members = albums.iter().map(|(a, m)| (a.id.clone(), m.clone())).collect();
+        self.albums = albums.into_iter().map(|(a, _)| a).collect();
+        self.history.push(Changes { albums: true, ..Changes::default() });
     }
 
     /// The original's bytes, `progress` told the fraction so far. Nothing partial is returned.
@@ -103,7 +132,31 @@ impl PhotosLibrary for StandIn {
         self.items.len()
     }
     fn assets(&self, start: usize, limit: usize) -> Vec<Asset> {
-        self.items.iter().skip(start).take(limit).map(|i| i.asset.clone()).collect()
+        self.items.iter().rev().skip(start).take(limit).map(|i| i.asset.clone()).collect()
+    }
+    fn assets_by_id(&self, ids: &[String]) -> Vec<Asset> {
+        self.items.iter().filter(|i| ids.contains(&i.asset.id)).map(|i| i.asset.clone()).collect()
+    }
+    fn album_assets(&self, album: &str) -> Vec<String> {
+        self.members.iter().find(|(a, _)| a == album).map(|(_, m)| m.clone()).unwrap_or_default()
+    }
+    fn change_token(&self) -> Result<Vec<u8>, String> {
+        Ok(self.history.len().to_string().into_bytes())
+    }
+    fn changes_since(&self, token: &[u8]) -> Option<Changes> {
+        let at: usize = std::str::from_utf8(token).ok()?.parse().ok()?;
+        let new = self.history.get(at..).filter(|_| at >= self.expired_before)?;
+        let deleted: Vec<String> = new.iter().flat_map(|c| c.deleted.clone()).collect();
+        let changed = new.iter().flat_map(|c| c.changed.clone()).filter(|id| !deleted.contains(id)).collect();
+        Some(Changes { changed, deleted, albums: new.iter().any(|c| c.albums) })
+    }
+    fn picture(&self, id: &str, _long_edge: u32) -> Result<Vec<u8>, PictureError> {
+        let item = self.items.iter().find(|i| i.asset.id == id).ok_or(PictureError::NotFound)?;
+        match item.cloud {
+            Cloud::Offline => Err(PictureError::Failed("offline".into())),
+            _ if item.picture.is_empty() => Err(PictureError::Failed("no picture".into())),
+            _ => Ok(item.picture.clone()),
+        }
     }
     fn albums(&self) -> Vec<Album> {
         self.albums.clone()
@@ -113,7 +166,7 @@ impl PhotosLibrary for StandIn {
             return Err(why.clone());
         }
         let id = format!("STANDIN-ALBUM-{:04}/L0/040", self.albums.len());
-        self.albums.push(Album { id: id.clone(), title: title.to_owned() });
+        self.albums.push(Album { id: id.clone(), title: title.to_owned(), ..Album::default() });
         Ok(id)
     }
 }

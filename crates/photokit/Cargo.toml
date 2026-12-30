@@ -22,11 +22,30 @@ serde_json = { workspace = true }
 block2 = { workspace = true }
 libc = { workspace = true }
 objc2 = { workspace = true }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSError", "NSObject", "NSString"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSImage"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-core-location = { version = "0.3", default-features = false, features = ["std", "CLLocation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSArray",
+    "NSBundle",
+    "NSData",
+    "NSDate",
+    "NSDictionary",
+    "NSError",
+    "NSKeyedArchiver",
+    "NSObject",
+    "NSSet",
+    "NSSortDescriptor",
+    "NSString",
+] }
 objc2-photos = { version = "0.3", default-features = false, features = [
     "std",
     "block2",
     "dispatch2",
+    "objc2-app-kit",
+    "objc2-core-foundation",
+    "objc2-core-location",
     "PHAsset",
     "PHAssetCollectionChangeRequest",
     "PHAssetResource",
@@ -34,7 +53,12 @@ objc2-photos = { version = "0.3", default-features = false, features = [
     "PHCollection",
     "PHFetchOptions",
     "PHFetchResult",
+    "PHImageManager",
     "PHObject",
+    "PHPersistentChange",
+    "PHPersistentChangeFetchResult",
+    "PHPersistentChangeToken",
+    "PHPersistentObjectChangeDetails",
     "PHPhotoLibrary",
     "PhotosTypes",
 ] }

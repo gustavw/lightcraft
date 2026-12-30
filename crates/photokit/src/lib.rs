@@ -34,18 +34,76 @@ pub enum Access {
     Other(isize),
 }
 
-/// An asset: its PhotoKit `localIdentifier` and the file name of its original.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A photo or video, as Photos describes it.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Asset {
+    /// PhotoKit's `localIdentifier`: valid on this Mac only.
     pub id: String,
+    /// File name of the original. For a RAW+JPEG pair this is the compressed file.
     pub file_name: String,
+    /// File name of the raw original of a RAW+JPEG pair.
+    pub raw_name: Option<String>,
+    pub video: bool,
+    /// Seconds, for a video.
+    pub duration: Option<f64>,
+    pub width: u32,
+    pub height: u32,
+    /// Seconds since 1970.
+    pub created: Option<f64>,
+    /// When the asset last changed, seconds since 1970.
+    pub modified: Option<f64>,
+    /// Latitude and longitude.
+    pub location: Option<(f64, f64)>,
+    pub favourite: bool,
+    /// In Photos' Hidden album. Counted by the guard, never shown.
+    pub hidden: bool,
+    /// 0 (unrated) to 5.
+    pub rating: u8,
+    pub caption: String,
+    pub keywords: Vec<String>,
 }
 
-/// A user album or folder at the top level.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A user album or folder.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Album {
     pub id: String,
     pub title: String,
+    /// Folders hold albums and folders, not photos.
+    pub folder: bool,
+    /// The folder it is in; `None` at the top level.
+    pub parent: Option<String>,
+}
+
+/// What changed since a [`PhotosLibrary::change_token`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Changes {
+    /// Assets that came in or changed, by identifier.
+    pub changed: Vec<String>,
+    pub deleted: Vec<String>,
+    /// Whether any album or folder changed.
+    pub albums: bool,
+}
+
+impl Changes {
+    pub fn is_empty(&self) -> bool {
+        self.changed.is_empty() && self.deleted.is_empty() && !self.albums
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PictureError {
+    NotFound,
+    /// PhotoKit's reason (offline, iCloud error, …).
+    Failed(String),
+}
+
+impl std::fmt::Display for PictureError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotFound => f.write_str("the photo is no longer in Apple Photos"),
+            Self::Failed(why) => write!(f, "Apple Photos has no picture of it: {why}"),
+        }
+    }
 }
 
 /// The operations the rest of LightCraft uses. PhotoKit is one implementation, the stand-in
@@ -53,11 +111,24 @@ pub struct Album {
 pub trait PhotosLibrary {
     /// Asks the user when they haven't answered yet.
     fn request_access(&mut self) -> Access;
+    /// Every asset, hidden ones too.
     fn asset_count(&self) -> usize;
-    /// Up to `limit` assets from `start`, in a stable order.
+    /// Up to `limit` assets from `start`, newest first, hidden ones too.
     fn assets(&self, start: usize, limit: usize) -> Vec<Asset>;
-    /// Albums and folders at the top level.
+    /// The assets among `ids` that are still there.
+    fn assets_by_id(&self, ids: &[String]) -> Vec<Asset>;
+    /// User albums and folders; a folder comes before what it holds.
     fn albums(&self) -> Vec<Album>;
+    /// An album's assets in album order.
+    fn album_assets(&self, album: &str) -> Vec<String>;
+    /// Where the library's history is now. Opaque; may be stored.
+    fn change_token(&self) -> Result<Vec<u8>, String>;
+    /// What happened since `token`; `None` when Photos can't say (the token expired), so that
+    /// everything must be listed again.
+    fn changes_since(&self, token: &[u8]) -> Option<Changes>;
+    /// The asset as Photos shows it now, edits included, about `long_edge` pixels: an encoded
+    /// image file. May wait for iCloud.
+    fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, PictureError>;
     /// Makes an empty album and returns its identifier.
     fn create_album(&mut self, title: &str) -> Result<String, String>;
 }

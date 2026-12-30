@@ -5,28 +5,43 @@
 //! objects retained while they are used, and index fetch results only below their `count`.
 //!
 //! Ported in part from vmax77/lightcraft `feat/apple-photos-metadata` (`crates/photokit`,
-//! MIT OR Apache-2.0): authorization and fetch results.
+//! MIT OR Apache-2.0): authorization, fetch results, albums and asset metadata.
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::ffi::{CStr, OsStr};
 use std::os::unix::ffi::OsStrExt;
+use std::ptr::NonNull;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
 use block2::RcBlock;
-use objc2::rc::Retained;
-use objc2_foundation::{NSBundle, NSString, ns_string};
+use objc2::rc::{Retained, autoreleasepool};
+use objc2::runtime::{AnyObject, Bool};
+use objc2::{ClassType, msg_send, sel};
+use objc2_app_kit::NSImage;
+use objc2_core_foundation::CGSize;
+use objc2_foundation::{
+    NSArray, NSBundle, NSData, NSDate, NSDictionary, NSError, NSKeyedArchiver, NSKeyedUnarchiver, NSObject, NSObjectProtocol, NSSortDescriptor,
+    NSString, ns_string,
+};
 use objc2_photos::{
-    PHAccessLevel, PHAsset, PHAssetCollectionChangeRequest, PHAssetResource, PHAssetResourceType, PHAuthorizationStatus, PHCollection,
-    PHFetchOptions, PHFetchResult, PHObject, PHPhotoLibrary,
+    PHAccessLevel, PHAsset, PHAssetCollection, PHAssetCollectionChangeRequest, PHAssetMediaType, PHAssetResource, PHAssetResourceType,
+    PHAuthorizationStatus, PHCollection, PHCollectionList, PHFetchOptions, PHFetchResult, PHImageContentMode, PHImageErrorKey, PHImageManager,
+    PHImageRequestOptions, PHImageRequestOptionsDeliveryMode, PHImageRequestOptionsResizeMode, PHObject, PHObjectType, PHPersistentChange,
+    PHPersistentChangeToken, PHPhotoLibrary,
 };
 
 use crate::guard::{Account, Host};
-use crate::{Access, Album, Asset, PhotosLibrary};
+use crate::{Access, Album, Asset, Changes, PhotosLibrary, PictureError};
 
 /// How long to wait for the user to answer the permission prompt.
 const PROMPT_WAIT: Duration = Duration::from_secs(600);
 /// Most albums and folders listed.
 const MAX_ALBUMS: usize = 100_000;
+/// Deepest folder nesting followed.
+const MAX_FOLDER_DEPTH: usize = 64;
 
 /// The running process, as the system sees it.
 pub struct ThisProcess;
@@ -100,27 +115,181 @@ fn local_id(object: &PHObject) -> String {
     unsafe { object.localIdentifier() }.to_string()
 }
 
-/// Every asset, hidden ones too: the guard must not miss any.
+/// Every asset, hidden ones too, newest first.
 fn all_assets() -> Retained<PHFetchResult<PHAsset>> {
-    // SAFETY: `new` makes an empty PHFetchOptions, the setter takes a bool, and the class method
-    // takes optional options and returns a lazy result.
-    unsafe {
+    // SAFETY: a class method taking optional options and returning a lazy result.
+    unsafe { PHAsset::fetchAssetsWithOptions(Some(&asset_options())) }
+}
+
+fn asset_options() -> Retained<PHFetchOptions> {
+    // SAFETY: `new` makes an empty PHFetchOptions; the setters take a bool and an array of sort
+    // descriptors (`creationDate` is a key PhotoKit documents as sortable).
+    let options = unsafe {
         let options = PHFetchOptions::new();
         options.setIncludeHiddenAssets(true);
-        PHAsset::fetchAssetsWithOptions(Some(&options))
+        let newest = NSSortDescriptor::sortDescriptorWithKey_ascending(Some(ns_string!("creationDate")), false);
+        options.setSortDescriptors(Some(&NSArray::from_retained_slice(&[newest])));
+        options
+    };
+    if options.respondsToSelector(sel!(setPrefetchAssetExtendedMetadata:)) {
+        // SAFETY: a BOOL property of PHFetchOptions from macOS 27, sent only when it answers.
+        let _: () = unsafe { msg_send![&*options, setPrefetchAssetExtendedMetadata: true] };
+    }
+    options
+}
+
+fn assets_named(ids: &[String]) -> Vec<Retained<PHAsset>> {
+    let ids: Vec<_> = ids.iter().map(|id| NSString::from_str(id)).collect();
+    // SAFETY: a class method taking an array of NSString identifiers and optional options.
+    let found = unsafe { PHAsset::fetchAssetsWithLocalIdentifiers_options(&NSArray::from_retained_slice(&ids), Some(&asset_options())) };
+    each(&found, 0, usize::MAX)
+}
+
+/// File names of the asset's originals: the main one, and the raw one of a RAW+JPEG pair, which
+/// Photos keeps as an alternate resource.
+fn original_names(asset: &PHAsset) -> (String, Option<String>) {
+    // SAFETY: a class method taking an asset and returning an array of resources.
+    let resources = unsafe { PHAssetResource::assetResourcesForAsset(asset) };
+    let (mut main, mut alternate) = (None, None);
+    for r in resources.iter() {
+        // SAFETY: getters without arguments, an integer enum and a non-null NSString.
+        let (kind, name) = unsafe { (r.r#type(), r.originalFilename()) };
+        if kind == PHAssetResourceType::Photo || kind == PHAssetResourceType::Video {
+            main.get_or_insert(name.to_string());
+        } else if kind == PHAssetResourceType::AlternatePhoto {
+            alternate = Some(name.to_string());
+        }
+    }
+    match (main, alternate) {
+        (Some(main), alternate) => (main, alternate),
+        (None, only) => (only.unwrap_or_default(), None),
     }
 }
 
-/// The file name of the asset's original photo or video, empty when Photos names none.
-fn original_name(asset: &PHAsset) -> String {
-    // SAFETY: a class method taking an asset and returning an array of resources.
-    let resources = unsafe { PHAssetResource::assetResourcesForAsset(asset) };
-    let name = resources.iter().find_map(|r| {
-        // SAFETY: getters without arguments, an integer enum and a non-null NSString.
-        let (kind, name) = unsafe { (r.r#type(), r.originalFilename()) };
-        (kind == PHAssetResourceType::Photo || kind == PHAssetResourceType::Video).then(|| name.to_string())
+/// Rating, caption and keywords (macOS 27+; the guard has checked the version, and each selector
+/// is still sent only to an object that answers it).
+fn classification(asset: &PHAsset, out: &mut Asset) {
+    if asset.respondsToSelector(sel!(rating)) {
+        // SAFETY: `rating` is an NSInteger enum property of PHAsset (PHAssetRating, 0 to 5).
+        let rating: isize = unsafe { msg_send![asset, rating] };
+        out.rating = u8::try_from(rating.clamp(0, 5)).unwrap_or(0);
+    }
+    if !asset.respondsToSelector(sel!(extendedMetadata)) {
+        return;
+    }
+    // SAFETY: a PHAsset property returning a PHAssetExtendedMetadata, whose `caption` is a nullable
+    // NSString and `keywords` an NSArray of NSString (PHAssetExtendedMetadata.h).
+    unsafe {
+        let meta: Option<Retained<NSObject>> = msg_send![asset, extendedMetadata];
+        let Some(meta) = meta else { return };
+        if meta.respondsToSelector(sel!(caption)) {
+            let caption: Option<Retained<NSString>> = msg_send![&*meta, caption];
+            out.caption = caption.map(|c| c.to_string()).unwrap_or_default();
+        }
+        if meta.respondsToSelector(sel!(keywords)) {
+            let words: Option<Retained<NSArray<NSString>>> = msg_send![&*meta, keywords];
+            out.keywords = words.map(|w| w.iter().map(|k| k.to_string()).collect()).unwrap_or_default();
+        }
+    }
+}
+
+fn describe(asset: &PHAsset) -> Asset {
+    let (file_name, raw_name) = original_names(asset);
+    let seconds = |d: Option<Retained<NSDate>>| d.map(|d| d.timeIntervalSince1970()).filter(|s| s.is_finite());
+    // SAFETY: getters without arguments returning the types the header declares; the bindings
+    // check the optional ones for nil.
+    let mut out = unsafe {
+        let video = asset.mediaType() == PHAssetMediaType::Video;
+        Asset {
+            id: local_id(asset),
+            file_name,
+            raw_name,
+            video,
+            duration: video.then(|| asset.duration()).filter(|d| d.is_finite()),
+            width: u32::try_from(asset.pixelWidth()).unwrap_or(0),
+            height: u32::try_from(asset.pixelHeight()).unwrap_or(0),
+            created: seconds(asset.creationDate()),
+            modified: seconds(asset.modificationDate()),
+            location: asset.location().map(|l| l.coordinate()).map(|c| (c.latitude, c.longitude)),
+            favourite: asset.isFavorite(),
+            hidden: asset.isHidden(),
+            ..Asset::default()
+        }
+    };
+    out.location = out.location.filter(|(la, lo)| la.is_finite() && lo.is_finite());
+    classification(asset, &mut out);
+    out
+}
+
+fn list_albums(result: &PHFetchResult<PHCollection>, parent: Option<&str>, depth: usize, out: &mut Vec<Album>) {
+    for item in each(result, 0, MAX_ALBUMS) {
+        if out.len() >= MAX_ALBUMS || depth > MAX_FOLDER_DEPTH {
+            return;
+        }
+        // SAFETY: `localizedTitle` takes no arguments and returns an optional NSString.
+        let title = unsafe { item.localizedTitle() }.map(|t| t.to_string()).unwrap_or_default();
+        let id = local_id(&item);
+        let object: &AnyObject = &item;
+        let folder = object.downcast_ref::<PHCollectionList>();
+        out.push(Album { id: id.clone(), title, folder: folder.is_some(), parent: parent.map(str::to_owned) });
+        if let Some(folder) = folder {
+            // SAFETY: a class method taking a collection list and optional options.
+            let children = unsafe { PHCollection::fetchCollectionsInCollectionList_options(folder, None) };
+            list_albums(&children, Some(&id), depth + 1, out);
+        }
+    }
+}
+
+fn reason(e: &NSError) -> String {
+    e.localizedDescription().to_string()
+}
+
+fn changes(token: &[u8]) -> Result<Changes, String> {
+    // SAFETY: the class conforms to NSSecureCoding (PHPersistentChangeToken.h), and data that is
+    // not such a token gives an error.
+    let token = unsafe {
+        NSKeyedUnarchiver::unarchivedObjectOfClass_fromData_error(PHPersistentChangeToken::class(), &NSData::with_bytes(token))
+            .map_err(|e| reason(&e))?
+            .downcast::<PHPersistentChangeToken>()
+            .map_err(|_| "not a change token".to_owned())?
+    };
+    // SAFETY: an instance method taking a token; an expired one gives an error.
+    let found = unsafe { PHPhotoLibrary::sharedPhotoLibrary().fetchPersistentChangesSinceToken_error(&token) }.map_err(|e| reason(&e))?;
+    let seen = Rc::new(RefCell::new((BTreeSet::new(), BTreeSet::new(), false, None)));
+    let into = seen.clone();
+    let block = RcBlock::new(move |change: NonNull<PHPersistentChange>, _stop: NonNull<Bool>| {
+        let mut seen = into.borrow_mut();
+        // SAFETY: PhotoKit passes a valid change that lives for the call. The getters take an object
+        // type or nothing, and return sets of NSString identifiers.
+        unsafe {
+            let change = change.as_ref();
+            match change.changeDetailsForObjectType_error(PHObjectType::Asset) {
+                Ok(d) => {
+                    for id in d.insertedLocalIdentifiers().iter().chain(d.updatedLocalIdentifiers().iter()) {
+                        seen.0.insert(id.to_string());
+                    }
+                    seen.1.extend(d.deletedLocalIdentifiers().iter().map(|id| id.to_string()));
+                }
+                Err(e) => seen.3 = Some(reason(&e)),
+            }
+            for kind in [PHObjectType::AssetCollection, PHObjectType::CollectionList] {
+                match change.changeDetailsForObjectType_error(kind) {
+                    Ok(d) => {
+                        let sets = [d.insertedLocalIdentifiers(), d.updatedLocalIdentifiers(), d.deletedLocalIdentifiers()];
+                        seen.2 |= sets.iter().any(|s| s.count() > 0);
+                    }
+                    Err(e) => seen.3 = Some(reason(&e)),
+                }
+            }
+        }
     });
-    name.unwrap_or_default()
+    // SAFETY: the block has the declared signature and runs during this call, on this thread.
+    unsafe { found.enumerateChangesWithBlock(&block) };
+    let (changed, deleted, albums, failed) = seen.take();
+    match failed {
+        Some(why) => Err(why),
+        None => Ok(Changes { changed: changed.difference(&deleted).cloned().collect(), deleted: deleted.into_iter().collect(), albums }),
+    }
 }
 
 impl PhotosLibrary for PhotoKit {
@@ -148,18 +317,91 @@ impl PhotosLibrary for PhotoKit {
     }
 
     fn assets(&self, start: usize, limit: usize) -> Vec<Asset> {
-        each(&all_assets(), start, limit).iter().map(|a| Asset { id: local_id(a), file_name: original_name(a) }).collect()
+        autoreleasepool(|_| each(&all_assets(), start, limit).iter().map(|a| describe(a)).collect())
+    }
+
+    fn assets_by_id(&self, ids: &[String]) -> Vec<Asset> {
+        autoreleasepool(|_| assets_named(ids).iter().map(|a| describe(a)).collect())
     }
 
     fn albums(&self) -> Vec<Album> {
+        let mut out = Vec::new();
         // SAFETY: a class method taking optional fetch options.
         let top = unsafe { PHCollection::fetchTopLevelUserCollectionsWithOptions(None) };
-        let album = |c: &Retained<PHCollection>| {
-            // SAFETY: `localizedTitle` takes no arguments and returns an optional NSString.
-            let title = unsafe { c.localizedTitle() }.map(|t| t.to_string()).unwrap_or_default();
-            Album { id: local_id(c), title }
-        };
-        each(&top, 0, MAX_ALBUMS).iter().map(album).collect()
+        list_albums(&top, None, 0, &mut out);
+        out
+    }
+
+    fn album_assets(&self, album: &str) -> Vec<String> {
+        let ids = NSArray::from_retained_slice(&[NSString::from_str(album)]);
+        // SAFETY: class methods taking an array of NSString identifiers or a collection, and
+        // optional options.
+        let found = unsafe { PHAssetCollection::fetchAssetCollectionsWithLocalIdentifiers_options(&ids, None) };
+        let Some(album) = each(&found, 0, 1).into_iter().next() else { return Vec::new() };
+        // SAFETY: as above.
+        let assets = unsafe { PHAsset::fetchAssetsInAssetCollection_options(&album, None) };
+        each(&assets, 0, usize::MAX).iter().map(|a| local_id(a)).collect()
+    }
+
+    fn change_token(&self) -> Result<Vec<u8>, String> {
+        // SAFETY: a getter without arguments; the token conforms to NSSecureCoding, which the
+        // archiver is told to require.
+        unsafe {
+            let token = PHPhotoLibrary::sharedPhotoLibrary().currentChangeToken();
+            NSKeyedArchiver::archivedDataWithRootObject_requiringSecureCoding_error(&token, true)
+        }
+        .map(|d| d.to_vec())
+        .map_err(|e| reason(&e))
+    }
+
+    fn changes_since(&self, token: &[u8]) -> Option<Changes> {
+        // every failure means the same to the caller: list everything again
+        changes(token).ok()
+    }
+
+    fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, PictureError> {
+        autoreleasepool(|_| {
+            let asset = assets_named(&[id.to_owned()]).into_iter().next().ok_or(PictureError::NotFound)?;
+            // SAFETY: `new` makes default options and the setters take bools and declared enum values.
+            // Synchronous: the handler is called once, before the request returns.
+            let options = unsafe {
+                let o = PHImageRequestOptions::new();
+                o.setSynchronous(true);
+                o.setNetworkAccessAllowed(true);
+                o.setDeliveryMode(PHImageRequestOptionsDeliveryMode::HighQualityFormat);
+                o.setResizeMode(PHImageRequestOptionsResizeMode::Fast);
+                o
+            };
+            let (tx, rx) = mpsc::channel();
+            let handler = RcBlock::new(move |image: *mut NSImage, info: *mut NSDictionary| {
+                // SAFETY: each is nil or a valid object that lives for the call. The info's error
+                // key is documented to hold an NSError.
+                let answer = unsafe {
+                    match image.as_ref().and_then(|i| i.TIFFRepresentation()) {
+                        Some(data) => Ok(data.to_vec()),
+                        None => Err(info
+                            .as_ref()
+                            .and_then(|i| i.objectForKey(PHImageErrorKey))
+                            .and_then(|e| e.downcast::<NSError>().ok())
+                            .map_or_else(|| "no picture".to_owned(), |e| reason(&e))),
+                    }
+                };
+                let _ = tx.send(answer);
+            });
+            let edge = f64::from(long_edge);
+            // SAFETY: the shared manager, a live asset, plain values, and a block of the declared
+            // signature that only sends owned bytes on a channel.
+            unsafe {
+                PHImageManager::defaultManager().requestImageForAsset_targetSize_contentMode_options_resultHandler(
+                    &asset,
+                    CGSize { width: edge, height: edge },
+                    PHImageContentMode::AspectFit,
+                    Some(&options),
+                    &handler,
+                );
+            }
+            rx.try_recv().unwrap_or_else(|_| Err("no answer".to_owned())).map_err(PictureError::Failed)
+        })
     }
 
     fn create_album(&mut self, title: &str) -> Result<String, String> {

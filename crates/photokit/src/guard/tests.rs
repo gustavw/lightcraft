@@ -59,7 +59,7 @@ fn yes() -> Confirmed {
 fn registered(home: &Home) -> StandIn {
     let mut lib = StandIn::default();
     let setup = set_up(&home.host(), || std::mem::take(&mut lib), yes()).unwrap();
-    lib.albums.push(crate::Album { id: setup.marker_id.clone().unwrap(), title: setup.marker_title });
+    lib.albums.push(crate::Album { id: setup.marker_id.clone().unwrap(), title: setup.marker_title, ..Default::default() });
     lib
 }
 
@@ -151,7 +151,7 @@ fn setup_takes_only_an_empty_library_and_only_once() {
     let mut used = StandIn::default();
     used.add("holiday.jpg", b"", Cloud::OnThisMac);
     assert_eq!(set_up(&home.host(), || used, yes()), Err(Refusal::NotEmpty));
-    let album = StandIn { albums: vec![crate::Album { id: "a".into(), title: "Holiday".into() }], ..StandIn::default() };
+    let album = StandIn { albums: vec![crate::Album { id: "a".into(), title: "Holiday".into(), ..Default::default() }], ..StandIn::default() };
     assert_eq!(set_up(&home.host(), || album, yes()), Err(Refusal::NotEmpty));
     assert!(!home.file().exists(), "a refused setup leaves no file");
     registered(&home);
@@ -166,7 +166,7 @@ fn a_setup_that_stopped_half_way_is_finished_by_the_next() {
     assert!(matches!(Library::open(&home.host(), StandIn::default).err(), Some(Refusal::Setup(_))), "not usable yet");
     // the album was made, but the program ended before it was noted
     let title = read_setup(&home.host().account).unwrap().unwrap().marker_title;
-    let made = StandIn { albums: vec![crate::Album { id: "made".into(), title }], ..StandIn::default() };
+    let made = StandIn { albums: vec![crate::Album { id: "made".into(), title, ..Default::default() }], ..StandIn::default() };
     let setup = set_up(&home.host(), || made.clone(), yes()).unwrap();
     assert_eq!(setup.marker_id.as_deref(), Some("made"), "the album is used, not made twice");
     assert!(Library::open(&home.host(), || made).is_ok());

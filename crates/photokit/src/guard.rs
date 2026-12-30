@@ -304,8 +304,9 @@ impl<P: PhotosLibrary> Library<P> {
     pub fn register(&mut self, test_files: &BTreeSet<String>) -> Result<usize, Refusal> {
         check_library(&self.photos, &self.setup)?;
         let assets = self.photos.assets(0, self.setup.max_assets);
-        if let Some(a) = assets.iter().find(|a| !test_files.contains(&a.file_name)) {
-            return Err(Refusal::UnknownAsset(a.file_name.clone()));
+        let mut names = assets.iter().flat_map(|a| std::iter::once(&a.file_name).chain(&a.raw_name));
+        if let Some(name) = names.find(|n| !test_files.contains(*n)) {
+            return Err(Refusal::UnknownAsset(name.clone()));
         }
         let setup = Setup { assets: assets.into_iter().map(|a| a.id).collect(), ..self.setup.clone() };
         write_setup(&self.account, &setup)?;
