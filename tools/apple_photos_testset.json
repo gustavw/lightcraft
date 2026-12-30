@@ -1,0 +1,195 @@
+[
+  {
+    "name": "DC-S1RM2_3x2_eshutter.RW2",
+    "url": "https://rawdb.dnglab.org/api/download/Panasonic/DC-S1RM2/raw_modes/DC-S1RM2_3x2_eshutter.RW2",
+    "size": 62853120,
+    "sha256": "42b74f5375f58bcf69d8dda5adb0607b4c104e4f72e07f807f8ca7f5e1f26e97",
+    "license": "CC0-1.0",
+    "source": "https://rawdb.dnglab.org/sets/Panasonic/DC-S1RM2"
+  },
+  {
+    "name": "DC-S1RM2_12bit_burst_electronic.RW2",
+    "url": "https://rawdb.dnglab.org/api/download/Panasonic/DC-S1RM2/raw_modes/DC-S1RM2_12bit_burst_electronic.RW2",
+    "size": 55315968,
+    "sha256": "0175ac937261744fe13b5d234eb4ede83695562d100d2c7b4bb2e7fc3bd69e67",
+    "license": "CC0-1.0",
+    "source": "https://rawdb.dnglab.org/sets/Panasonic/DC-S1RM2"
+  },
+  {
+    "name": "DC-S1RM2_16x9.RW2",
+    "url": "https://rawdb.dnglab.org/api/download/Panasonic/DC-S1RM2/raw_modes/DC-S1RM2_16x9.RW2",
+    "size": 63169024,
+    "sha256": "d0732d521a4c8fe4dd16e95b1bf1173915326f6717fd2309f8cfb9fac1be3a25",
+    "license": "CC0-1.0",
+    "source": "https://rawdb.dnglab.org/sets/Panasonic/DC-S1RM2"
+  },
+  {
+    "name": "DC-S1RM2_4x3.RW2",
+    "url": "https://rawdb.dnglab.org/api/download/Panasonic/DC-S1RM2/raw_modes/DC-S1RM2_4x3.RW2",
+    "size": 63058944,
+    "sha256": "0fbb7bcb33886c8d23b2fa0c28132a6f1dea9c1f0e1d5f57d902802cb5ac164a",
+    "license": "CC0-1.0",
+    "source": "https://rawdb.dnglab.org/sets/Panasonic/DC-S1RM2"
+  },
+  {
+    "name": "DC-S1RM2_1x1.RW2",
+    "url": "https://rawdb.dnglab.org/api/download/Panasonic/DC-S1RM2/raw_modes/DC-S1RM2_1x1.RW2",
+    "size": 63830016,
+    "sha256": "46e8f950fa11405cdd3e00f442f9dd1ceafc5e17a91f2b44d74c9b7115ac2590",
+    "license": "CC0-1.0",
+    "source": "https://rawdb.dnglab.org/sets/Panasonic/DC-S1RM2"
+  },
+  {
+    "name": "DC-S1RM2_65x24.RW2",
+    "url": "https://rawdb.dnglab.org/api/download/Panasonic/DC-S1RM2/raw_modes/DC-S1RM2_65x24.RW2",
+    "size": 63840256,
+    "sha256": "77147d5d1df26613b8914faad8271e69037d0da7dfbc1e4018fc5168382bf3f7",
+    "license": "CC0-1.0",
+    "source": "https://rawdb.dnglab.org/sets/Panasonic/DC-S1RM2"
+  },
+  {
+    "name": "DC-S1RM2_hires_standard.RW2",
+    "url": "https://rawdb.dnglab.org/api/download/Panasonic/DC-S1RM2/raw_modes/DC-S1RM2_hires_standard.RW2",
+    "size": 200118272,
+    "sha256": "d569bafb6730ea9f23669377cfc17a3865ab1b43edc488092ceaa4638fe547a2",
+    "license": "CC0-1.0",
+    "source": "https://rawdb.dnglab.org/sets/Panasonic/DC-S1RM2"
+  },
+  {
+    "name": "DC-S1RM2_live_composite_mode.RW2",
+    "url": "https://rawdb.dnglab.org/api/download/Panasonic/DC-S1RM2/raw_modes/DC-S1RM2_live_composite_mode.RW2",
+    "size": 57214464,
+    "sha256": "0fde3176fd98214f64d5d472162d47f7146267c29f39eb8f3dd2351bc60158d0",
+    "license": "CC0-1.0",
+    "source": "https://rawdb.dnglab.org/sets/Panasonic/DC-S1RM2"
+  },
+  {
+    "name": "DC-S1R_ISO_100_6fmt_8368x5584.RW2",
+    "url": "https://rawdb.dnglab.org/api/download/Panasonic/DC-S1R/raw_modes/DC-S1R_ISO_100_6fmt_8368x5584.RW2",
+    "size": 69873664,
+    "sha256": "8b8a969617705d9997ee0461354c99905b964ae08b820cd24c6d4e440461e24c",
+    "license": "CC0-1.0",
+    "source": "https://rawdb.dnglab.org/sets/Panasonic/DC-S1R"
+  },
+  {
+    "name": "DC-S5_ISO_640_6fmt_6000x4000.RW2",
+    "url": "https://rawdb.dnglab.org/api/download/Panasonic/DC-S5/raw_modes/DC-S5_ISO_640_6fmt_6000x4000.RW2",
+    "size": 35998720,
+    "sha256": "350f4ad0839383b3e7bcb0feb2dda827fc81e97ab59917df2a1d824bb979234d",
+    "license": "CC0-1.0",
+    "source": "https://rawdb.dnglab.org/sets/Panasonic/DC-S5"
+  },
+  {
+    "name": "DC-S9_ISO100.RW2",
+    "url": "https://rawdb.dnglab.org/api/download/Panasonic/DC-S9/raw_modes/DC-S9_ISO100.RW2",
+    "size": 27626496,
+    "sha256": "7d4641e54cafdd96137b724e7eabc72aefc8a859f27ff26f51de45afeb21177a",
+    "license": "CC0-1.0",
+    "source": "https://rawdb.dnglab.org/sets/Panasonic/DC-S9"
+  },
+  {
+    "name": "DC-S9_ISO51200.RW2",
+    "url": "https://rawdb.dnglab.org/api/download/Panasonic/DC-S9/raw_modes/DC-S9_ISO51200.RW2",
+    "size": 35155456,
+    "sha256": "d55eebc2509a10dd154dd86774a77f2c4acf122f484ea00b2e5b41b0be9b4844",
+    "license": "CC0-1.0",
+    "source": "https://rawdb.dnglab.org/sets/Panasonic/DC-S9"
+  },
+  {
+    "name": "DC-G9_ISO_200_4fmt_4x3.RW2",
+    "url": "https://rawdb.dnglab.org/api/download/Panasonic/DC-G9/raw_modes/DC-G9_ISO_200_4fmt_4x3.RW2",
+    "size": 24272896,
+    "sha256": "cfb015a89d7af92306328868e6d87ac7974c427612608016821dfb336e8e3faa",
+    "license": "CC0-1.0",
+    "source": "https://rawdb.dnglab.org/sets/Panasonic/DC-G9"
+  },
+  {
+    "name": "iPhone_12_pro.dng",
+    "url": "https://rawdb.dnglab.org/api/download/Apple/iPhone%2012%20Pro/raw_modes/iPhone_12_pro.dng",
+    "size": 29195592,
+    "sha256": "e91e77a4533ed7cce551d83330676ea5c47dd5e55fb38adda7819366afdbdfc2",
+    "license": "CC0-1.0",
+    "source": "https://rawdb.dnglab.org/sets/Apple/iPhone%2012%20Pro"
+  },
+  {
+    "name": "iPhone_15_pro.dng",
+    "url": "https://rawdb.dnglab.org/api/download/Apple/iPhone%2015%20Pro/raw_modes/Apple_iPhone15_pro_jpegxl_linear_no_opcodes.dng",
+    "size": 7923431,
+    "sha256": "c9c27aaa6c762750ed0ddfcb816c991447464c73a750901158c7a9ced6e53f9e",
+    "license": "CC0-1.0",
+    "source": "https://rawdb.dnglab.org/sets/Apple/iPhone%2015%20Pro",
+    "preview_only": true
+  },
+  {
+    "name": "falls-640x480.heic",
+    "url": "https://raw.githubusercontent.com/ShayneLin/heic-test-files/7c3a9ccff7b7aa3b7d6be092ad509254fe40ec39/samples/falls-640x480.heic",
+    "size": 120237,
+    "sha256": "993fdf5de7e814bf428f9c326cea3f3064c728fdb1980a907b3d163e17c8e7b7",
+    "license": "CC0-1.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Long_shot_of_a_waterfall.jpg"
+  },
+  {
+    "name": "mist-1280x720.heic",
+    "url": "https://raw.githubusercontent.com/ShayneLin/heic-test-files/7c3a9ccff7b7aa3b7d6be092ad509254fe40ec39/samples/mist-1280x720.heic",
+    "size": 286377,
+    "sha256": "462a0ace3fd82e445b3a7a54bd032a1c1c972c779a3309b66cd50984c471ab84",
+    "license": "CC0-1.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Fog-covered_mountain_in_Rio_de_Janeiro,_Brazil.jpg"
+  },
+  {
+    "name": "mountains-1920x1080.heic",
+    "url": "https://raw.githubusercontent.com/ShayneLin/heic-test-files/7c3a9ccff7b7aa3b7d6be092ad509254fe40ec39/samples/mountains-1920x1080.heic",
+    "size": 618508,
+    "sha256": "97a6e11884971737065bc3f9edf49945bf5b5bd8080b78ded35e3964ea16589f",
+    "license": "CC0-1.0",
+    "source": "https://commons.wikimedia.org/wiki/File:20190831_Montagne.jpg"
+  },
+  {
+    "name": "forest-3024x4032.heic",
+    "url": "https://raw.githubusercontent.com/ShayneLin/heic-test-files/7c3a9ccff7b7aa3b7d6be092ad509254fe40ec39/samples/forest-3024x4032.heic",
+    "size": 4894164,
+    "sha256": "183072b6bdb79fa2dcfb07a385460ab1a6c41a2b67569dfe8761b63ed1cc0c76",
+    "license": "CC0-1.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Waterfalls_in_forest_-_Bidar.jpg"
+  },
+  {
+    "name": "alpine-4032x3024.heic",
+    "url": "https://raw.githubusercontent.com/ShayneLin/heic-test-files/7c3a9ccff7b7aa3b7d6be092ad509254fe40ec39/samples/alpine-4032x3024.heic",
+    "size": 694618,
+    "sha256": "8ad7ee92aea36b15f6453a70de28f1c4c2f719a63f689288a86910c12b457b67",
+    "license": "CC0-1.0",
+    "source": "https://commons.wikimedia.org/wiki/File:20190831_Montagne.jpg"
+  },
+  {
+    "name": "rio-8064x6048.heic",
+    "url": "https://raw.githubusercontent.com/ShayneLin/heic-test-files/7c3a9ccff7b7aa3b7d6be092ad509254fe40ec39/samples/rio-8064x6048.heic",
+    "size": 5087380,
+    "sha256": "1f50dc03b4743937234d6d387e265428254a74a00dcb65fb484de678cd8cad54",
+    "license": "CC0-1.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Fog-covered_mountain_in_Rio_de_Janeiro,_Brazil.jpg"
+  },
+  {
+    "name": "orientation-6.heic",
+    "url": "https://raw.githubusercontent.com/ShayneLin/heic-test-files/7c3a9ccff7b7aa3b7d6be092ad509254fe40ec39/orientation/orientation-6.heic",
+    "size": 5321,
+    "sha256": "6469213764c20050100595ff817f82135e1e0bb707c6f49da5cb342aecff3208",
+    "license": "CC0-1.0",
+    "source": "https://github.com/ShayneLin/heic-test-files"
+  },
+  {
+    "name": "date.heic",
+    "url": "https://raw.githubusercontent.com/ShayneLin/heic-test-files/7c3a9ccff7b7aa3b7d6be092ad509254fe40ec39/metadata/date.heic",
+    "size": 5349,
+    "sha256": "e24d2914ce739d9fbabfe6c224afa0e1ee818858492ff29115fc3fd78c83cf84",
+    "license": "CC0-1.0",
+    "source": "https://github.com/ShayneLin/heic-test-files"
+  },
+  {
+    "name": "date-gps.heic",
+    "url": "https://raw.githubusercontent.com/ShayneLin/heic-test-files/7c3a9ccff7b7aa3b7d6be092ad509254fe40ec39/metadata/date-gps.heic",
+    "size": 5463,
+    "sha256": "314fd883e93f010212f03ae710ac498979c75632ffd1f67488814ee671bc4f5e",
+    "license": "CC0-1.0",
+    "source": "https://github.com/ShayneLin/heic-test-files"
+  }
+]
