@@ -35,7 +35,7 @@ Today `engine` depends on `photokit`. Afterwards neither `engine` nor `ui-egui` 
 Reading assets, albums, changes, pictures and originals keeps its shape. Everything passed is plain data that can be
 serialized, except progress and cancel, which a helper process would send as messages.
 
-Not included: writing back. Phase 3 needs three more calls (save an edit with its settings, read them back, revert).
+Writing back is an ability of its own, which a provider may lack (section 11).
 They are added then, as an optional capability, so a provider that only reads stays valid.
 
 ## 3. What LightCraft asks
@@ -142,3 +142,36 @@ Other differences from the proposal:
 - `linkedLibrary.status` in the CLI lists no providers, since only the desktop application registers any. Before, it said
   why Apple Photos could not be opened.
 - `cargo xtask layers` fails if the engine or the window depends on `photokit`.
+
+## 11. Saving edits (Phase 3)
+
+Status: design, 2026-12-30. Not built yet.
+
+A provider that can keep edits gives an `Editor`; one that can't gives none, and Save and Revert are then hidden. Nothing
+here is about Apple.
+
+| Call | Answer |
+|---|---|
+| `editor()` on `PhotoLibrary` | The ability, or none (the default) |
+| `state(id)` | An opaque *revision*, and whether the photo is unedited, edited by LightCraft (with the settings) or edited by something else |
+| `save(id, picture, settings, on)` | Shows the picture file for the photo and keeps the settings with it. Refused when the revision is no longer `on` |
+| `revert(id, on)` | Back to the original, with the same condition |
+| `limit()` | The largest settings it takes, so that too large ones are refused before rendering |
+
+The flow in the engine and the window:
+
+1. **Develop.** The original is fetched, and the photo's record then points at the fetched file. From there it is an
+   ordinary raw in LightCraft, with every tool. The identifier stays part of the path. Nothing is written to the provider.
+2. **Opening an edit.** When the state holds LightCraft's settings, they are put on the record. Settings from a newer
+   version, or another program's edit, are left alone and reported.
+3. **Save.** Only on command. State is read, the original must be here, the picture is rendered in full size, and the
+   provider is told which revision it builds on. The state is then read back, and only a match counts as saved. No answer
+   in time is reported as unknown.
+4. **Conflict.** Another edit since LightCraft last looked stops the save. The user chooses to keep it, replace it or cancel.
+5. **Revert.** Asks first, then goes back to the original there and resets the settings here.
+
+An original in use, or with settings that are not saved yet, is never cleared from the cache. While a photo is being
+developed, its provider's rating and other facts are still followed, but not its picture.
+
+For Apple Photos, `photokit` adds the guard: checks 2 to 6 run right before each save and revert, and only registered test
+photos can be written to (specification, 3.3). The revision is made from Photos' adjustment state and time.

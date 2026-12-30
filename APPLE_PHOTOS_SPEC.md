@@ -1,10 +1,11 @@
 # Apple Photos Integration for LightCraft: Development Specification
 
-- **Status:** draft 2, 2026-12-30. Replaces the original specification.
+- **Status:** draft 3, 2026-12-30. Draft 3 takes in the decision to make the connection general (section 6).
 - **Branch:** `apple_photos`
-- **Design:** [docs/apple-photos-integration.md](docs/apple-photos-integration.md) (Phase 0, approved)
-- **Next step:** the user approves Phase 2, then Phase 3 (section 10). Browsing and fetching originals work in the test
-  account. iCloud is unverified.
+- **Design:** [docs/apple-photos-integration.md](docs/apple-photos-integration.md) (Phase 0, approved) and
+  [docs/photo-provider-design.md](docs/photo-provider-design.md) (the general interface, approved)
+- **Next step:** Phase 3 (section 10), started 2026-12-30. Phases 1 and 2 are done: the user has verified browsing and
+  fetching originals in the test account. iCloud is unverified.
 
 MUST, SHOULD and MAY are used as in RFC 2119. `AGENTS.md` applies to all work. Section 3 takes precedence over every
 functional requirement.
@@ -165,14 +166,16 @@ This is a design requirement, equal in weight to the functional ones.
 
 ### 5.1 Code rules
 
-1. New code lives in new files: a PhotoKit crate, new `engine` modules and new `ui-egui` panels.
-2. Existing files get only small hooks, such as a module declaration, a command registration or one call.
+1. New code lives in new files: the `provider` and `photokit` crates, `engine::linked` and `ui-egui`'s `linked_library`.
+2. Existing files get only small hooks, such as a module declaration, a command registration or one call. A hook asks
+   about the open library or a photo, and names no provider.
 3. Budget: at most **15 existing source files** changed and **150 lines** changed in them, excluding `Cargo.lock`.
-   Exceeding it needs a stated reason and the user's approval.
+   Exceeding it needs a stated reason and the user's approval. After Phase 2 it is 19 files and 111 lines, which the user
+   has been told.
 4. The catalog format and its version number MUST NOT change. Upstream numbers versions in sequence, so a private
    number could collide and make catalogs unreadable.
 5. No new `Source` variant. It would touch many files and be written into catalogs.
-6. Data specific to Apple Photos goes in a separate, versioned file beside the LightCraft library.
+6. Data about a linked library goes in a separate, versioned file in that library's folder (`linked.json`).
 7. Integration documentation goes in its own files. Do not edit `docs/parity-checklist.md` or `docs/whats-new.md` until
    work is prepared for upstream.
 8. Do not refactor, reformat or rename upstream code on this branch.
@@ -198,20 +201,27 @@ Review that before distributing builds to others, and do not include this change
 ## 6. Architecture
 
 ```text
-ui-egui      Apple Photos panels and actions      (new files, small hooks)
-engine       browse, cache, save, sync, manage    (new modules, all actions are commands)
-             PhotosLibrary trait ── stand-in library for tests
-photokit     safe Rust API and safety guard       (new crate, macOS only)
+lightcraft   registers the providers              (one line in the desktop app)
+ui-egui      linked libraries in the window       (new files, small hooks)
+engine       linked: browse, cache, save, sync    (new modules, all actions are commands)
+provider     the interface, plain data            (new crate) ── stand-in provider for tests
+photokit     Apple Photos as a provider, guard    (new crate, macOS only, used only by the app)
 PhotoKit     System Photo Library ── iCloud Photos (handled by Apple)
 ```
 
+- **General interface:** Apple Photos is one *provider* of a *linked library*. The engine and the window never name it, and
+  `cargo xtask layers` fails if they depend on `photokit`. A rule, limit or word that is Apple's belongs in `photokit`.
+- **Abilities differ:** a provider says what it can do. Saving edits, and later ratings, albums and deletion, are each
+  optional. What the open provider can't do is hidden or refused with a reason, never silently skipped.
+- **Text:** the window shows the provider's own name where a requirement below says Apple Photos.
 - **PhotoKit crate:** the only new place with `unsafe`. Every block has a `// SAFETY:` comment. It exposes plain data and
   safe functions. Adding it to the `unsafe` list in `AGENTS.md` is a deviation on this fork until upstream accepts it.
-- **`PhotosLibrary` trait:** everything above the crate uses it, so all logic can be tested without Apple Photos.
+- **`Provider` and `PhotoLibrary` traits:** everything above uses only these, so all logic is tested on a stand-in provider
+  with another name, without Apple Photos.
 - **Commands:** every action is an engine command. Where the CLI or MCP cannot reach PhotoKit, they say why.
 - **Identity:** an asset is identified by its PhotoKit `localIdentifier`, never by a path. It is only known to be valid
   on this Mac. `PHCloudIdentifier` is a possible later addition.
-- **Metadata ownership:** Apple Photos wins for everything it stores. LightCraft stores only what Photos cannot.
+- **Metadata ownership:** the provider wins for everything it stores. LightCraft stores only what the provider cannot.
 - **Threads:** PhotoKit calls, downloads and renders never block the UI. Long work uses the activity stack.
 
 ### 6.1 Questions Phase 0 must answer
@@ -228,6 +238,9 @@ If question 1 or 2 has no solution within the section 5 budget, present the alte
 
 ## 7. Functional requirements
 
+These are written for Apple Photos, the first provider. The logic is built in the general layers (section 6), and only what
+talks to PhotoKit in `photokit`.
+
 ### FR-01 Library access
 
 - Browse all photos, favourites, albums and nested folders directly from PhotoKit.
@@ -240,8 +253,8 @@ If question 1 or 2 has no solution within the section 5 budget, present the alte
 
 - Develop from the original resource. For RAW+JPEG pairs, use the raw and show which one is used.
 - All existing LightCraft development tools work, including presets and copied settings.
-- Save to the same asset with `PHContentEditingOutput`: a full-size render plus versioned LightCraft settings as
-  `PHAdjustmentData`. No new asset is created, and the original resource is not changed.
+- Save to the same asset: a full-size render plus versioned LightCraft settings. The general layers make both, and
+  `photokit` hands them over as `PHContentEditingOutput` and `PHAdjustmentData`. No new asset is created, and the original resource is not changed.
 - Saving is always an explicit user action.
 - Reopening an asset restores the LightCraft settings from its adjustment data.
 - Revert to Original works from LightCraft and from Photos.
@@ -250,7 +263,8 @@ If question 1 or 2 has no solution within the section 5 budget, present the alte
 
 ### FR-03 Conflicts
 
-- Check the asset's edit state immediately before saving.
+- Check the asset's edit state immediately before saving. The provider gives each state an opaque revision, and is told
+  which one the save builds on; it refuses when that is no longer the current one.
 - If another app has edited it since LightCraft last read it, stop and let the user choose: keep the external edit,
   replace it, or cancel. Never replace it silently.
 - Treat Photos as the truth. Do not rely on a cached "has a LightCraft edit" state, because reverts made in Photos have
@@ -338,7 +352,7 @@ Rendering a 45 MP raw at 100 % takes about 5 s upstream today. Improving that is
 
 ### 8.4 Tests
 
-- Unit and integration tests use the stand-in library and run in the normal checks.
+- Unit and integration tests use the stand-in provider and run in the normal checks.
 - Tests cover the guard, permissions, conflicts, partial failures, cache eviction, interrupted work and deletion
   confirmation.
 - PhotoKit tests run only in the test account and are skipped, visibly, everywhere else.

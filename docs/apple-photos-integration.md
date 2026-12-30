@@ -1,8 +1,8 @@
 # Apple Photos integration: design (Phase 0)
 
-- **Status:** approved 2026-12-30. Phase 1 is done (`crates/photokit`, `tools/photos-test-app.sh`): its automated tests
-  pass, and the user reported on 2026-12-30 that the runs of section 10, step 6 worked.
-  Browsing (Phase 2) is built and tested on the stand-in library only; see section 11.
+- **Status:** approved 2026-12-30. Phases 1 and 2 are done and verified by the user in the test account (section 11).
+  Phase 3 has started. Since the connection was made general, this document covers what is Apple's; saving edits is
+  designed in [photo-provider-design.md](photo-provider-design.md), section 11.
 - **Specification:** [APPLE_PHOTOS_SPEC.md](../APPLE_PHOTOS_SPEC.md). Section numbers below refer to it.
 - **Evidence labels:** *tested* = run on this Mac; *read* = seen in code, SDK headers or Apple's documentation;
   *open* = needs a live test in the test account.
