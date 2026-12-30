@@ -394,7 +394,7 @@ fn changes(token: &[u8]) -> Result<Changes, String> {
     let (changed, deleted, albums, failed) = seen.take();
     match failed {
         Some(why) => Err(why),
-        None => Ok(Changes { changed: changed.difference(&deleted).cloned().collect(), deleted: deleted.into_iter().collect(), albums }),
+        None => Ok(Changes { changed: changed.into_iter().collect(), deleted: deleted.into_iter().collect(), albums }),
     }
 }
 
@@ -419,7 +419,7 @@ impl PhotosLibrary for PhotoKit {
 
     fn asset_count(&self) -> usize {
         // SAFETY: `count` takes no arguments and returns an integer.
-        unsafe { all_assets().count() }
+        autoreleasepool(|_| unsafe { all_assets().count() })
     }
 
     fn assets(&self, start: usize, limit: usize) -> Vec<Asset> {
@@ -431,19 +431,21 @@ impl PhotosLibrary for PhotoKit {
     }
 
     fn favourites(&self) -> Vec<String> {
-        // SAFETY: class methods taking declared enum values or a collection, and optional options.
-        // Without options, hidden assets are left out.
-        let found = unsafe {
-            PHAssetCollection::fetchAssetCollectionsWithType_subtype_options(
-                PHAssetCollectionType::SmartAlbum,
-                PHAssetCollectionSubtype::SmartAlbumFavorites,
-                None,
-            )
-        };
-        let Some(album) = each(&found, 0, 1).into_iter().next() else { return Vec::new() };
-        // SAFETY: as above.
-        let assets = unsafe { PHAsset::fetchAssetsInAssetCollection_options(&album, None) };
-        each(&assets, 0, usize::MAX).iter().map(|a| local_id(a)).collect()
+        autoreleasepool(|_| {
+            // SAFETY: class methods taking declared enum values or a collection, and optional options.
+            // Without options, hidden assets are left out.
+            let found = unsafe {
+                PHAssetCollection::fetchAssetCollectionsWithType_subtype_options(
+                    PHAssetCollectionType::SmartAlbum,
+                    PHAssetCollectionSubtype::SmartAlbumFavorites,
+                    None,
+                )
+            };
+            let Some(album) = each(&found, 0, 1).into_iter().next() else { return Vec::new() };
+            // SAFETY: as above.
+            let assets = unsafe { PHAsset::fetchAssetsInAssetCollection_options(&album, None) };
+            each(&assets, 0, usize::MAX).iter().map(|a| local_id(a)).collect()
+        })
     }
 
     fn assets_by_id(&self, ids: &[String]) -> Vec<Asset> {
@@ -451,38 +453,44 @@ impl PhotosLibrary for PhotoKit {
     }
 
     fn albums(&self) -> Vec<Album> {
-        let mut out = Vec::new();
-        // SAFETY: a class method taking optional fetch options.
-        let top = unsafe { PHCollection::fetchTopLevelUserCollectionsWithOptions(None) };
-        list_albums(&top, None, 0, &mut out);
-        out
+        autoreleasepool(|_| {
+            let mut out = Vec::new();
+            // SAFETY: a class method taking optional fetch options.
+            let top = unsafe { PHCollection::fetchTopLevelUserCollectionsWithOptions(None) };
+            list_albums(&top, None, 0, &mut out);
+            out
+        })
     }
 
     fn album_assets(&self, album: &str) -> Vec<String> {
-        let ids = NSArray::from_retained_slice(&[NSString::from_str(album)]);
-        // SAFETY: class methods taking an array of NSString identifiers or a collection, and
-        // optional options.
-        let found = unsafe { PHAssetCollection::fetchAssetCollectionsWithLocalIdentifiers_options(&ids, None) };
-        let Some(album) = each(&found, 0, 1).into_iter().next() else { return Vec::new() };
-        // SAFETY: as above.
-        let assets = unsafe { PHAsset::fetchAssetsInAssetCollection_options(&album, None) };
-        each(&assets, 0, usize::MAX).iter().map(|a| local_id(a)).collect()
+        autoreleasepool(|_| {
+            let ids = NSArray::from_retained_slice(&[NSString::from_str(album)]);
+            // SAFETY: class methods taking an array of NSString identifiers or a collection, and
+            // optional options.
+            let found = unsafe { PHAssetCollection::fetchAssetCollectionsWithLocalIdentifiers_options(&ids, None) };
+            let Some(album) = each(&found, 0, 1).into_iter().next() else { return Vec::new() };
+            // SAFETY: as above.
+            let assets = unsafe { PHAsset::fetchAssetsInAssetCollection_options(&album, None) };
+            each(&assets, 0, usize::MAX).iter().map(|a| local_id(a)).collect()
+        })
     }
 
     fn change_token(&self) -> Result<Vec<u8>, String> {
-        // SAFETY: a getter without arguments; the token conforms to NSSecureCoding, which the
-        // archiver is told to require.
-        unsafe {
-            let token = PHPhotoLibrary::sharedPhotoLibrary().currentChangeToken();
-            NSKeyedArchiver::archivedDataWithRootObject_requiringSecureCoding_error(&token, true)
-        }
-        .map(|d| d.to_vec())
-        .map_err(|e| reason(&e))
+        autoreleasepool(|_| {
+            // SAFETY: a getter without arguments; the token conforms to NSSecureCoding, which the
+            // archiver is told to require.
+            unsafe {
+                let token = PHPhotoLibrary::sharedPhotoLibrary().currentChangeToken();
+                NSKeyedArchiver::archivedDataWithRootObject_requiringSecureCoding_error(&token, true)
+            }
+            .map(|d| d.to_vec())
+            .map_err(|e| reason(&e))
+        })
     }
 
     fn changes_since(&self, token: &[u8]) -> Option<Changes> {
         // every failure means the same to the caller: list everything again
-        changes(token).ok()
+        autoreleasepool(|_| changes(token).ok())
     }
 
     fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, PictureError> {

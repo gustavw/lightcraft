@@ -131,7 +131,7 @@ pub fn unavailable() -> Option<String> {
     Some("Apple Photos is only available on macOS".into())
 }
 
-/// `applePhotos.status`.
+/// `photosLibrary.status`.
 pub(crate) fn status(s: &mut Session, _: &serde_json::Value) -> crate::Result<serde_json::Value> {
     let reason = unavailable();
     let open = companion(s);

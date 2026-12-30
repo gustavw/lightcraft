@@ -390,7 +390,7 @@ pub(crate) fn failed_pill(
     id: &str,
     error: &str,
 ) {
-    let offline = matches!(&photo.source, lightcraft_catalog::Source::File { path } if app.session.media.availability.is_offline(path));
+    let offline = crate::thumb::offline_original(app, photo).is_some();
     let text = crate::i18n::tr(if offline { "Original offline · no smart preview" } else { "This photo can't be opened" });
     let r = loupe_pill(ui, canvas, over, navigator, id, text, true);
     super::host::target(ui, ("render-failed", id), r, super::host::Target::new(format!("{text}: {error}")).hover_only().tooltip(error));

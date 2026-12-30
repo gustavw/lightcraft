@@ -40,6 +40,8 @@ pub struct StandIn {
     pub members: Vec<(String, Vec<String>)>,
     /// What happened, one entry per change; a change token is a position in it.
     pub history: Vec<Changes>,
+    /// Photos can't say where its history is.
+    pub no_token: bool,
     /// Tokens before this position have expired.
     pub expired_before: usize,
 }
@@ -53,6 +55,7 @@ impl Default for StandIn {
             refuse_changes: None,
             members: Vec::new(),
             history: Vec::new(),
+            no_token: false,
             expired_before: 0,
         }
     }
@@ -120,13 +123,13 @@ impl PhotosLibrary for StandIn {
         self.members.iter().find(|(a, _)| a == album).map(|(_, m)| m.clone()).unwrap_or_default()
     }
     fn change_token(&self) -> Result<Vec<u8>, String> {
-        Ok(self.history.len().to_string().into_bytes())
+        if self.no_token { Err("no token".into()) } else { Ok(self.history.len().to_string().into_bytes()) }
     }
     fn changes_since(&self, token: &[u8]) -> Option<Changes> {
         let at: usize = std::str::from_utf8(token).ok()?.parse().ok()?;
         let new = self.history.get(at..).filter(|_| at >= self.expired_before)?;
         let deleted: Vec<String> = new.iter().flat_map(|c| c.deleted.clone()).collect();
-        let changed = new.iter().flat_map(|c| c.changed.clone()).filter(|id| !deleted.contains(id)).collect();
+        let changed = new.iter().flat_map(|c| c.changed.clone()).collect();
         Some(Changes { changed, deleted, albums: new.iter().any(|c| c.albums) })
     }
     fn picture(&self, id: &str, _long_edge: u32) -> Result<Vec<u8>, PictureError> {

@@ -7,11 +7,85 @@ use serde_json::Value;
 use crate::LightcraftApp;
 
 /// The command that opens the companion library.
-pub const OPEN: &str = "app.applePhotos";
+pub const OPEN: &str = "photosLibrary.open";
 /// The command that copies originals out of Apple Photos.
-pub const FETCH: &str = "applePhotos.fetchOriginals";
+pub const FETCH: &str = "photosLibrary.fetchOriginals";
 /// The command that deletes those copies.
-pub const CLEAR: &str = "applePhotos.clearOriginals";
+pub const CLEAR: &str = "photosLibrary.clearOriginals";
+
+/// Window commands that are right while Apple Photos is open: the view, the panels, the app itself. By prefix, or whole.
+const ALLOWED: &[&str] = &[
+    "app.about",
+    "app.artcraft",
+    "app.checkForUpdates",
+    "app.clearRecentLibraries",
+    "app.discord",
+    "app.displayProfile",
+    "app.feedback",
+    "app.github",
+    "app.help",
+    "app.language.",
+    "app.newLibrary",
+    "app.openLibrary",
+    "app.openLogFolder",
+    "app.openSamModelFolder",
+    "app.quit",
+    "app.recentLibraries",
+    "app.reportBug",
+    "app.resetShortcuts",
+    "app.setShortcut",
+    "app.settings",
+    "app.shortcuts",
+    "app.systemInfo",
+    "app.website",
+    "app.whatsNew",
+    "compare.",
+    "dialog.allMetadata",
+    "folder.",
+    "library.selectOnlyActive",
+    "map.copyCoordinates",
+    "map.filterBar",
+    "map.find",
+    "map.fit",
+    "map.hoverCard",
+    "map.legend",
+    "map.location.select",
+    "map.location.show",
+    "map.locationFilter",
+    "map.navigator",
+    "map.navigatorWidth",
+    "map.setView",
+    "map.settings",
+    "map.show",
+    "map.state",
+    "map.toolbar",
+    "map.zoomIn",
+    "map.zoomOut",
+    "panel.",
+    "photo.labelBlue",
+    "photo.labelGreen",
+    "photo.labelRed",
+    "photo.labelYellow",
+    "photo.setReference",
+    "photo.showInMap",
+    "photosLibrary.",
+    "section.",
+    "slideshow.",
+    "tool.done",
+    "ui.",
+    "view.",
+];
+
+/// Refuse command `id` while Apple Photos is open and it has no place there. The engine checks its own commands
+/// ([`lightcraft_engine::apple_photos_live::policy`]); the window's never reach it, and an export would write the
+/// small picture that stands in for the original.
+pub fn check(app: &LightcraftApp, id: &str) -> Result<(), String> {
+    let allowed = || ALLOWED.iter().any(|a| if a.ends_with('.') { id.starts_with(a) } else { id == *a });
+    if !is_open(app) || lightcraft_engine::apple_photos_live::policy::allows(id) || allowed() {
+        return Ok(());
+    }
+    Err(crate::i18n::tr("Not available for photos in Apple Photos yet. Nothing was changed.").into())
+}
 
 /// Said of a photo whose original is not on this Mac.
 pub const IN_CLOUD: &str = "Original only in iCloud";
@@ -77,12 +151,15 @@ mod imp {
     /// Starts the thread, from a change token, with the stand-ins' folder and the call that wakes the window.
     pub type Start = Box<dyn Fn(Vec<u8>, PathBuf, Box<dyn Fn() + Send + Sync>) -> std::io::Result<Live>>;
 
+    /// When a picture that failed is asked for again: the Mac may be online by then.
+    const RETRY: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 1 } else { 30 });
+
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Picture {
         Asked,
         Made,
-        /// Not to be had now; the grid shows its ordinary mark.
-        Failed,
+        /// Not to be had now; the grid shows its ordinary mark, and it is asked for again after [`RETRY`].
+        Failed(std::time::Instant),
     }
 
     /// Where a photo's original is.
@@ -154,7 +231,7 @@ mod imp {
         }
     }
 
-    /// `app.applePhotos`: open the companion library, made when it isn't there.
+    /// `photosLibrary.open`: open the companion library, made when it isn't there.
     pub fn open(app: &mut LightcraftApp) -> Result<Value, String> {
         if app.photos_live.start.is_none() {
             preflight()?;
@@ -167,7 +244,7 @@ mod imp {
         crate::panels::settings::open_library(app, &json!({"path": dir.to_string_lossy()}))
     }
 
-    /// `applePhotos.fetchOriginals {ids?}`: copy originals out of Photos, from iCloud where they are only there.
+    /// `photosLibrary.fetchOriginals {ids?}`: copy originals out of Photos, from iCloud where they are only there.
     pub fn fetch(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
         let library = companion(&app.session).ok_or("open Apple Photos first")?.to_path_buf();
         let ids = app.session.targets(p).map_err(|e| e.to_string())?;
@@ -182,7 +259,7 @@ mod imp {
         Ok(json!({"started": count}))
     }
 
-    /// `applePhotos.clearOriginals {limit?}`: delete the copies. With `limit` (bytes) keep the latest used within it,
+    /// `photosLibrary.clearOriginals {limit?}`: delete the copies. With `limit` (bytes) keep the latest used within it,
     /// now and from here on. Nothing in Photos changes.
     pub fn clear(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
         let library = companion(&app.session).ok_or("open Apple Photos first")?.to_path_buf();
@@ -258,12 +335,36 @@ mod imp {
                 app.toast_error(ctx, e);
             }
         }
+        // photos dropped before a library was open wait for one that takes them: not this one
+        if is_open(app)
+            && !app.waiting_import.files.is_empty()
+            && let Err(e) = super::check(app, "library.import")
+        {
+            app.waiting_import = Default::default();
+            app.toast_error(ctx, e);
+        }
+        retry(app);
         // a few events a frame: a large library arrives in many steps
         for _ in 0..8 {
             let Some(event) = app.photos_live.live.as_ref().and_then(Live::poll) else { return };
             apply(app, ctx, event);
         }
         ctx.request_repaint();
+    }
+
+    /// Forget pictures that failed a while ago; those on screen are then asked for again.
+    fn retry(app: &mut LightcraftApp) {
+        let mut again = Vec::new();
+        app.photos_live.pictures.retain(|_, (id, picture)| {
+            let due = matches!(picture, Picture::Failed(at) if at.elapsed() >= RETRY);
+            if due {
+                again.push(*id);
+            }
+            !due
+        });
+        for id in again {
+            app.renderer.retry_thumb(id);
+        }
     }
 
     fn follow(app: &mut LightcraftApp, ctx: &egui::Context, dir: &std::path::Path) -> Result<(), String> {
@@ -278,7 +379,7 @@ mod imp {
             None => return preflight(),
         };
         app.photos_live.live = Some(started.map_err(|e| format!("Apple Photos: {e}"))?);
-        app.photos_live.syncing = Some(app.session.activity.start("applePhotos", crate::i18n::tr("Reading Apple Photos"), Cancel::No));
+        app.photos_live.syncing = Some(app.session.activity.start("photosLibrary", crate::i18n::tr("Reading Apple Photos"), Cancel::No));
         Ok(())
     }
 
@@ -303,7 +404,10 @@ mod imp {
             }
             Event::Place(asset, here) => {
                 let place = here.map_or(Place::Unknown, |here| if here { Place::OnThisMac } else { Place::Cloud });
-                app.photos_live.places.borrow_mut().insert(asset, place);
+                // (an answer that comes after the original did is out of date)
+                if let Some(known) = app.photos_live.places.borrow_mut().get_mut(&asset).filter(|p| **p == Place::Unknown) {
+                    *known = place;
+                }
             }
             Event::Original(asset, info) => {
                 app.photos_live.places.borrow_mut().insert(asset.clone(), Place::Fetched);
@@ -316,26 +420,32 @@ mod imp {
                 }
             }
             Event::Fetched(done) => {
-                // copies may have gone to make room, or been cleared: looked for again when shown
-                app.photos_live.places.borrow_mut().retain(|_, place| *place != Place::Fetched);
+                // copies came, or went to make room: looked for again when shown
+                app.photos_live.places.borrow_mut().clear();
                 fetched(app, ctx, &done);
             }
             Event::StandIn(wanted, made) => {
                 let Some((id, picture)) = app.photos_live.pictures.get_mut(&wanted.file) else { return };
                 let id = *id;
+                if app.session.catalog.photo(id).is_none() {
+                    // hidden in Photos meanwhile: nothing of it is kept
+                    let _ = std::fs::remove_file(&wanted.file);
+                    app.photos_live.pictures.remove(&wanted.file);
+                    return;
+                }
                 match made {
                     Ok(()) => {
                         *picture = Picture::Made;
                         stand_in_made(&app.session, &wanted.file);
-                        app.renderer.forget(Slot::Thumb(id));
-                        app.renderer.forget(Slot::ThumbQuick(id));
+                        app.renderer.retry_thumb(id);
                         if app.session.active() == Some(id) {
                             app.renderer.forget(Slot::Main);
                             app.renderer.forget(Slot::Preview);
                         }
                     }
                     Err(e) => {
-                        *picture = Picture::Failed;
+                        *picture = Picture::Failed(std::time::Instant::now());
+                        ctx.request_repaint_after(RETRY);
                         log::warn!("Apple Photos: a picture could not be made: {e}");
                     }
                 }

@@ -3079,6 +3079,15 @@ impl Renderer {
         self.release(slot);
     }
 
+    /// Forget photo `id`'s thumbnail, and that it failed: it is asked for again though the catalog has not changed.
+    pub(crate) fn retry_thumb(&mut self, id: PhotoId) {
+        self.thumb_failed_at.remove(&id);
+        for slot in [Slot::Thumb(id), Slot::ThumbQuick(id)] {
+            self.failed.remove(&slot);
+            self.forget(slot);
+        }
+    }
+
     /// Drop `slot`'s job if it is still queued (a running one finishes). Returns whether one was.
     pub fn drop_queued(&mut self, slot: Slot) -> bool {
         let dropped = self.pool.reprioritize(|s, p| if *s == slot { None } else { Some(p) });

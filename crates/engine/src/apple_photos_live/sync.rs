@@ -206,7 +206,7 @@ impl Session {
         let mut done = Applied::default();
         let mut ops = Vec::new();
         let now = crate::import::system_clock();
-        // hidden in Photos: treated as not there
+        // Hidden in Photos, where they take a password to see: nothing of them is kept here.
         let (hidden, shown): (Vec<_>, Vec<_>) = batch.assets.into_iter().partition(|a| a.hidden);
         for asset in &shown {
             match records.get(&asset.id).and_then(|id| self.catalog.photo(*id)) {
@@ -225,7 +225,7 @@ impl Session {
         }
         // Set aside, not dropped: an asset recovered in Photos comes back under the same
         // identifier, and with it LightCraft's own marks.
-        let mut gone: HashSet<String> = batch.deleted.into_iter().chain(hidden.into_iter().map(|a| a.id)).collect();
+        let mut gone: HashSet<String> = batch.deleted.into_iter().collect();
         if let Some(all) = &batch.all {
             gone.extend(records.keys().filter(|id| !all.contains(*id)).cloned());
         }
@@ -235,7 +235,20 @@ impl Session {
                 done.removed += 1;
             }
         }
+        let mut files = Vec::new();
+        for p in hidden.iter().filter_map(|a| records.remove(&a.id)).filter_map(|id| self.catalog.photo(id)) {
+            files.extend(super::stand_in_path(self, p).into_iter().chain(super::fetched_path(&library, p)));
+            ops.push(Op::RemovePhoto { id: p.id });
+            done.removed += 1;
+        }
         self.apply_outside_history(ops)?;
+        for file in files {
+            if let Err(e) = std::fs::remove_file(&file)
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                log::warn!("Apple Photos: a hidden photo's picture could not be deleted: {e}");
+            }
+        }
         let mut state = State::load(&library);
         if let Some(listed) = &batch.albums {
             let ops = album_ops(&mut self.catalog, &mut state, listed, &records);
@@ -246,6 +259,7 @@ impl Session {
         }
         // The catalog first: a state that is ahead of it would skip what was lost.
         self.persist_if_dirty();
+        self.flush_log()?;
         if let Some((_, why)) = self.unsaved() {
             return Err(EngineError::NotSaved(why.to_owned()));
         }

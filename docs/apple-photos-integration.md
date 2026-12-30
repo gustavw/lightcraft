@@ -86,6 +86,8 @@ grouped into one request where possible.
 
 One check at the command entry point (`Session::execute`) looks at whether the open library is a companion library.
 
+The table is the goal. What Phase 2 allows is said below it.
+
 | Commands | Behaviour |
 |---|---|
 | View, filter, sort, compare, cull, develop, presets, copy and paste settings, export | Unchanged |
@@ -128,6 +130,9 @@ Limit: 15 existing source files and 150 lines (section 5.1).
 | `crates/ui-egui/src/menus/ui_commands.rs`, `menubar.rs`, `run.rs` | Menu entries |
 | `xtask/src/layers.rs`, `roots.rs` | Register the new crate |
 | Manifests, `Info.plist.in`, `entitlements.plist`, `AGENTS.md` | Configuration, a few lines each |
+
+As built after Phase 2: 18 source files and about 90 lines, so 3 files over the limit and well within the lines. The three
+added last (`render.rs`, `panels/detail/info.rs`, `dialogs/import/task.rs`) hold 1 to 9 lines each, from the code review.
 
 Estimate: 11 source files and 80 to 120 lines. Main uncertainty: the UI may need more hooks than listed.
 
@@ -194,11 +199,15 @@ Choices made while building:
 
 - An asset's identifier is part of its record's path, so no second list can disagree with the catalog.
 - A RAW+JPEG pair is one photo, shown under its raw file's name. The picture is the one Photos shows.
-- Photos hidden in Apple Photos are left out. Favourites are shown as an album.
+- Photos hidden in Apple Photos are left out. When one is hidden later, its record, picture and fetched original are
+  removed here, so it is not in Recently Deleted either. LightCraft's own marks on it are lost. Favourites are an album.
 - A photo deleted in Apple Photos goes to Recently Deleted here, and comes back with its marks if it is recovered.
 - Changes are found by asking for the change token every 3 seconds, not with an observer.
 - Capture times are shown in this Mac's time zone. PhotoKit gives the moment, not the camera's zone.
 - Camera, lens and exposure are empty until the original has been read. PhotoKit does not give them.
+- Commands of the window (export, print, import) have their own list of allowed ones in `photos_live.rs`, because they
+  never reach the engine's check. A command on neither list is refused.
+- A picture that could not be had is asked for again after 30 seconds.
 - Stand-in pictures are 1,440 pixels on the long edge and take at most 2 GB.
 
 - Originals are fetched when asked for (Photo > Metadata > Fetch Originals), on a thread of their own, into
@@ -206,13 +215,13 @@ Choices made while building:
   Photos after its original has come.
 - A fetched original is kept by asset, not by modification date: Photos never changes an original, and a new rating must
   not cost the download again.
-- The cache holds 10 GB unless `applePhotos.clearOriginals {limit}` says otherwise. The least recently used go first.
+- The cache holds 10 GB unless `photosLibrary.clearOriginals {limit}` says otherwise. The least recently used go first.
 - Camera, lens and exposure are saved in the catalog, so they stay when the file is evicted.
 - A photo whose original is only in iCloud gets a cloud mark in the grid, and the Info panel says where the original is.
   PhotoKit has no property for this, so the original is asked for with the network turned off. If Photos answers that the
   network is needed, the original is only in iCloud. The first bytes that arrive end the request. Each photo is asked
   about once, when it is first shown.
-- `applePhotos.status` tells the CLI and MCP whether Apple Photos can be opened, and if not why, and how much space the
+- `photosLibrary.status` tells the CLI and MCP whether Apple Photos can be opened, and if not why, and how much space the
   fetched originals take. It asks nothing of Photos. The CLI and MCP can't open Apple Photos themselves yet.
 
 What is verified: the user browsed the test library on 2026-12-30 (photos, albums and new albums showed), and later that

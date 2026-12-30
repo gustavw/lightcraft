@@ -204,17 +204,31 @@ fn catch_up<P: PhotosLibrary>(
 ) -> Option<bool> {
     let sent = |e| send(e).then_some(());
     // Before anything is read: what changes meanwhile is then found again next time.
-    let now = photos.change_token().unwrap_or_default();
-    if !token.is_empty() && *token == now {
+    let now = match photos.change_token() {
+        Ok(now) => now,
+        // asked again at the next look
+        Err(why) if !token.is_empty() => {
+            log::warn!("Apple Photos: no change token: {why}");
+            return Some(false);
+        }
+        // without one, every look would list the whole library again
+        Err(why) => {
+            send(Event::Refused(Refusal::Photos(why)));
+            return None;
+        }
+    };
+    if *token == now {
         return Some(false);
     }
     let since = Some(&*token).filter(|t| !t.is_empty()).and_then(|t| photos.changes_since(t));
     match since {
         Some(c) if c.is_empty() => {}
         Some(Changes { changed, deleted, .. }) => {
-            let assets = photos.assets_by_id(&changed);
+            // What is there now decides: an asset deleted and then recovered is in both lists.
+            let touched: Vec<String> = changed.into_iter().chain(deleted).collect();
+            let assets = photos.assets_by_id(&touched);
             let there: HashSet<&String> = assets.iter().map(|a| &a.id).collect();
-            let deleted = deleted.into_iter().chain(changed.iter().filter(|id| !there.contains(id)).cloned()).collect();
+            let deleted = touched.iter().filter(|id| !there.contains(id)).cloned().collect();
             // (with every change: becoming a favourite is a change of the asset, not of an album)
             let albums = Some(listed_albums(photos));
             sent(Event::Sync(Box::new(Batch { assets, deleted, all: None, albums, token: Some(now.clone()) })))?;

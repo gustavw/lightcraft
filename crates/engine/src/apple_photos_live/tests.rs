@@ -407,7 +407,7 @@ fn the_status_says_what_is_open_and_what_was_fetched() {
     let lib = photos(&dir);
     let gone = lib.edit(|l| [l.add("a.jpg", b"", Cloud::OnThisMac), l.add("b.jpg", b"", Cloud::OnThisMac)])[0].clone();
     let mut own = Session::with_demo();
-    let status = own.execute("applePhotos.status", &json!({})).unwrap();
+    let status = own.execute("photosLibrary.status", &json!({})).unwrap();
     assert_eq!((&status["available"], &status["open"]), (&json!(false), &json!(false)));
     assert!(status["reason"].as_str().is_some_and(|r| !r.is_empty()) && status["photos"].is_null());
 
@@ -419,7 +419,55 @@ fn the_status_says_what_is_open_and_what_was_fetched() {
     std::fs::write(file.with_extension("part"), [0; 99]).unwrap();
     lib.edit(|l| l.delete_elsewhere(&gone));
     sync(&dir, &mut s, &lib);
-    let status = s.execute("applePhotos.status", &json!({})).unwrap();
+    let status = s.execute("photosLibrary.status", &json!({})).unwrap();
     assert_eq!((&status["open"], &status["photos"]), (&json!(true), &json!(1)));
     assert_eq!((&status["fetched"]["originals"], &status["fetched"]["bytes"]), (&json!(1), &json!(10)));
+}
+
+#[test]
+fn an_asset_deleted_and_recovered_between_two_looks_is_kept() {
+    let dir = Dir::new("recovered");
+    let lib = photos(&dir);
+    let id = lib.edit(|l| l.add("a.jpg", b"", Cloud::OnThisMac));
+    let mut s = dir.session();
+    sync(&dir, &mut s, &lib);
+    lib.edit(|l| {
+        let item = l.items[0].clone();
+        l.delete_elsewhere(&id);
+        l.items.push(item);
+        l.change_elsewhere(&id, |_| ());
+    });
+    sync(&dir, &mut s, &lib);
+    assert!(!photo(&s, &id).deleted);
+}
+
+#[test]
+fn nothing_is_kept_of_a_photo_hidden_in_photos() {
+    let dir = Dir::new("hidden");
+    let lib = photos(&dir);
+    let id = lib.edit(|l| l.add("a.jpg", b"", Cloud::OnThisMac));
+    let mut s = dir.session();
+    sync(&dir, &mut s, &lib);
+    let files = [stand_in_path(&s, photo(&s, &id)).unwrap(), fetched_path(&dir.library(), photo(&s, &id)).unwrap()];
+    for file in &files {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, b"picture").unwrap();
+    }
+    lib.edit(|l| l.change_elsewhere(&id, |a| a.hidden = true));
+    sync(&dir, &mut s, &lib);
+    assert_eq!(s.catalog.photos().count(), 0, "not in Recently Deleted either");
+    assert!(files.iter().all(|f| !f.exists()));
+    lib.edit(|l| l.change_elsewhere(&id, |a| a.hidden = false));
+    assert_eq!(sync(&dir, &mut s, &lib).added, 1, "shown again");
+}
+
+#[test]
+fn a_library_without_a_change_token_is_refused_not_listed_over_and_over() {
+    let dir = Dir::new("token");
+    let lib = photos(&dir);
+    lib.edit(|l| (l.add("a.jpg", b"", Cloud::OnThisMac), l.no_token = true));
+    let mut s = dir.session();
+    let live = start(&dir, &lib, Vec::new());
+    until(&mut s, &live, |e| matches!(e, Event::Refused(Refusal::Photos(_))));
+    assert!(s.catalog.is_empty());
 }

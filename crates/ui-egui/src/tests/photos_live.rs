@@ -176,3 +176,65 @@ fn an_original_only_in_icloud_is_marked_until_it_is_fetched() {
     h.app.run(crate::photos_live::CLEAR, json!({})).unwrap();
     assert!(h.step_until(wait, |h| !marked(h).is_empty()), "the copy is gone, so it is marked again");
 }
+
+#[test]
+fn what_would_use_the_stand_in_or_add_files_is_refused() {
+    let (dir, _photos, mut h) = app("refused");
+    assert!(h.step_until(Duration::from_secs(20), |h| h.app.session.catalog.photos().count() == 3));
+    h.app.run("library.selectAll", json!({})).unwrap();
+    let out = dir.0.join("out.jpg");
+    for (id, p) in [
+        ("app.export", json!({"path": out.to_string_lossy()})),
+        ("app.exportPrevious", json!({})),
+        ("app.copyPhoto", json!({})),
+        ("app.print", json!({})),
+        ("app.contactSheet", json!({})),
+        ("app.slideshowExport", json!({})),
+        ("dialog.export", json!({})),
+        ("file.addPhotos", json!({})),
+        ("photo.locate", json!({})),
+        ("photo.addedNextYear", json!({})),
+    ] {
+        let why = h.app.run(id, p).expect_err(id);
+        assert!(why.contains("Apple Photos"), "{id}: {why}");
+    }
+    assert!(!out.exists() && h.app.ui.dialog.is_none());
+    let dropped = dir.0.join("dropped.png");
+    std::fs::write(&dropped, picture()).unwrap();
+    assert!(crate::import::start_paths(&mut h.app, vec![dropped.to_string_lossy().into()]).is_err());
+    assert!(h.app.import.is_none());
+    // dropped before a library was open
+    h.app.waiting_import.files = vec![dropped.to_string_lossy().into()];
+    assert!(h.step_until(Duration::from_secs(5), |h| h.app.waiting_import.files.is_empty()));
+    assert!(h.app.import.is_none());
+    h.app.run("view.photoGrid", json!({})).unwrap();
+
+    // the user's own library is as before
+    let own = dir.0.join("own");
+    h.app.run("app.openLibrary", json!({"path": own.to_string_lossy()})).unwrap();
+    h.step();
+    assert!(crate::import::start_paths(&mut h.app, vec![dropped.to_string_lossy().into()]).is_ok());
+}
+
+#[test]
+fn a_picture_that_failed_is_asked_for_again() {
+    let (_dir, photos, mut h) = app("retry");
+    let wait = Duration::from_secs(20);
+    assert!(h.step_until(wait, |h| pictures(h) == 2));
+    photos.edit(|l| l.items[2].picture = picture()); // the Mac is online again
+    assert!(h.step_until(wait, |h| pictures(h) == 3));
+}
+
+#[test]
+fn a_fetched_original_that_cannot_be_read_is_not_said_to_be_in_icloud() {
+    let (_dir, photos, mut h) = app("unreadable");
+    photos.edit(|l| (l.items[1].original, l.items[1].cloud) = (b"not a photo".to_vec(), Cloud::Downloads));
+    let wait = Duration::from_secs(20);
+    assert!(h.step_until(wait, |h| h.app.session.catalog.photos().count() == 3));
+    let photo = h.app.session.catalog.photos().find(|p| p.file_name == "b.RW2").unwrap().clone();
+    assert!(h.step_until(wait, |h| crate::photos_live::only_in_cloud(&h.app, &photo)));
+    h.app.run(crate::photos_live::FETCH, json!({"ids": [photo.id.0]})).unwrap();
+    assert!(h.step_until(wait, |h| h.app.ui.toast.is_some()));
+    assert!(h.app.ui.toast.as_ref().unwrap().0.contains("b.RW2"));
+    assert_eq!(crate::photos_live::original_note(&h.app, &photo), Some("Original fetched from Apple Photos"));
+}
