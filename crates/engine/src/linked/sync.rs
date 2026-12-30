@@ -18,7 +18,8 @@ const VERSION: u32 = 1;
 /// The album that shows the provider's favourites, which are a mark there and no album.
 const FAVOURITES: &str = "favourites";
 
-/// [`STATE_FILE`]. Losing it costs a full listing, nothing else.
+/// [`STATE_FILE`]. Losing it costs a full listing, and that photos being developed can be saved only
+/// by replacing what is there.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct State {
     version: u32,
@@ -33,6 +34,9 @@ pub struct State {
     /// The most bytes fetched originals may take; `None`: the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub originals_limit: Option<u64>,
+    /// By asset, the photos that are open for developing.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) open: BTreeMap<String, super::edit::Open>,
 }
 
 impl State {
@@ -132,7 +136,8 @@ fn updates(p: &Photo, asset: &Asset) -> Vec<Op> {
     if p.deleted {
         ops.push(Op::SetDeleted { id, deleted: false }); // back from Recently Deleted
     }
-    if p.content_hash.as_deref() != Some(&content(asset)) {
+    // (one being developed is not the provider's picture)
+    if !super::edit::is_open(p) && p.content_hash.as_deref() != Some(&content(asset)) {
         ops.push(Op::SetContent {
             id,
             width: asset.width,
@@ -218,7 +223,11 @@ impl Session {
         let now = crate::import::system_clock();
         // Hidden by their owner, and there perhaps behind a password: nothing of them is kept here.
         let (hidden, shown): (Vec<_>, Vec<_>) = batch.assets.into_iter().partition(|a| a.hidden);
+        let mut state = State::load(&library);
         for asset in &shown {
+            if let Some(open) = state.open.get_mut(&asset.id) {
+                (open.content, open.size) = (content(asset), (asset.width, asset.height));
+            }
             match records.get(&asset.id).and_then(|id| self.catalog.photo(*id)) {
                 Some(p) => {
                     let changes = updates(p, asset);
@@ -247,6 +256,9 @@ impl Session {
         }
         let mut files = Vec::new();
         for p in hidden.iter().filter_map(|a| records.remove(&a.id)).filter_map(|id| self.catalog.photo(id)) {
+            // (one being developed has a stand-in too, under the name it had while shown)
+            let was = asset_of(p).and_then(|a| Some(super::edit::shown(p, &library, &a, &state.open.remove(&a)?)));
+            files.extend(was.and_then(|p| super::stand_in_path(self, &p)));
             files.extend(super::stand_in_path(self, p).into_iter().chain(super::fetched_path(&library, p)));
             ops.push(Op::RemovePhoto { id: p.id });
             done.removed += 1;
@@ -259,7 +271,6 @@ impl Session {
                 log::warn!("linked library: a hidden photo's picture could not be deleted: {e}");
             }
         }
-        let mut state = State::load(&library);
         if let Some(listed) = &batch.albums {
             let ops = album_ops(&mut self.catalog, &mut state, listed, &records);
             self.apply_outside_history(ops)?;
@@ -302,7 +313,7 @@ impl Session {
     }
 
     /// Apply `ops` without an undo step, logged for saving like any change.
-    fn apply_outside_history(&mut self, ops: Vec<Op>) -> Result<()> {
+    pub(super) fn apply_outside_history(&mut self, ops: Vec<Op>) -> Result<()> {
         if ops.is_empty() {
             return Ok(());
         }

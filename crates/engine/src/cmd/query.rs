@@ -409,7 +409,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 "clipboard": s.clipboard.is_some(),
             }))
         }),
-        cmd!(read "linkedLibrary.status", "Linked Library Status", [], None, "{} → {providers: [{id, name, reason?: why it can't be used here}] (registered in this program), open: whether a linked library is open, provider?: the name of the one it shows, library?: its folder, photos?, fetched?: {originals, bytes, limit}} — asks nothing of the provider itself; the optional ones only while a linked library is open", always, crate::linked::status),
+        cmd!(read "linkedLibrary.status", "Linked Library Status", [], None, "{} → {providers: [{id, name, reason?: why it can't be used here}] (registered in this program), open: whether a linked library is open, provider?: the name of the one it shows, library?: its folder, photos?, developing?: [{id, unsaved: not saved with the provider}], fetched?: {originals, bytes, limit}} — asks nothing of the provider itself; the optional ones only while a linked library is open", always, crate::linked::status),
         cmd!(read "photo.allMetadata", "All Metadata", [], None, "{id?} → {catalog: [{name, value}], exif: [{group, tag, name, value}], xmp: [{name, value}], note?} — the values saved in the catalog, every EXIF / TIFF / GPS tag of the file and its XMP properties; a file that can't be read gives the catalog values and a note", always, |s, p| {
             let id = photo_arg(s, p, "photo.allMetadata")?;
             let ph = s.catalog.photo(id).ok_or_else(|| super::bad("photo.allMetadata", "no such photo"))?.clone();

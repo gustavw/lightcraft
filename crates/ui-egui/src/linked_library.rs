@@ -12,6 +12,76 @@ pub const OPEN: &str = "linkedLibrary.open";
 pub const FETCH: &str = "linkedLibrary.fetchOriginals";
 /// The command that deletes those copies.
 pub const CLEAR: &str = "linkedLibrary.clearOriginals";
+pub const DEVELOP: &str = "linkedLibrary.develop";
+pub const SAVE: &str = "linkedLibrary.save";
+pub const REVERT: &str = "linkedLibrary.revert";
+pub const CLOSE: &str = "linkedLibrary.close";
+
+/// A choice that is the user's to make before something is lost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Question {
+    /// Saving would replace an edit made by something else.
+    Replace,
+    /// Reverting removes the edit at the provider.
+    Revert,
+    /// Closing loses settings that are not saved.
+    Discard,
+}
+
+impl Question {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Replace => "Replace the Other Edit?",
+            Self::Revert => "Revert to Original?",
+            Self::Discard => "Close Without Saving?",
+        }
+    }
+    pub fn yes(self) -> &'static str {
+        match self {
+            Self::Replace => "Replace",
+            Self::Revert => "Revert",
+            Self::Discard => "Close Without Saving",
+        }
+    }
+    pub fn text(self, app: &LightcraftApp, photos: usize) -> String {
+        let name = name(app);
+        match self {
+            Self::Replace => {
+                crate::i18n::tr_format!("{name} has edits that LightCraft didn't make. Saving replaces them. Photos: {n}", name = name, n = photos)
+            }
+            Self::Revert => {
+                crate::i18n::tr_format!("The edits are removed in {name} and here, and the originals are shown. Photos: {n}", name = name, n = photos)
+            }
+            Self::Discard => crate::i18n::tr_format!("Edits not saved to {name} are lost. Photos: {n}", name = name, n = photos),
+        }
+    }
+    /// Do it, for photos `ids` of the library it was asked in.
+    pub fn answer(self, app: &mut LightcraftApp, ids: &[u64], library: u64) -> Result<Value, String> {
+        if library != app.session.library_generation() {
+            return Ok(Value::Null); // another one opened meanwhile: the question was not about its photos
+        }
+        match self {
+            Self::Replace => app.run(SAVE, serde_json::json!({"ids": ids, "replace": true})),
+            Self::Revert => app.run(REVERT, serde_json::json!({"ids": ids, "confirmed": true})),
+            Self::Discard => app.run(CLOSE, serde_json::json!({"ids": ids, "discard": true})),
+        }
+    }
+}
+
+/// Run one of this module's commands; `None`: it isn't one.
+pub fn run(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value, String>> {
+    Some(match id {
+        OPEN => open(app, p),
+        FETCH => fetch(app, p),
+        CLEAR => clear(app, p),
+        DEVELOP => develop(app, p),
+        SAVE => save(app, p),
+        REVERT => revert(app, p),
+        CLOSE => close(app, p),
+        _ => return None,
+    })
+}
 /// The File submenu that lists the providers.
 pub const MENU: &str = "Browse Another Photo Library";
 
@@ -83,8 +153,17 @@ const ALLOWED: &[&str] = &[
 /// small picture that stands in for the original.
 pub fn check(app: &LightcraftApp, id: &str) -> Result<(), String> {
     let allowed = || ALLOWED.iter().any(|a| if a.ends_with('.') { id.starts_with(a) } else { id == *a });
-    if !is_open(app) || lightcraft_engine::linked::policy::allows(id) || allowed() {
+    use lightcraft_engine::linked::{edit, policy};
+    if !is_open(app) || policy::allows(id) || allowed() {
         return Ok(());
+    }
+    if policy::develops(id) || id.starts_with("tool.") {
+        // (the engine looks at the photos its own commands are for)
+        let open = || app.session.active().and_then(|id| app.session.catalog.photo(id)).is_some_and(|p| edit::is_open(p));
+        if lightcraft_engine::find_command(id).is_some() || open() {
+            return Ok(());
+        }
+        return Err(crate::i18n::tr("Choose Photo > Develop Original first: what is shown is a finished picture").into());
     }
     Err(crate::i18n::tr_format!("Not available for photos in {name} yet. Nothing was changed.", name = name(app)))
 }
@@ -118,6 +197,18 @@ mod imp {
     pub fn clear(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
         open(app, p)
     }
+    pub fn develop(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        open(app, p)
+    }
+    pub fn save(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        open(app, p)
+    }
+    pub fn revert(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        open(app, p)
+    }
+    pub fn close(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        open(app, p)
+    }
     pub fn tick(_: &mut LightcraftApp, _: &egui::Context) {}
     pub fn only_in_cloud(_: &LightcraftApp, _: &lightcraft_catalog::Photo) -> bool {
         false
@@ -132,7 +223,7 @@ mod imp {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use imp::State;
-pub use imp::{clear, fetch, is_open, name, only_in_cloud, open, original_note, providers, tick, waits_for_picture};
+pub use imp::{clear, close, develop, fetch, is_open, name, only_in_cloud, open, original_note, providers, revert, save, tick, waits_for_picture};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod imp {
@@ -143,14 +234,15 @@ mod imp {
 
     use lightcraft_catalog::{Photo, PhotoId};
     use lightcraft_engine::activity::{Cancel, TaskGuard, Unit};
-    use lightcraft_engine::linked::cache::{DEFAULT_LIMIT, Fetch, Fetched};
+    use lightcraft_engine::linked::cache::{DEFAULT_LIMIT, Fetch, Fetched, Job};
+    use lightcraft_engine::linked::edit;
     use lightcraft_engine::linked::sync::State as Followed;
     use lightcraft_engine::linked::worker::{Event, Live, Wanted};
     use lightcraft_engine::linked::{asset_of, dir_for, fetched_dir, fetched_path, linked, name_of, provider_of, stand_in_made, stand_in_path};
     use lightcraft_engine::smart;
     use serde_json::json;
 
-    use super::{LightcraftApp, Value};
+    use super::{LightcraftApp, Question, Value};
     use crate::render::Slot;
 
     /// When a picture that failed is asked for again: the computer may be online by then.
@@ -175,8 +267,13 @@ mod imp {
         Fetched,
     }
 
-    enum Job {
-        Fetch(TaskGuard),
+    /// What the thread for originals is doing.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Doing {
+        Fetch,
+        Develop,
+        Save,
+        Revert,
         Clear,
     }
 
@@ -190,8 +287,8 @@ mod imp {
         live: Option<Live>,
         /// The activity row, until the catalog follows the provider.
         syncing: Option<TaskGuard>,
-        /// What the thread for originals is doing, and what stops it.
-        originals: Option<(Job, Arc<AtomicBool>)>,
+        /// The job of the thread for originals, its activity row, and what stops it.
+        originals: Option<(Doing, TaskGuard, Arc<AtomicBool>)>,
         pictures: HashMap<PathBuf, (PhotoId, Picture)>,
         /// By asset, of the photos shown so far.
         places: std::cell::RefCell<HashMap<String, Place>>,
@@ -200,7 +297,7 @@ mod imp {
     impl State {
         /// Stop following the provider, and a fetch with it.
         fn stop(&mut self) {
-            if let Some((_, cancel)) = self.originals.take() {
+            if let Some((_, _, cancel)) = self.originals.take() {
                 cancel.store(true, Ordering::Relaxed);
             }
             (self.live, self.syncing) = (None, None);
@@ -252,17 +349,97 @@ mod imp {
 
     /// `linkedLibrary.fetchOriginals {ids?}`: copy originals from the provider, over the network where they are only there.
     pub fn fetch(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
-        let library = linked(&app.session).ok_or("no linked library is open")?.to_path_buf();
         let ids = app.session.targets(p).map_err(|e| e.to_string())?;
-        let photos = ids.iter().filter_map(|id| app.session.catalog.photo(*id));
-        let wanted: Vec<Wanted> = photos.filter_map(|p| Some(Wanted { asset: asset_of(p)?, file: fetched_path(&library, p)? })).collect();
-        if wanted.is_empty() {
+        let count = originals(app, &ids, false)?;
+        if count == 0 {
             return Err("select the photos whose originals to fetch".into());
         }
-        let count = wanted.len();
-        let limit = Followed::load(&library).originals_limit.unwrap_or(DEFAULT_LIMIT);
-        ask(app, wanted, limit)?;
         Ok(json!({"started": count}))
+    }
+
+    /// Fetch the originals of `ids`, to `develop` them or to read them. How many.
+    fn originals(app: &mut LightcraftApp, ids: &[PhotoId], develop: bool) -> Result<usize, String> {
+        let library = linked(&app.session).ok_or("no linked library is open")?.to_path_buf();
+        let photos = ids.iter().filter_map(|id| app.session.catalog.photo(*id));
+        let photos = photos.filter(|p| !develop || !(p.is_video() || p.deleted || edit::is_open(p)));
+        let wanted: Vec<Wanted> = photos.filter_map(|p| Some(Wanted { asset: asset_of(p)?, file: fetched_path(&library, p)? })).collect();
+        let count = wanted.len();
+        if count > 0 {
+            let limit = Followed::load(&library).originals_limit.unwrap_or(DEFAULT_LIMIT);
+            ask(app, wanted, limit, develop)?;
+        }
+        Ok(count)
+    }
+
+    /// `linkedLibrary.develop {ids?}`: fetch originals and open the photos for developing, with the settings of an edit
+    /// that LightCraft saved. Nothing changes at the provider.
+    pub fn develop(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        let ids = app.session.targets(p).map_err(|e| e.to_string())?;
+        match originals(app, &ids, true)? {
+            0 => Err(crate::i18n::tr("Select photos that are not open for developing already").into()),
+            count => Ok(json!({"started": count})),
+        }
+    }
+
+    fn opened(app: &LightcraftApp, p: &Value) -> Result<Vec<PhotoId>, String> {
+        let ids = app.session.open_linked(p).map_err(|e| e.to_string())?;
+        if ids.is_empty() { Err(crate::i18n::tr("Select photos that are open for developing").into()) } else { Ok(ids) }
+    }
+
+    fn question(app: &mut LightcraftApp, question: Question, ids: &[PhotoId]) -> Result<Value, String> {
+        let ids: Vec<u64> = ids.iter().map(|id| id.0).collect();
+        let library = app.session.library_generation();
+        app.ui.dialog = Some(crate::state::Dialog::LinkedLibrary { question, ids: ids.clone(), library });
+        Ok(json!({"asks": question, "ids": ids}))
+    }
+
+    fn flag(p: &Value, key: &str) -> bool {
+        p.get(key).and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    /// `linkedLibrary.save {ids?, replace?}`: save the edits of open photos to the provider. Asks first when that would
+    /// replace an edit made by something else, unless `replace`.
+    pub fn save(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        let ids = opened(app, p)?;
+        let theirs = if flag(p, "replace") { Vec::new() } else { app.session.linked_elsewhere(&ids) };
+        if !theirs.is_empty() {
+            return question(app, Question::Replace, &theirs);
+        }
+        idle(app)?;
+        let saves = app.session.save_linked(&ids, flag(p, "replace")).map_err(|e| e.to_string())?;
+        let title = crate::i18n::tr_format!("Saving to {name}", name = name(app));
+        start(app, &title, Doing::Save, |cancel| Job::Save(saves, cancel))?;
+        Ok(json!({"started": ids.len()}))
+    }
+
+    /// `linkedLibrary.revert {ids?, confirmed?}`: remove the edits at the provider, so that it shows the originals.
+    /// Asks first, unless `confirmed`.
+    pub fn revert(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        let ids = app.session.targets(p).map_err(|e| e.to_string())?;
+        let photos = ids.iter().filter_map(|id| app.session.catalog.photo(*id)).filter(|p| !p.is_video() && !p.deleted);
+        let photos: Vec<_> = photos.filter_map(|p| Some((p.id, (asset_of(p)?, p.file_name.clone())))).collect();
+        if !is_open(app) || photos.is_empty() {
+            return Err(crate::i18n::tr("Select the photos to revert").into());
+        }
+        let (ids, photos): (Vec<_>, Vec<_>) = photos.into_iter().unzip();
+        if !flag(p, "confirmed") {
+            return question(app, Question::Revert, &ids);
+        }
+        let title = crate::i18n::tr_format!("Reverting in {name}", name = name(app));
+        start(app, &title, Doing::Revert, |cancel| Job::Revert(photos, cancel))?;
+        Ok(json!({"started": ids.len()}))
+    }
+
+    /// `linkedLibrary.close {ids?, discard?}`: show the provider's picture of open photos again. Asks first when settings
+    /// that are not saved would be lost, unless `discard`.
+    pub fn close(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        let ids = opened(app, p)?;
+        idle(app)?; // (a save under way is for the photos as they are)
+        if !flag(p, "discard") && ids.iter().any(|id| app.session.unsaved_linked(*id)) {
+            return question(app, Question::Discard, &ids);
+        }
+        let closed = app.session.close_linked(&ids).map_err(|e| e.to_string())?;
+        Ok(json!({"closed": closed}))
     }
 
     /// `linkedLibrary.clearOriginals {limit?}`: delete the copies. With `limit` (bytes) keep the latest used within it,
@@ -273,7 +450,7 @@ mod imp {
             None | Some(Value::Null) => None,
             Some(v) => Some(v.as_u64().ok_or("`limit` is a number of bytes")?),
         };
-        ask(app, Vec::new(), limit.unwrap_or(0))?;
+        ask(app, Vec::new(), limit.unwrap_or(0), false)?;
         if limit.is_some() {
             let mut state = Followed::load(&library);
             state.originals_limit = limit;
@@ -284,41 +461,75 @@ mod imp {
 
     const NOT_FOLLOWED: &str = "the photos can't be reached; choose the library again in File > Browse Another Photo Library";
 
-    /// Hand the thread for originals its next job, one at a time.
-    fn ask(app: &mut LightcraftApp, wanted: Vec<Wanted>, limit: u64) -> Result<(), String> {
+    fn idle(app: &LightcraftApp) -> Result<(), String> {
         if app.linked_library.originals.is_some() {
-            return Err("originals are already being fetched or cleared".into());
+            return Err(crate::i18n::tr("Wait until the originals being fetched, saved or cleared are done").into());
         }
-        let library = linked(&app.session).ok_or("no linked library is open")?;
-        let dir = fetched_dir(library);
+        Ok(())
+    }
+
+    /// Fetch originals, or only bring those there are within `limit`.
+    fn ask(app: &mut LightcraftApp, wanted: Vec<Wanted>, limit: u64, develop: bool) -> Result<(), String> {
+        let dir = fetched_dir(linked(&app.session).ok_or("no linked library is open")?);
         let probe = lightcraft_engine::cmd::reload::file_probe(&app.session).ok_or("files can't be read here")?;
+        let keep = app.session.linked_in_use();
+        let (doing, title) = match (wanted.is_empty(), develop) {
+            (true, _) => (Doing::Clear, crate::i18n::tr("Clearing originals")),
+            (_, true) => (Doing::Develop, crate::i18n::tr("Fetching originals")),
+            _ => (Doing::Fetch, crate::i18n::tr("Fetching originals")),
+        };
+        start(app, title, doing, |cancel| Job::Fetch(Fetch { wanted, cancel, limit, dir, probe, keep, develop }))
+    }
+
+    /// Hand the thread for originals its next job, one at a time.
+    fn start(app: &mut LightcraftApp, title: &str, doing: Doing, job: impl FnOnce(Arc<AtomicBool>) -> Job) -> Result<(), String> {
+        idle(app)?;
         let live = app.linked_library.live.as_ref().ok_or(NOT_FOLLOWED)?;
         let cancel = Arc::new(AtomicBool::new(false));
-        let fetches = !wanted.is_empty();
-        if !live.fetch(Fetch { wanted, cancel: cancel.clone(), limit, dir, probe }) {
+        if !live.run(job(cancel.clone())) {
             return Err(NOT_FOLLOWED.into());
         }
-        let job = if fetches {
-            let row = app.session.activity.start("linkedOriginals", crate::i18n::tr("Fetching originals"), Cancel::Flag(cancel.clone()));
-            row.set_unit(Unit::Percent);
-            Job::Fetch(row)
-        } else {
-            Job::Clear
-        };
-        app.linked_library.originals = Some((job, cancel));
+        let row = app.session.activity.start("linkedOriginals", title, Cancel::Flag(cancel.clone()));
+        row.set_unit(Unit::Percent);
+        app.linked_library.originals = Some((doing, row, cancel));
         Ok(())
     }
 
     /// Say how a job for originals went.
     fn fetched(app: &mut LightcraftApp, ctx: &egui::Context, done: &Fetched) {
-        let Some((job, _)) = app.linked_library.originals.take() else { return };
+        let Some((job, ..)) = app.linked_library.originals.take() else { return };
+        if !done.conflicts.is_empty() {
+            let conflict = |p: &&Arc<Photo>| asset_of(p).is_some_and(|a| done.conflicts.contains(&a));
+            let ids: Vec<PhotoId> = app.session.catalog.photos().filter(conflict).map(|p| p.id).collect();
+            if app.ui.dialog.is_none() {
+                let _ = question(app, Question::Replace, &ids);
+            } else {
+                // (never in the place of what the user is answering)
+                app.toast_error(
+                    ctx,
+                    crate::i18n::tr_format!("Not saved, as {name} has other edits: {n}. Save again to choose", name = name(app), n = ids.len()),
+                );
+            }
+        }
         let size = crate::panels::notices::size_words(done.cached);
         if let Some((name, why)) = done.failed.first() {
-            log::warn!("linked library: originals not fetched: {:?}", done.failed);
+            log::warn!("linked library: not done: {:?}", done.failed);
             let n = done.failed.len();
-            let text = crate::i18n::tr_format!("Originals not fetched: {n}. {name}: {why}", n = n, name = name, why = why);
+            let text = match job {
+                Doing::Save => crate::i18n::tr_format!("Not saved: {n}. {name}: {why}", n = n, name = name, why = why),
+                Doing::Revert => crate::i18n::tr_format!("Not reverted: {n}. {name}: {why}", n = n, name = name, why = why),
+                _ => crate::i18n::tr_format!("Originals not fetched: {n}. {name}: {why}", n = n, name = name, why = why),
+            };
             app.toast_error(ctx, text);
-        } else if matches!(job, Job::Clear) {
+        } else if job == Doing::Save {
+            if done.fetched > 0 || done.cancelled {
+                app.toast(ctx, crate::i18n::tr_format!("Saved to {name}: {n}", name = name(app), n = done.fetched));
+            }
+        } else if job == Doing::Revert {
+            app.toast(ctx, crate::i18n::tr_format!("Reverted in {name}: {n}", name = name(app), n = done.fetched));
+        } else if job == Doing::Develop && !done.cancelled {
+            // (what was said of a photo as it was opened stays)
+        } else if job == Doing::Clear {
             app.toast(ctx, crate::i18n::tr_format!("Fetched originals now take {size}", size = size));
         } else if done.cancelled {
             app.toast(ctx, crate::i18n::tr_format!("Stopped. Originals fetched: {n}", n = done.fetched));
@@ -379,6 +590,8 @@ mod imp {
         let Some(provider) = provider_of(&app.session, dir) else {
             return Err(crate::i18n::tr_format!("Photos from {name} can't be followed in this program", name = name(app)));
         };
+        // photos left open with nothing unsaved needn't keep their originals
+        app.session.close_saved_linked().map_err(|e| e.to_string())?;
         let state = Followed::note(dir, &provider.info()).map_err(|e| e.to_string())?;
         let ctx = ctx.clone();
         let live = Live::start(provider, state.token, smart::dir(dir), move || ctx.request_repaint_of(egui::ViewportId::ROOT));
@@ -409,7 +622,7 @@ mod imp {
             }
             Event::UpToDate => app.linked_library.syncing = None,
             Event::Fetching { at, total } => {
-                if let Some((Job::Fetch(row), _)) = &app.linked_library.originals {
+                if let Some((_, row, _)) = &app.linked_library.originals {
                     row.progress((at * 100.0 / total.max(1) as f64) as u64, 100);
                 }
             }
@@ -424,9 +637,31 @@ mod imp {
                 app.linked_library.places.borrow_mut().insert(asset.clone(), Place::Fetched);
                 if let Err(e) = app.session.apply_linked_original(&asset, *info) {
                     // stop there: a count of what was fetched must not take this message's place
-                    if let Some((_, cancel)) = app.linked_library.originals.take() {
+                    if let Some((_, _, cancel)) = app.linked_library.originals.take() {
                         cancel.store(true, Ordering::Relaxed);
                     }
+                    app.toast_error(ctx, e.to_string());
+                }
+            }
+            Event::Develop(asset, info, edit) => {
+                app.linked_library.places.borrow_mut().insert(asset.clone(), Place::Fetched);
+                match app.session.develop_linked(&asset, &info, edit) {
+                    Ok(false) => app.toast(ctx, crate::i18n::tr("Open for developing. Save from the Photo menu")),
+                    Ok(true) => {
+                        let text =
+                            crate::i18n::tr_format!("Its edit in {name} was made by another program: you start from the original", name = name(app));
+                        app.toast(ctx, text);
+                    }
+                    Err(e) => app.toast_error(ctx, e.to_string()),
+                }
+            }
+            Event::Saved(asset, now) => {
+                if let Err(e) = app.session.saved_linked(&asset, &now) {
+                    app.toast_error(ctx, e.to_string());
+                }
+            }
+            Event::Reverted(asset, now) => {
+                if let Err(e) = app.session.reverted_linked(&asset, now) {
                     app.toast_error(ctx, e.to_string());
                 }
             }
@@ -493,6 +728,9 @@ mod imp {
     /// What the Info panel says of the original; `None`: not a photo of a linked library.
     pub fn original_note(app: &LightcraftApp, photo: &Photo) -> Option<String> {
         asset_of(photo).filter(|_| is_open(app))?;
+        if edit::is_open(photo) {
+            return Some(crate::i18n::tr_format!("Open for developing. {name} shows it as last saved", name = name(app)));
+        }
         Some(match place(app, photo) {
             Some(Place::Cloud) => crate::i18n::tr(super::IN_CLOUD).into(),
             Some(Place::Fetched) => crate::i18n::tr_format!("Original fetched from {name}", name = name(app)),
@@ -506,7 +744,7 @@ mod imp {
         if app.linked_library.live.is_none() {
             return false;
         }
-        let Some(photo) = app.session.catalog.photo(id).filter(|p| !p.is_video()) else { return false };
+        let Some(photo) = app.session.catalog.photo(id).filter(|p| !p.is_video() && !edit::is_open(p)) else { return false };
         let (Some(asset), Some(file)) = (asset_of(photo), stand_in_path(&app.session, photo)) else { return false };
         let live = &mut app.linked_library;
         let known = live.pictures.get(&file).map(|(_, p)| *p);

@@ -920,6 +920,7 @@ fn dialog_title(app: &LightcraftApp, dlg: &Dialog) -> String {
         Dialog::MergeResult { .. } => "Photo Merge Result",
         Dialog::Settings { .. } => "Settings",
         Dialog::ConfirmDelete { .. } => "Delete Photos",
+        Dialog::LinkedLibrary { question, .. } => question.title(),
         Dialog::EmptyRecentlyDeleted { .. } => "Empty Recently Deleted",
         Dialog::MovePhotos { .. } => "Move Photos",
         Dialog::LightroomCatalog { .. } => "Lightroom Classic Catalog",
@@ -1029,6 +1030,7 @@ fn fixed_ok_label(app: &LightcraftApp, dlg: &Dialog, informational: bool) -> &'s
         Dialog::DenoiseModel { .. } if !informational => "Install",
         Dialog::FaceModel { info, .. } if !informational && info["download"].is_string() => "Download",
         Dialog::FaceModel { .. } if !informational => "Install",
+        Dialog::LinkedLibrary { question, .. } => question.yes(),
         Dialog::ConfirmDelete { .. }
         | Dialog::DeleteKeyword { .. }
         | Dialog::DeleteEffects { .. }
@@ -2634,6 +2636,9 @@ fn dialog_content(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens, body_m
         Dialog::DeleteEffects { .. } => delete_effects_body(ui, t, dlg),
         Dialog::DeleteProfileGroup { .. } => delete_profile_group_body(ui, t, dlg),
         Dialog::DeletePresetGroup { .. } => delete_preset_group_body(ui, t, dlg),
+        Dialog::LinkedLibrary { question, ids, .. } => {
+            ui.label(question.text(app, ids.len()));
+        }
         Dialog::ConfirmDelete { count } => {
             let what =
                 if *count == 1 { crate::i18n::tr("this photo").to_string() } else { crate::i18n::tr_format!("these {count} photos", count = count) };

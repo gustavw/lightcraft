@@ -5,12 +5,14 @@ use std::time::Duration;
 
 use lightcraft_engine::Session;
 use lightcraft_engine::linked::folder_name;
-use lightcraft_provider::Provider;
 use lightcraft_provider::standin::{Cloud, NAME, Shared};
+use lightcraft_provider::{Edited, Provider};
 use serde_json::json;
 
 use crate::headless::Headless;
+use crate::linked_library::{CLOSE, DEVELOP, Question, REVERT, SAVE};
 use crate::render::Slot;
+use crate::state::Dialog;
 use crate::{LightcraftApp, Services};
 
 struct Dir(PathBuf);
@@ -292,4 +294,105 @@ fn a_picture_on_screen_stays_when_a_newer_one_cannot_be_had() {
     // (long enough for it to be asked for again)
     let lost = h.step_until(Duration::from_secs(4), |h| !h.app.renderer.textures.contains_key(&Slot::Thumb(id)));
     assert!(!lost, "the picture that was shown is gone");
+}
+
+/// The app with its first photo open for developing, and the photo's id.
+fn developing(name: &str) -> (Dir, Shared, Headless, u64) {
+    let (dir, photos, mut h) = app(name);
+    photos.edit(|l| l.items[0].original = picture());
+    assert!(h.step_until(WAIT, |h| pictures(h) == 2));
+    let id = h.app.session.catalog.photos().find(|p| p.file_name == "a.jpg").unwrap().id.0;
+    h.app.run("library.select", json!({"ids": [id]})).unwrap();
+    assert!(h.app.run("develop.set", json!({"control": "light.exposure", "value": 1.0})).is_err());
+    assert!(h.app.run("tool.brush", json!({})).is_err(), "nothing to paint on");
+    h.app.run(DEVELOP, json!({})).unwrap();
+    assert!(h.step_until(WAIT, |h| unsaved(h).is_some() && idle(h)), "{:?}", h.app.ui.toast);
+    h.app.run("develop.set", json!({"control": "light.exposure", "value": 1.0})).unwrap();
+    assert_eq!(unsaved(&h), Some(true));
+    (dir, photos, h, id)
+}
+
+const WAIT: Duration = Duration::from_secs(20);
+
+/// Whether the photo that is open for developing has unsaved settings; `None`: none is open.
+fn unsaved(h: &Headless) -> Option<bool> {
+    let session = &h.app.session;
+    let photo = session.catalog.photos().find(|p| lightcraft_engine::linked::edit::is_open(p))?;
+    Some(session.unsaved_linked(photo.id))
+}
+
+fn idle(h: &Headless) -> bool {
+    h.app.session.activity.list().is_empty()
+}
+
+/// Which question is asked, if any.
+fn asked(h: &Headless) -> Option<Question> {
+    match &h.app.ui.dialog {
+        Some(Dialog::LinkedLibrary { question, .. }) => Some(*question),
+        _ => None,
+    }
+}
+
+fn answer_yes(h: &mut Headless) {
+    let mut dialog = h.app.ui.dialog.take().unwrap();
+    crate::dialogs::confirm_open_dialog(&mut h.app, &mut dialog).unwrap();
+}
+
+#[test]
+fn an_edit_is_saved_closed_and_reverted_from_the_window() {
+    let (_dir, photos, mut h, id) = developing("edit");
+    let status = h.app.session.execute("linkedLibrary.status", &json!({})).unwrap();
+    assert_eq!(status["developing"], json!([{"id": id, "unsaved": true}]));
+    let edited = |photos: &Shared| photos.edit(|l| l.items[0].edited.clone());
+    let made = picture();
+    h.app.run(SAVE, json!({})).unwrap();
+    assert!(h.app.run(CLOSE, json!({})).is_err(), "not while it is saved");
+    assert!(h.step_until(WAIT, |h| unsaved(h) == Some(false) && idle(h)), "{:?}", h.app.ui.toast);
+    assert!(matches!(edited(&photos), Edited::Here(_)) && photos.edit(|l| l.items[0].picture != made));
+
+    h.app.run(CLOSE, json!({})).unwrap();
+    assert!(asked(&h).is_none() && unsaved(&h).is_none(), "nothing would be lost");
+    // the provider's new picture is shown, not the one from before
+    let now = photos.edit(|l| (l.items[0].asset.modified.unwrap() * 1000.0) as i64).to_string();
+    let hash = |h: &Headless| h.app.session.catalog.photo(lightcraft_catalog::PhotoId(id)).unwrap().content_hash.clone().unwrap();
+    assert!(h.step_until(WAIT, |h| hash(h).ends_with(&now) && pictures(h) == 2), "{}", hash(&h));
+
+    h.app.run(REVERT, json!({})).unwrap();
+    assert_eq!(asked(&h), Some(Question::Revert));
+    h.step();
+    assert!(matches!(edited(&photos), Edited::Here(_)), "asked first");
+    answer_yes(&mut h);
+    assert!(h.step_until(WAIT, |_| edited(&photos) == Edited::No));
+}
+
+#[test]
+fn another_edit_is_replaced_only_after_a_yes() {
+    let (_dir, photos, mut h, _) = developing("conflict");
+    photos.edit(|l| {
+        let id = l.items[0].asset.id.clone();
+        l.edit_elsewhere(&id, &picture(), Edited::Elsewhere);
+    });
+    h.app.run(SAVE, json!({})).unwrap();
+    assert!(h.step_until(WAIT, |h| asked(h).is_some()), "{:?}", h.app.ui.toast);
+    assert_eq!(asked(&h), Some(Question::Replace));
+    assert!(photos.edit(|l| l.items[0].edited == Edited::Elsewhere));
+    assert_eq!(unsaved(&h), Some(true));
+    answer_yes(&mut h);
+    assert!(h.step_until(WAIT, |h| unsaved(h) == Some(false)), "{:?}", h.app.ui.toast);
+    assert!(photos.edit(|l| matches!(l.items[0].edited, Edited::Here(_))));
+}
+
+#[test]
+fn settings_that_are_not_saved_are_not_lost_in_silence() {
+    let (_dir, _photos, mut h, id) = developing("unsaved");
+    h.app.run(crate::linked_library::CLEAR, json!({})).unwrap();
+    assert!(h.step_until(WAIT, idle));
+    let file = h.app.session.catalog.photo(lightcraft_catalog::PhotoId(id)).unwrap().library_file().unwrap().to_owned();
+    assert!(std::path::Path::new(&file).exists(), "an original in use stays");
+    h.app.run(CLOSE, json!({})).unwrap();
+    assert_eq!(asked(&h), Some(Question::Discard));
+    assert_eq!(unsaved(&h), Some(true));
+    answer_yes(&mut h);
+    assert!(unsaved(&h).is_none());
+    assert!(h.app.run("develop.set", json!({"control": "light.exposure", "value": 1.0})).is_err());
 }

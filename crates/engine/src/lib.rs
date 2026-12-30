@@ -1199,7 +1199,7 @@ impl Session {
 
     fn run_command(&mut self, id: &str, journal: Option<&Value>, f: impl FnOnce(&mut Session) -> Result<Value>) -> Result<Value> {
         if self.depth == 0 {
-            linked::policy::check(self, id)?;
+            linked::policy::check(self, id, journal)?;
         }
         let sequence = |s: &Session| s.library.as_ref().map(|lib| lib.journal().seq());
         let before = sequence(self);

@@ -145,9 +145,9 @@ Other differences from the proposal:
 
 ## 11. Saving edits (Phase 3)
 
-Status: design, 2026-12-30. The interface and Apple Photos' side of it are built; the engine and the window are not.
+Status: design, 2026-12-30. Built. The engine's part is `crates/engine/src/linked/edit.rs`.
 
-A provider that can keep edits gives an `Editor`; one that can't gives none, and Save and Revert are then hidden. Nothing
+A provider that can keep edits gives an `Editor`; one that can't gives none, and Save and Revert then say so. Nothing
 here is about Apple.
 
 | Call | Answer |
@@ -169,6 +169,23 @@ The flow in the engine and the window:
    in time is reported as unknown.
 4. **Conflict.** Another edit since LightCraft last looked stops the save. The user chooses to keep it, replace it or cancel.
 5. **Revert.** Asks first, then goes back to the original there and resets the settings here.
+
+| Command | What it does |
+|---|---|
+| `linkedLibrary.develop {ids?}` | Steps 1 and 2 |
+| `linkedLibrary.save {ids?, replace?}` | Step 3. Asks first when another edit is there, unless `replace` |
+| `linkedLibrary.revert {ids?, confirmed?}` | Step 5. Asks first, unless `confirmed` |
+| `linkedLibrary.close {ids?, discard?}` | Shows the provider's picture again. Asks first when settings would be lost, unless `discard` |
+
+Choices made while building:
+
+- The commands that develop run only when every photo they are for is open. On a photo that is only shown they would be
+  applied to a finished picture. Export, merging and Denoise stay refused in a linked library for now.
+- When the library is opened, photos with nothing unsaved are closed, so that their originals can make room.
+- A raw file that LightCraft can only show from its embedded preview is not opened: the saved picture would be worse than
+  the provider's.
+- The saved picture is a JPEG of quality 95 in Display P3, in full size and with the photo's metadata.
+- Opening, reverting and closing clear the undo steps, since those would bring back settings that no longer fit.
 
 An original in use, or with settings that are not saved yet, is never cleared from the cache. While a photo is being
 developed, its provider's rating and other facts are still followed, but not its picture.

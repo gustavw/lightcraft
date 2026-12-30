@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
-use super::cache::{Fetch, Fetched, trim};
-use super::provider::{Changes, PhotoLibrary, Provider};
+use super::cache::{Fetched, Job, trim};
+use super::provider::{Changes, EditState, PhotoLibrary, Provider};
 use super::sync::{Batch, favourites};
 use crate::media::ProbeInfo;
 
@@ -59,18 +59,24 @@ pub enum Event {
     StandIn(Wanted, Result<(), String>),
     /// Whether an asset's original is on this computer, and not only online; `None`: not known.
     Place(String, Option<bool>),
-    /// How far a fetch of originals is: `at` of `total`, with a fraction for the one under way.
+    /// How far a fetch, save or revert is: `at` of `total`, with a fraction for the one under way.
     Fetching { at: f64, total: usize },
     /// An asset's original is in the cache, and what the file says about itself.
     Original(String, Box<ProbeInfo>),
-    /// A fetch ended.
+    /// The same, of a photo that is to be developed, and the edit it has ([`crate::Session::develop_linked`]).
+    Develop(String, Box<ProbeInfo>, EditState),
+    /// An asset's edit was saved, and is there ([`crate::Session::saved_linked`]).
+    Saved(String, EditState),
+    /// An asset shows its original again ([`crate::Session::reverted_linked`]).
+    Reverted(String, EditState),
+    /// A fetch, save or revert ended.
     Fetched(Fetched),
 }
 
 /// The running thread. Dropping it ends the thread after what it is doing.
 pub struct Live {
     ask: Sender<Ask>,
-    originals: Sender<Fetch>,
+    originals: Sender<Job>,
     events: Receiver<Event>,
 }
 
@@ -104,9 +110,9 @@ impl Live {
         Ok(Live { ask, originals, events })
     }
 
-    /// Fetch originals. False when nothing can fetch them any more.
-    pub fn fetch(&self, fetch: Fetch) -> bool {
-        self.originals.send(fetch).is_ok()
+    /// Fetch originals, save or revert. False when nothing can do it any more.
+    pub fn run(&self, job: Job) -> bool {
+        self.originals.send(job).is_ok()
     }
 
     /// Ask for a stand-in. The latest asked for is made first: it is what is on screen.

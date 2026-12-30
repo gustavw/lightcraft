@@ -9,7 +9,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 
-use super::provider::{FetchError, PhotoLibrary};
+use super::edit::{Save, revert};
+use super::provider::{EditError, EditState, FetchError, PhotoLibrary};
 use super::worker::{Event, Wanted};
 use crate::media::{FileProbe, ProbeInfo};
 
@@ -25,50 +26,119 @@ pub struct Fetch {
     pub dir: PathBuf,
     /// Reads what a file says about itself.
     pub probe: FileProbe,
+    /// Files that must stay.
+    pub keep: HashSet<PathBuf>,
+    /// The photos are to be developed: ask what edit they have too.
+    pub develop: bool,
 }
 
-/// How a fetch went.
+/// A job for the thread that has the originals. Each ends with [`Event::Fetched`].
+pub enum Job {
+    Fetch(Fetch),
+    Save(Vec<Save>, Arc<AtomicBool>),
+    /// Asset and file name of the photos to go back to the original.
+    Revert(Vec<(String, String)>, Arc<AtomicBool>),
+}
+
+/// How a job went.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Fetched {
+    /// How many photos it was done for.
     pub fetched: usize,
     /// File name and reason of each that failed.
     pub failed: Vec<(String, String)>,
+    /// Assets not saved because something else edited them meanwhile.
+    pub conflicts: Vec<String>,
     pub cancelled: bool,
-    /// Bytes in the cache now.
+    /// Bytes in the cache now, after a fetch.
     pub cached: u64,
 }
 
-pub(super) fn serve(library: &dyn PhotoLibrary, asked: &Receiver<Fetch>, send: &dyn Fn(Event) -> bool) -> Option<()> {
+pub(super) fn serve(library: &dyn PhotoLibrary, asked: &Receiver<Job>, send: &dyn Fn(Event) -> bool) -> Option<()> {
     let sent = |e| send(e).then_some(());
-    while let Ok(fetch) = asked.recv() {
-        let total = fetch.wanted.len();
+    while let Ok(job) = asked.recv() {
         let mut done = Fetched::default();
-        for (n, wanted) in fetch.wanted.iter().enumerate() {
-            let tell = |fraction: f64| {
-                let _ = send(Event::Fetching { at: n as f64 + fraction, total });
-            };
-            match one(library, &fetch, wanted, &tell) {
-                Ok(info) => {
+        let (total, cancel) = match &job {
+            Job::Fetch(f) => (f.wanted.len(), f.cancel.clone()),
+            Job::Save(all, cancel) => (all.len(), cancel.clone()),
+            Job::Revert(all, cancel) => (all.len(), cancel.clone()),
+        };
+        let at = |n: usize, fraction: f64| {
+            let _ = send(Event::Fetching { at: n as f64 + fraction, total });
+        };
+        // the library may have been switched since the last look
+        let editor = || {
+            library.check()?;
+            library.editor().ok_or_else(|| "edits can't be saved there".to_owned())
+        };
+        match job {
+            Job::Fetch(fetch) => {
+                for (n, wanted) in fetch.wanted.iter().enumerate() {
+                    match one(library, &fetch, wanted, &|f| at(n, f)) {
+                        Ok((info, None)) => sent(Event::Original(wanted.asset.clone(), Box::new(info)))?,
+                        Ok((info, Some(edit))) => sent(Event::Develop(wanted.asset.clone(), Box::new(info), edit))?,
+                        Err(FetchError::Cancelled) => done.cancelled = true,
+                        Err(why) => {
+                            let name = wanted.file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                            done.failed.push((name, why.to_string()));
+                            continue;
+                        }
+                    }
+                    if done.cancelled {
+                        break;
+                    }
                     done.fetched += 1;
-                    sent(Event::Original(wanted.asset.clone(), Box::new(info)))?;
                 }
-                Err(FetchError::Cancelled) => {
-                    done.cancelled = true;
-                    break;
+                done.cached = trim(&fetch.dir, fetch.limit, &fetch.keep);
+            }
+            Job::Save(saves, _) => {
+                for (n, save) in saves.into_iter().enumerate() {
+                    if done.stops(&cancel) {
+                        break;
+                    }
+                    at(n, 0.0);
+                    let (asset, name) = (save.asset.clone(), save.file_name.clone());
+                    match editor().map(|e| save.run(e, &cancel)) {
+                        Ok(Ok(state)) => {
+                            done.fetched += 1;
+                            sent(Event::Saved(asset, state))?;
+                        }
+                        Ok(Err(EditError::Changed)) => done.conflicts.push(asset),
+                        Ok(Err(EditError::Cancelled)) => done.cancelled = true,
+                        Ok(Err(why)) => done.failed.push((name, why.to_string())),
+                        Err(why) => done.failed.push((name, why)),
+                    }
                 }
-                Err(why) => {
-                    let name = wanted.file.file_name().unwrap_or_default().to_string_lossy().into_owned();
-                    done.failed.push((name, why.to_string()));
+            }
+            Job::Revert(photos, _) => {
+                for (n, (asset, name)) in photos.into_iter().enumerate() {
+                    if done.stops(&cancel) {
+                        break;
+                    }
+                    at(n, 0.0);
+                    match editor().and_then(|e| revert(e, &asset, &cancel).map_err(|e| e.to_string())) {
+                        Ok(state) => {
+                            done.fetched += 1;
+                            sent(Event::Reverted(asset, state))?;
+                        }
+                        Err(why) => done.failed.push((name, why)),
+                    }
                 }
             }
         }
-        done.cached = trim(&fetch.dir, fetch.limit, &HashSet::new());
         sent(Event::Fetched(done))?;
     }
     None
 }
 
-fn one(library: &dyn PhotoLibrary, fetch: &Fetch, wanted: &Wanted, tell: &dyn Fn(f64)) -> Result<ProbeInfo, FetchError> {
+impl Fetched {
+    fn stops(&mut self, cancel: &AtomicBool) -> bool {
+        self.cancelled |= cancel.load(Ordering::Relaxed);
+        self.cancelled
+    }
+}
+
+fn one(library: &dyn PhotoLibrary, fetch: &Fetch, wanted: &Wanted, tell: &dyn Fn(f64)) -> Result<(ProbeInfo, Option<EditState>), FetchError> {
     let failed = |e: std::io::Error| FetchError::Write(e.to_string());
     if fetch.cancel.load(Ordering::Relaxed) {
         return Err(FetchError::Cancelled);
@@ -88,10 +158,15 @@ fn one(library: &dyn PhotoLibrary, fetch: &Fetch, wanted: &Wanted, tell: &dyn Fn
             return Err(e);
         }
         // (room is made at once: a large selection may be more than the cache holds)
-        trim(&fetch.dir, fetch.limit, &HashSet::from([wanted.file.clone()]));
+        let keep = fetch.keep.iter().chain([&wanted.file]).cloned().collect();
+        trim(&fetch.dir, fetch.limit, &keep);
     }
     used(&wanted.file);
-    (fetch.probe)(&wanted.file.to_string_lossy()).map_err(FetchError::Unreadable)
+    let info = (fetch.probe)(&wanted.file.to_string_lossy()).map_err(FetchError::Unreadable)?;
+    // (a provider that keeps no edits has none to ask about)
+    let edit = |e: &dyn super::provider::Editor| e.state(&wanted.asset, &fetch.cancel).map_err(|e| FetchError::Failed(e.to_string()));
+    let edit = fetch.develop.then(|| library.editor().map_or(Ok(EditState::default()), edit)).transpose()?;
+    Ok((info, edit))
 }
 
 /// How many originals are in `dir`, and their bytes.

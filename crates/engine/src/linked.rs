@@ -12,10 +12,12 @@
 //! * [`sync`] turns what the provider says into catalog changes. The provider wins for what it
 //!   stores; picks, rejects and colour labels are LightCraft's own.
 //! * [`worker`] talks to the provider on threads of its own, never the window's.
+//! * [`edit`] opens a photo for developing, saves the edit to the provider and reverts it.
 //! * [`policy`] lets only commands through that make sense here.
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod cache;
+pub mod edit;
 pub mod policy;
 pub mod sync;
 #[cfg(not(target_arch = "wasm32"))]
@@ -38,8 +40,8 @@ const PREFIX: &str = "Linked Library - ";
 pub const STATE_FILE: &str = "linked.json";
 /// Where originals would be, in the library's folder.
 const ORIGINALS: &str = "Linked Originals";
-/// Where fetched originals are, in the library's folder. Not where the records point: a record
-/// whose file appeared would be shown from it, and not as the provider shows it.
+/// Where fetched originals are, in the library's folder. A record points here only while its photo
+/// is developed ([`edit`]): otherwise it is shown as the provider shows it.
 const FETCHED: &str = "Fetched Originals";
 
 /// Where the linked library of a provider goes: beside the default library.
@@ -140,8 +142,10 @@ fn original_path(library: &Path, id: &str, file_name: &str) -> PathBuf {
 pub fn asset_of(photo: &Photo) -> Option<String> {
     let Source::File { path } = &photo.source else { return None };
     let folder = Path::new(path).parent()?;
-    // <library>/ORIGINALS/<shard>/<id>/<name>
-    (folder.parent()?.parent()?.file_name()? == ORIGINALS).then(|| decode(folder.file_name()?.to_str()?)).flatten()
+    // <library>/ORIGINALS/<shard>/<id>/<name>, or <library>/FETCHED/<id>/<name> while it is developed
+    let above = folder.parent()?;
+    let ours = above.file_name()? == FETCHED || above.parent()?.file_name()? == ORIGINALS;
+    ours.then(|| decode(folder.file_name()?.to_str()?)).flatten()
 }
 
 /// What to say instead of a file error when the original of a linked library's photo is not here.
@@ -164,6 +168,8 @@ pub(crate) fn status(s: &mut Session, _: &serde_json::Value) -> crate::Result<se
         out["provider"] = name_of(library).into();
         out["library"] = library.to_string_lossy().into();
         out["photos"] = s.catalog.photos().filter(|p| !p.deleted).count().into();
+        let open = s.catalog.photos().filter(|p| edit::is_open(p));
+        out["developing"] = open.map(|p| serde_json::json!({"id": p.id.0, "unsaved": s.unsaved_linked(p.id)})).collect::<Vec<_>>().into();
         out["fetched"] = serde_json::json!({"originals": count, "bytes": bytes, "limit": limit});
     }
     Ok(out)

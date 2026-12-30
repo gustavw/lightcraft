@@ -57,17 +57,58 @@ const ALLOWED: &[&str] = &[
 /// Read-only commands that still go wrong here: they need originals on disk.
 const REFUSED_READS: &[&str] = &["library.missing", "photo.fujiRecipe"];
 
+/// Commands that develop: right for photos that are open for it ([`super::edit`]). By prefix, or whole.
+const DEVELOPS: &[&str] = &[
+    "beforeAfter.",
+    "crop.",
+    "curve.",
+    "develop.",
+    "geometry.",
+    "history.",
+    "lensBlur.",
+    "mask.",
+    "photo.chooseLensProfile",
+    "photo.flipHorizontal",
+    "photo.flipVertical",
+    "photo.rotateLeft",
+    "photo.rotateRight",
+    "pointColor.",
+    "preset.apply",
+    "redeye.",
+    "spot.",
+];
+/// Of those, what makes new photos.
+const MAKES_PHOTOS: &[&str] = &["develop.merge"];
+
+/// Whether command `id` develops: it may run when every photo it is for is open for developing.
+pub fn develops(id: &str) -> bool {
+    let named = |a: &&str| if a.ends_with('.') { id.starts_with(*a) } else { id == *a };
+    DEVELOPS.iter().any(named) && !MAKES_PHOTOS.contains(&id)
+}
+
 /// Whether command `id` may run in a linked library.
 pub fn allows(id: &str) -> bool {
     ALLOWED.contains(&id) || find_command(id).is_some_and(|c| c.read_only && !REFUSED_READS.contains(&id))
 }
 
+/// Why a photo that is only shown can't be developed.
+pub const CLOSED: &str = "choose Photo > Develop Original first: what is shown is a finished picture";
+
 /// Refuse command `id` when a linked library is open and it has no place there. Called for the
 /// outermost command only: what an allowed command runs is part of it.
-pub(crate) fn check(s: &Session, id: &str) -> Result<()> {
+pub(crate) fn check(s: &Session, id: &str, params: Option<&serde_json::Value>) -> Result<()> {
     if allows(id) {
         return Ok(());
     }
     let Some(library) = super::linked(s) else { return Ok(()) };
+    if develops(id) {
+        let photos = s.targets(params.unwrap_or(&serde_json::Value::Null))?;
+        let open = |id: &lightcraft_catalog::PhotoId| s.catalog.photo(*id).is_some_and(|p| super::edit::is_open(p));
+        // (the active photo as well: some of these act on it whatever is selected)
+        if photos.iter().chain(&s.active()).all(open) {
+            return Ok(());
+        }
+        return Err(EngineError::Disabled(id.to_owned(), CLOSED.into()));
+    }
     Err(EngineError::Disabled(id.to_owned(), format!("not available for photos in {} yet (nothing was changed)", super::name_of(library))))
 }

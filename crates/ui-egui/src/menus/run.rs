@@ -1192,6 +1192,9 @@ fn ui_commands_3(app: &mut LightcraftApp, ctx: &egui::Context, id: &str, p: &Val
 
 /// Part 4 of 12 of the UI commands; `None` means the id is not one of this part's.
 fn ui_commands_4(app: &mut LightcraftApp, _ctx: &egui::Context, id: &str, p: &Value) -> Option<Result<Value, String>> {
+    if let Some(done) = crate::linked_library::run(app, id, p) {
+        return Some(done);
+    }
     let r: Result<Value, String> = match id {
         "app.settings" => {
             let tab = p.get("tab").and_then(Value::as_str).unwrap_or("general");
@@ -1203,9 +1206,6 @@ fn ui_commands_4(app: &mut LightcraftApp, _ctx: &egui::Context, id: &str, p: &Va
             Ok(Value::Null)
         }
         "app.openLibrary" => crate::panels::settings::open_library(app, p),
-        crate::linked_library::OPEN => crate::linked_library::open(app, p),
-        crate::linked_library::FETCH => crate::linked_library::fetch(app, p),
-        crate::linked_library::CLEAR => crate::linked_library::clear(app, p),
         "app.newLibrary" => crate::panels::settings::new_library(app, p),
         "app.recentLibraries" => crate::panels::settings::recent_libraries(app, p),
         "app.clearRecentLibraries" => crate::panels::settings::recent_libraries(app, &json!({"clear": true})),

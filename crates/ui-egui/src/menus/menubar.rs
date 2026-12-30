@@ -284,6 +284,10 @@ const LAYOUT: &[(&str, &[&str])] = &[
     (
         "Photo",
         &[
+            crate::linked_library::DEVELOP,
+            crate::linked_library::SAVE,
+            crate::linked_library::REVERT,
+            crate::linked_library::CLOSE,
             "@Edit In",
             "---",
             "@Add to Album",
@@ -499,7 +503,7 @@ fn host_supports(app: &LightcraftApp, id: &str) -> bool {
         "app.checkForUpdates" => !crate::channel::is_nightly(),
         "app.newLibrary" | "app.openLibrary" => app.services.picker.is_some() || app.services.pick_folder.is_some(),
         crate::linked_library::OPEN => !crate::linked_library::providers(app).is_empty(),
-        crate::linked_library::FETCH | crate::linked_library::CLEAR => crate::linked_library::is_open(app),
+        id if id.starts_with("linkedLibrary.") => crate::linked_library::is_open(app),
         "file.importLightroom" => app.services.picker.is_some() || app.services.pick_lightroom_catalog.is_some(),
         "file.backupLibrary" => app.services.backup_library.is_some(),
         "file.restoreLibrary" => app.services.restore_library.is_some(),

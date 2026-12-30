@@ -236,11 +236,21 @@ on the stand-in library only (APPLE_PHOTOS_SPEC.md, 3.5).
 ## 12. Phase 3, step 1: saving through PhotoKit
 
 `crates/photokit` can save an edit with its settings, read them back and revert. The guard clears each photo twice: before
-anything is prepared, and right before the change. Nothing in LightCraft uses it yet.
+anything is prepared, and right before the change. LightCraft uses it through the general interface
+([design](photo-provider-design.md), section 11).
 
 `4 Try saving edits.command` answers questions 2, 3 and 4 of section 7 in the test account. For one JPEG, one raw and one
 RAW+JPEG pair it saves an upside-down picture with 1 KB, 100 KB and 1 MB of settings, reads each back, checks that a change
 on an old state is refused, reverts, and compares the original byte for byte. The pictures are JPEG, so question 5 (HEIC)
 is not answered by it.
 
-What is verified: the guard's part, on the stand-in library. The calls to PhotoKit have only been compiled.
+The user ran it in the test account on 2026-12-30 (macOS 27, no iCloud), and it passed:
+
+| Question | Answer |
+|---|---|
+| 2. RAW+JPEG | An edit can be saved on a pair and reverted, as on a JPEG and a raw. The original was byte-identical after it |
+| 3. Size of settings | 1 MB was kept and came back unchanged. Larger was not tried, so 1 MB is our limit |
+| 4. Confirmation | macOS asked once in all, for 12 changes. We take that to be the question about access to Photos |
+
+Saving and reading back three times and reverting took 0.6 to 1.4 seconds a photo. The item count did not change. Not
+tried: photos in iCloud, and a change that the user is asked about and refuses.
