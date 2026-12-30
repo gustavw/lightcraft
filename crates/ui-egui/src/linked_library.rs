@@ -371,7 +371,7 @@ mod imp {
             !due
         });
         for id in again {
-            app.renderer.retry_thumb(id);
+            app.renderer.forgive_thumb(id);
         }
     }
 

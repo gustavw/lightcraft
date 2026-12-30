@@ -267,3 +267,29 @@ fn a_provider_that_cannot_be_reached_is_said_and_its_photos_stay() {
     });
     assert!(h.step_until(wait, |h| h.app.session.catalog.photos().count() == 4), "followed again by itself");
 }
+
+#[test]
+fn a_picture_on_screen_stays_when_a_newer_one_cannot_be_had() {
+    let (_dir, photos, mut h) = app("deleted");
+    let wait = Duration::from_secs(20);
+    assert!(h.step_until(wait, |h| pictures(h) == 2));
+    let find = |h: &Headless| h.app.session.catalog.photos().find(|p| p.file_name == "a.jpg").unwrap().clone();
+    let id = find(&h).id;
+    // the provider notes a change as it deletes the photo
+    photos.edit(|l| {
+        let asset = l.items[0].asset.id.clone();
+        l.items[0].picture = Vec::new();
+        l.change_elsewhere(&asset, |_| ());
+    });
+    let before = find(&h).content_hash.clone();
+    assert!(h.step_until(wait, |h| find(h).content_hash != before));
+    photos.edit(|l| {
+        let asset = l.items[0].asset.id.clone();
+        l.delete_elsewhere(&asset);
+    });
+    assert!(h.step_until(wait, |h| find(h).deleted));
+    h.app.session.source = lightcraft_engine::LibrarySource::RecentlyDeleted;
+    // (long enough for it to be asked for again)
+    let lost = h.step_until(Duration::from_secs(4), |h| !h.app.renderer.textures.contains_key(&Slot::Thumb(id)));
+    assert!(!lost, "the picture that was shown is gone");
+}
