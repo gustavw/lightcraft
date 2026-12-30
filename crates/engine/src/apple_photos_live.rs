@@ -123,6 +123,34 @@ pub(crate) fn unread_note(photo: &Photo) -> Option<String> {
     asset_of(photo).map(|_| "The original is in Apple Photos and has not been fetched. Use Photo > Metadata > Fetch Originals to read it.".into())
 }
 
+/// Why this program can't open Apple Photos, from checks that don't touch Photos; `None` when it may try.
+pub fn unavailable() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    return photokit::preflight().err().map(|e| e.to_string());
+    #[cfg(not(target_os = "macos"))]
+    Some("Apple Photos is only available on macOS".into())
+}
+
+/// `applePhotos.status`.
+pub(crate) fn status(s: &mut Session, _: &serde_json::Value) -> crate::Result<serde_json::Value> {
+    let reason = unavailable();
+    let open = companion(s);
+    let mut out = serde_json::json!({
+        "available": reason.is_none(),
+        "reason": reason,
+        "open": open.is_some(),
+        "library": open.map(Path::to_path_buf).or_else(default_dir),
+    });
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(library) = open {
+        let (count, bytes) = cache::usage(&fetched_dir(library));
+        let limit = sync::State::load(library).originals_limit.unwrap_or(cache::DEFAULT_LIMIT);
+        out["photos"] = s.catalog.photos().filter(|p| !p.deleted).count().into();
+        out["fetched"] = serde_json::json!({"originals": count, "bytes": bytes, "limit": limit});
+    }
+    Ok(out)
+}
+
 /// The stand-in file of `photo`, in the open companion library.
 pub fn stand_in_path(s: &Session, photo: &Photo) -> Option<PathBuf> {
     asset_of(photo)?;

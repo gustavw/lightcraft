@@ -409,6 +409,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 "clipboard": s.clipboard.is_some(),
             }))
         }),
+        cmd!(read "applePhotos.status", "Apple Photos Status", [], None, "{} → {available, reason?: why this program can't open Apple Photos, open: whether its library is the one open, library: its folder, photos?, fetched?: {originals, bytes, limit}} — asks nothing of Photos itself; `photos` and `fetched` only while it is open", always, crate::apple_photos_live::status),
         cmd!(read "photo.allMetadata", "All Metadata", [], None, "{id?} → {catalog: [{name, value}], exif: [{group, tag, name, value}], xmp: [{name, value}], note?} — the values saved in the catalog, every EXIF / TIFF / GPS tag of the file and its XMP properties; a file that can't be read gives the catalog values and a note", always, |s, p| {
             let id = photo_arg(s, p, "photo.allMetadata")?;
             let ph = s.catalog.photo(id).ok_or_else(|| super::bad("photo.allMetadata", "no such photo"))?.clone();

@@ -151,3 +151,28 @@ fn the_info_panel_follows_a_fetch() {
     assert!(h.step_until(wait, |h| says(h, "DC-S9")), "the camera shows without choosing the photo again");
     assert!(says(&h, "26") && !says(&h, "0 B"), "{:?}", h.painted_text());
 }
+
+#[test]
+fn an_original_only_in_icloud_is_marked_until_it_is_fetched() {
+    let (_dir, photos, mut h) = app("cloud");
+    photos.edit(|l| {
+        l.items[1].original = picture();
+        l.items[1].cloud = Cloud::Downloads;
+    });
+    let wait = Duration::from_secs(20);
+    assert!(h.step_until(wait, |h| h.app.session.catalog.photos().count() == 3));
+    let id = h.app.session.catalog.photos().find(|p| p.file_name == "b.RW2").unwrap().id.0;
+    h.app.run("library.select", json!({"ids": [id]})).unwrap();
+    h.app.ui.right = crate::state::RightPanel::Info;
+    let marked = |h: &Headless| h.app.widgets.iter().filter(|(w, _)| w.contains("offline")).map(|(w, _)| w.clone()).collect::<Vec<_>>();
+    let says = |h: &Headless, what: &str| h.painted_text().iter().any(|t| t == what);
+    assert!(h.step_until(wait, |h| says(h, crate::photos_live::IN_CLOUD)), "{:?}", h.painted_text());
+    h.step();
+    assert!(!marked(&h).is_empty() && marked(&h).iter().all(|w| w.ends_with(&format!(":{id}"))), "that photo only: {:?}", marked(&h));
+
+    h.app.run(crate::photos_live::FETCH, json!({})).unwrap();
+    assert!(h.step_until(wait, |h| says(h, "Original fetched from Apple Photos") && marked(h).is_empty()), "{:?}", marked(&h));
+    assert!(h.step_until(wait, |h| h.app.ui.toast.is_some()), "the fetch has ended");
+    h.app.run(crate::photos_live::CLEAR, json!({})).unwrap();
+    assert!(h.step_until(wait, |h| !marked(h).is_empty()), "the copy is gone, so it is marked again");
+}

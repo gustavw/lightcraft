@@ -29,6 +29,22 @@ pub struct Wanted {
     pub file: PathBuf,
 }
 
+/// What the thread is asked, besides originals.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Ask {
+    Picture(Wanted),
+    /// Whether this asset's original is on this Mac.
+    Place(String),
+}
+
+/// The latest asked for, which is what is on screen; pictures before anything else.
+fn next(waiting: &mut Vec<Ask>) -> Option<Ask> {
+    let at = waiting.iter().rposition(|a| matches!(a, Ask::Picture(_))).or(waiting.len().checked_sub(1))?;
+    let ask = waiting.remove(at);
+    waiting.retain(|a| *a != ask);
+    Some(ask)
+}
+
 #[derive(Debug)]
 pub enum Event {
     /// The library can't be used; the thread has ended.
@@ -39,6 +55,8 @@ pub enum Event {
     UpToDate,
     /// A stand-in was made, or why not.
     StandIn(Wanted, Result<(), String>),
+    /// Whether an asset's original is on this Mac, and not only in iCloud; `None`: Photos doesn't say.
+    Place(String, Option<bool>),
     /// How far a fetch of originals is: `at` of `total`, with a fraction for the one under way.
     Fetching { at: f64, total: usize },
     /// An asset's original is in the cache, and what the file says about itself.
@@ -49,7 +67,7 @@ pub enum Event {
 
 /// The running thread. Dropping it ends the thread after what it is doing.
 pub struct Live {
-    ask: Sender<Wanted>,
+    ask: Sender<Ask>,
     originals: Sender<Fetch>,
     events: Receiver<Event>,
 }
@@ -98,7 +116,12 @@ impl Live {
     /// Ask for a stand-in. The latest asked for is made first: it is what is on screen.
     pub fn want(&self, wanted: Wanted) {
         // (a thread that ended has said why)
-        let _ = self.ask.send(wanted);
+        let _ = self.ask.send(Ask::Picture(wanted));
+    }
+
+    /// Ask whether the original of `asset` is on this Mac ([`Event::Place`]).
+    pub fn locate(&self, asset: String) {
+        let _ = self.ask.send(Ask::Place(asset));
     }
 
     pub fn poll(&self) -> Option<Event> {
@@ -107,9 +130,9 @@ impl Live {
 }
 
 /// Ends (`None`) when nobody listens any more, or when the library stops being the one the guard let through.
-fn follow<P: PhotosLibrary>(library: &Library<P>, mut token: Vec<u8>, wanted: &Receiver<Wanted>, send: &dyn Fn(Event) -> bool) -> Option<()> {
+fn follow<P: PhotosLibrary>(library: &Library<P>, mut token: Vec<u8>, wanted: &Receiver<Ask>, send: &dyn Fn(Event) -> bool) -> Option<()> {
     let sent = |e| send(e).then_some(());
-    let mut waiting: Vec<Wanted> = Vec::new();
+    let mut waiting: Vec<Ask> = Vec::new();
     let mut looked: Option<Instant> = None;
     loop {
         if looked.is_none_or(|t| t.elapsed() >= FOLLOW) {
@@ -124,15 +147,24 @@ fn follow<P: PhotosLibrary>(library: &Library<P>, mut token: Vec<u8>, wanted: &R
         }
         // pictures one at a time: between two, newer requests and changes get their turn
         waiting.extend(wanted.try_iter());
-        if let Some(next) = waiting.pop() {
-            waiting.retain(|w| *w != next);
-            sent(make(library.photos(), next))?;
+        if let Some(ask) = next(&mut waiting) {
+            sent(answer(library.photos(), ask))?;
             continue;
         }
         match wanted.recv_timeout(FOLLOW) {
             Ok(w) => waiting.push(w),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return None,
+        }
+    }
+}
+
+fn answer(photos: &impl PhotosLibrary, ask: Ask) -> Event {
+    match ask {
+        Ask::Picture(wanted) => make(photos, wanted),
+        Ask::Place(asset) => {
+            let here = photos.original_here(&asset);
+            Event::Place(asset, here)
         }
     }
 }
@@ -166,8 +198,8 @@ fn listed_albums(photos: &impl PhotosLibrary) -> Vec<super::sync::Listed> {
 fn catch_up<P: PhotosLibrary>(
     photos: &P,
     token: &mut Vec<u8>,
-    wanted: &Receiver<Wanted>,
-    waiting: &mut Vec<Wanted>,
+    wanted: &Receiver<Ask>,
+    waiting: &mut Vec<Ask>,
     send: &dyn Fn(Event) -> bool,
 ) -> Option<bool> {
     let sent = |e| send(e).then_some(());
@@ -193,8 +225,8 @@ fn catch_up<P: PhotosLibrary>(
                 sent(Event::Sync(Box::new(Batch { assets: photos.assets_by_id(ids), ..Batch::default() })))?;
                 // a long listing doesn't hold up the pictures of what is on screen already
                 waiting.extend(wanted.try_iter());
-                for w in std::iter::from_fn(|| waiting.pop()).take(8).collect::<Vec<_>>() {
-                    sent(make(photos, w))?;
+                for ask in std::iter::from_fn(|| next(waiting)).take(8).collect::<Vec<_>>() {
+                    sent(answer(photos, ask))?;
                 }
             }
             let (all, albums) = (Some(all.into_iter().collect()), Some(listed_albums(photos)));

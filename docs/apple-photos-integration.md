@@ -208,8 +208,15 @@ Choices made while building:
   not cost the download again.
 - The cache holds 10 GB unless `applePhotos.clearOriginals {limit}` says otherwise. The least recently used go first.
 - Camera, lens and exposure are saved in the catalog, so they stay when the file is evicted.
+- A photo whose original is only in iCloud gets a cloud mark in the grid, and the Info panel says where the original is.
+  PhotoKit has no property for this, so the original is asked for with the network turned off. If Photos answers that the
+  network is needed, the original is only in iCloud. The first bytes that arrive end the request. Each photo is asked
+  about once, when it is first shown.
+- `applePhotos.status` tells the CLI and MCP whether Apple Photos can be opened, and if not why, and how much space the
+  fetched originals take. It asks nothing of Photos. The CLI and MCP can't open Apple Photos themselves yet.
 
-The user browsed the test library on 2026-12-30: photos, albums and new albums showed. Later that day
-the user fetched originals from the real Photos app in the test account, and reported that it and the Info panel work.
-Fetching an original that is only in iCloud has not been tried. Not built: a mark for photos whose original is only in iCloud (FR-01), and an engine command that
-reports the state to the CLI and MCP.
+What is verified: the user browsed the test library on 2026-12-30 (photos, albums and new albums showed), and later that
+day fetched originals from the real Photos app in the test account, and reported that it and the Info panel work.
+
+What is not verified: anything with iCloud. The test account has none, so the cloud mark and fetching from iCloud have run
+on the stand-in library only (APPLE_PHOTOS_SPEC.md, 3.5).

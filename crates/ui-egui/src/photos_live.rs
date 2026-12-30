@@ -13,6 +13,9 @@ pub const FETCH: &str = "applePhotos.fetchOriginals";
 /// The command that deletes those copies.
 pub const CLEAR: &str = "applePhotos.clearOriginals";
 
+/// Said of a photo whose original is not on this Mac.
+pub const IN_CLOUD: &str = "Original only in iCloud";
+
 #[cfg(target_arch = "wasm32")]
 #[derive(Default)]
 pub struct State;
@@ -37,6 +40,12 @@ mod imp {
         open(app)
     }
     pub fn tick(_: &mut LightcraftApp, _: &egui::Context) {}
+    pub fn only_in_cloud(_: &LightcraftApp, _: &lightcraft_catalog::Photo) -> bool {
+        false
+    }
+    pub fn original_note(_: &LightcraftApp, _: &lightcraft_catalog::Photo) -> Option<&'static str> {
+        None
+    }
     pub fn waits_for_picture(_: &mut LightcraftApp, _: lightcraft_catalog::PhotoId) -> bool {
         false
     }
@@ -44,7 +53,7 @@ mod imp {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use imp::State;
-pub use imp::{available, clear, fetch, is_open, open, tick, waits_for_picture};
+pub use imp::{available, clear, fetch, is_open, only_in_cloud, open, original_note, tick, waits_for_picture};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod imp {
@@ -53,7 +62,7 @@ mod imp {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use lightcraft_catalog::PhotoId;
+    use lightcraft_catalog::{Photo, PhotoId};
     use lightcraft_engine::activity::{Cancel, TaskGuard, Unit};
     use lightcraft_engine::apple_photos_live::cache::{DEFAULT_LIMIT, Fetch, Fetched};
     use lightcraft_engine::apple_photos_live::sync::State as Followed;
@@ -76,6 +85,17 @@ mod imp {
         Failed,
     }
 
+    /// Where a photo's original is.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Place {
+        /// Asked, or Photos doesn't say.
+        Unknown,
+        OnThisMac,
+        Cloud,
+        /// A copy is in the cache.
+        Fetched,
+    }
+
     enum Job {
         Fetch(TaskGuard),
         Clear,
@@ -96,6 +116,8 @@ mod imp {
         /// What the thread for originals is doing, and what stops it.
         originals: Option<(Job, Arc<AtomicBool>)>,
         pictures: HashMap<PathBuf, (PhotoId, Picture)>,
+        /// By asset, of the photos shown so far.
+        places: std::cell::RefCell<HashMap<String, Place>>,
     }
 
     impl State {
@@ -228,6 +250,7 @@ mod imp {
             let live = &mut app.photos_live;
             live.stop();
             live.pictures.clear();
+            live.places.borrow_mut().clear();
             live.library = Some((library, dir.is_some()));
             if let Some(dir) = dir
                 && let Err(e) = follow(app, ctx, &dir)
@@ -278,7 +301,12 @@ mod imp {
                     row.progress((at * 100.0 / total.max(1) as f64) as u64, 100);
                 }
             }
+            Event::Place(asset, here) => {
+                let place = here.map_or(Place::Unknown, |here| if here { Place::OnThisMac } else { Place::Cloud });
+                app.photos_live.places.borrow_mut().insert(asset, place);
+            }
             Event::Original(asset, info) => {
+                app.photos_live.places.borrow_mut().insert(asset.clone(), Place::Fetched);
                 if let Err(e) = app.session.apply_apple_original(&asset, *info) {
                     // stop there: a count of what was fetched must not take this message's place
                     if let Some((_, cancel)) = app.photos_live.originals.take() {
@@ -287,7 +315,11 @@ mod imp {
                     app.toast_error(ctx, e.to_string());
                 }
             }
-            Event::Fetched(done) => fetched(app, ctx, &done),
+            Event::Fetched(done) => {
+                // copies may have gone to make room, or been cleared: looked for again when shown
+                app.photos_live.places.borrow_mut().retain(|_, place| *place != Place::Fetched);
+                fetched(app, ctx, &done);
+            }
             Event::StandIn(wanted, made) => {
                 let Some((id, picture)) = app.photos_live.pictures.get_mut(&wanted.file) else { return };
                 let id = *id;
@@ -309,6 +341,42 @@ mod imp {
                 }
             }
         }
+    }
+
+    /// Where the original of `photo` is; asked the first time. `None`: not a photo of Apple Photos.
+    fn place(app: &LightcraftApp, photo: &Photo) -> Option<Place> {
+        if !is_open(app) {
+            return None;
+        }
+        let asset = asset_of(photo)?;
+        let mut places = app.photos_live.places.borrow_mut();
+        if let Some(place) = places.get(&asset) {
+            return Some(*place);
+        }
+        let place = if fetched_path(companion(&app.session)?, photo)?.exists() {
+            Place::Fetched
+        } else {
+            // (without the thread it is asked again once there is one)
+            app.photos_live.live.as_ref()?.locate(asset.clone());
+            Place::Unknown
+        };
+        places.insert(asset, place);
+        Some(place)
+    }
+
+    /// Whether the original of `photo` is in iCloud and neither in Photos on this Mac nor fetched.
+    pub fn only_in_cloud(app: &LightcraftApp, photo: &Photo) -> bool {
+        place(app, photo) == Some(Place::Cloud)
+    }
+
+    /// What the Info panel says of the original; `None`: not a photo of Apple Photos.
+    pub fn original_note(app: &LightcraftApp, photo: &Photo) -> Option<&'static str> {
+        asset_of(photo).filter(|_| is_open(app))?;
+        Some(match place(app, photo) {
+            Some(Place::Cloud) => super::IN_CLOUD,
+            Some(Place::Fetched) => "Original fetched from Apple Photos",
+            _ => "Original in Apple Photos",
+        })
     }
 
     /// Whether photo `id` is an Apple Photos one whose picture is still to come: it is asked for,
@@ -333,3 +401,7 @@ mod imp {
         picture == Picture::Asked
     }
 }
+
+#[cfg(test)]
+#[path = "tests/photos_live.rs"]
+mod tests;

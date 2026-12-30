@@ -98,6 +98,13 @@ fn one<P: PhotosLibrary>(library: &Library<P>, fetch: &Fetch, wanted: &Wanted, t
     (fetch.probe)(&wanted.file.to_string_lossy()).map_err(FetchError::Unreadable)
 }
 
+/// How many originals are in `dir`, and their bytes.
+pub(super) fn usage(dir: &Path) -> (usize, u64) {
+    let entries = |d: &Path| std::fs::read_dir(d).into_iter().flatten().flatten().collect::<Vec<_>>();
+    let files = entries(dir).into_iter().flat_map(|d| entries(&d.path())).filter(|f| f.path().extension().is_none_or(|e| e != "part"));
+    files.filter_map(|f| f.metadata().ok()).filter(|m| m.is_file()).fold((0, 0), |(n, bytes), m| (n + 1, bytes + m.len()))
+}
+
 fn part_of(file: &Path) -> PathBuf {
     file.with_extension("part")
 }

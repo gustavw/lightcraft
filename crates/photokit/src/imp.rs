@@ -34,7 +34,7 @@ use objc2_photos::{
     PHAssetResource, PHAssetResourceManager, PHAssetResourceRequestOptions, PHAssetResourceType, PHAuthorizationStatus, PHCollection,
     PHCollectionList, PHFetchOptions, PHFetchResult, PHImageContentMode, PHImageErrorKey, PHImageManager, PHImageRequestOptions,
     PHImageRequestOptionsDeliveryMode, PHImageRequestOptionsResizeMode, PHObject, PHObjectType, PHPersistentChange, PHPersistentChangeToken,
-    PHPhotoLibrary,
+    PHPhotoLibrary, PHPhotosError,
 };
 
 use crate::guard::{Account, Host};
@@ -44,6 +44,8 @@ use crate::{Access, Album, Asset, Changes, FetchError, PhotosLibrary, PictureErr
 const PROMPT_WAIT: Duration = Duration::from_secs(600);
 /// How long a download may be silent.
 const FETCH_IDLE: Duration = Duration::from_secs(120);
+/// The same when only this Mac is asked.
+const LOOK_IDLE: Duration = Duration::from_secs(10);
 /// Most albums and folders listed.
 const MAX_ALBUMS: usize = 100_000;
 /// Deepest folder nesting followed.
@@ -187,10 +189,35 @@ enum Part {
     Data(Vec<u8>),
     Progress(f64),
     /// The request ended: `None` when it succeeded.
-    Done(Option<String>),
+    Done(Option<FetchError>),
 }
 
-fn download(resource: &PHAssetResource, out: &mut dyn Write, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<u64, FetchError> {
+/// Why a download failed.
+fn fetch_error(error: &NSError) -> FetchError {
+    let cloud = error.domain().to_string() == "PHPhotosErrorDomain" && error.code() == PHPhotosError::NetworkAccessRequired.0;
+    if cloud { FetchError::NotHere } else { FetchError::Failed(reason(error)) }
+}
+
+/// Takes nothing: the first bytes to arrive end the download.
+struct Enough;
+
+impl Write for Enough {
+    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other("enough"))
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// `network`: whether iCloud may be used.
+fn download(
+    resource: &PHAssetResource,
+    network: bool,
+    out: &mut dyn Write,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(f64),
+) -> Result<u64, FetchError> {
     let (tx, rx) = mpsc::channel();
     let (on_data, on_progress, on_done) = (tx.clone(), tx.clone(), tx);
     let data = RcBlock::new(move |chunk: NonNull<NSData>| {
@@ -199,7 +226,7 @@ fn download(resource: &PHAssetResource, out: &mut dyn Write, cancel: &AtomicBool
     });
     let done = RcBlock::new(move |error: *mut NSError| {
         // SAFETY: nil on success, else a valid NSError that lives for the call.
-        let _ = on_done.send(Part::Done(unsafe { error.as_ref() }.map(reason)));
+        let _ = on_done.send(Part::Done(unsafe { error.as_ref() }.map(fetch_error)));
     });
     let progressed = RcBlock::new(move |fraction: f64| {
         let _ = on_progress.send(Part::Progress(fraction));
@@ -209,7 +236,7 @@ fn download(resource: &PHAssetResource, out: &mut dyn Write, cancel: &AtomicBool
     // signatures and only send owned values on a channel.
     let (manager, request) = unsafe {
         let options = PHAssetResourceRequestOptions::new();
-        options.setNetworkAccessAllowed(true);
+        options.setNetworkAccessAllowed(network);
         options.setProgressHandler(RcBlock::as_ptr(&progressed));
         let manager = PHAssetResourceManager::defaultManager();
         let request = manager.requestDataForAssetResource_options_dataReceivedHandler_completionHandler(resource, Some(&options), &data, &done);
@@ -220,6 +247,7 @@ fn download(resource: &PHAssetResource, out: &mut dyn Write, cancel: &AtomicBool
         manager.cancelDataRequest(request);
         Err(why)
     };
+    let idle = if network { FETCH_IDLE } else { LOOK_IDLE };
     let mut written = 0;
     let mut heard = Instant::now();
     loop {
@@ -235,8 +263,8 @@ fn download(resource: &PHAssetResource, out: &mut dyn Write, cancel: &AtomicBool
             }
             Ok(Part::Progress(fraction)) => progress(fraction.clamp(0.0, 1.0)),
             Ok(Part::Done(None)) => return Ok(written),
-            Ok(Part::Done(Some(why))) => return Err(FetchError::Failed(why)),
-            Err(RecvTimeoutError::Timeout) if heard.elapsed() < FETCH_IDLE => continue,
+            Ok(Part::Done(Some(why))) => return Err(why),
+            Err(RecvTimeoutError::Timeout) if heard.elapsed() < idle => continue,
             Err(_) => return stop(FetchError::Interrupted),
         }
         heard = Instant::now();
@@ -502,12 +530,24 @@ impl PhotosLibrary for PhotoKit {
         })
     }
 
+    fn original_here(&self, id: &str) -> Option<bool> {
+        autoreleasepool(|_| {
+            let asset = assets_named(&[id.to_owned()]).into_iter().next()?;
+            let (main, raw) = originals(&asset);
+            match download(&*raw.or(main)?, false, &mut Enough, &AtomicBool::new(false), &mut |_| ()) {
+                Ok(_) | Err(FetchError::Write(_)) => Some(true),
+                Err(FetchError::NotHere) => Some(false),
+                Err(_) => None,
+            }
+        })
+    }
+
     fn fetch_original(&self, id: &str, out: &mut dyn Write, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<u64, FetchError> {
         autoreleasepool(|_| {
             let asset = assets_named(&[id.to_owned()]).into_iter().next().ok_or(FetchError::NotFound)?;
             let (main, raw) = originals(&asset);
             let resource = raw.or(main).ok_or_else(|| FetchError::Failed("it has none".into()))?;
-            download(&resource, out, cancel, progress)
+            download(&resource, true, out, cancel, progress)
         })
     }
 

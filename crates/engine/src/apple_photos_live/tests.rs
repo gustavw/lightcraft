@@ -400,3 +400,26 @@ fn what_the_original_says_joins_what_photos_says() {
     assert_eq!((p.meta.gps, p.file_size), (Some((59.3, 18.1)), 1234));
     assert!(s.undo.is_empty());
 }
+
+#[test]
+fn the_status_says_what_is_open_and_what_was_fetched() {
+    let dir = Dir::new("status");
+    let lib = photos(&dir);
+    let gone = lib.edit(|l| [l.add("a.jpg", b"", Cloud::OnThisMac), l.add("b.jpg", b"", Cloud::OnThisMac)])[0].clone();
+    let mut own = Session::with_demo();
+    let status = own.execute("applePhotos.status", &json!({})).unwrap();
+    assert_eq!((&status["available"], &status["open"]), (&json!(false), &json!(false)));
+    assert!(status["reason"].as_str().is_some_and(|r| !r.is_empty()) && status["photos"].is_null());
+
+    let mut s = dir.session();
+    sync(&dir, &mut s, &lib);
+    let file = fetched_path(companion(&s).unwrap(), photo(&s, &gone)).unwrap();
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, [0; 10]).unwrap();
+    std::fs::write(file.with_extension("part"), [0; 99]).unwrap();
+    lib.edit(|l| l.delete_elsewhere(&gone));
+    sync(&dir, &mut s, &lib);
+    let status = s.execute("applePhotos.status", &json!({})).unwrap();
+    assert_eq!((&status["open"], &status["photos"]), (&json!(true), &json!(1)));
+    assert_eq!((&status["fetched"]["originals"], &status["fetched"]["bytes"]), (&json!(1), &json!(10)));
+}

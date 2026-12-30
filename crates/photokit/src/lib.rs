@@ -109,6 +109,8 @@ impl std::fmt::Display for PictureError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FetchError {
     NotFound,
+    /// The original is only in iCloud, and iCloud was not to be used.
+    NotHere,
     /// The original is in iCloud and the Mac is offline (known in the stand-in library only).
     Offline,
     /// The connection broke or stalled.
@@ -126,6 +128,7 @@ impl std::fmt::Display for FetchError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotFound => f.write_str("the photo is no longer in Apple Photos"),
+            Self::NotHere => f.write_str("the original is only in iCloud"),
             Self::Offline => f.write_str("the original is in iCloud and this Mac is offline"),
             Self::Interrupted => f.write_str("the download stopped before it was complete"),
             Self::Cancelled => f.write_str("cancelled"),
@@ -174,6 +177,9 @@ pub trait PhotosLibrary {
     /// The asset as Photos shows it now, edits included, about `long_edge` pixels: an encoded
     /// image file. May wait for iCloud.
     fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, PictureError>;
+    /// Whether the original [`Self::fetch_original`] gives is on this Mac, and not only in iCloud;
+    /// `None` when Photos doesn't say. Downloads nothing.
+    fn original_here(&self, id: &str) -> Option<bool>;
     /// Writes the asset's original to `out`, the raw of a RAW+JPEG pair, from iCloud when it isn't
     /// on this Mac. `progress` is told the fraction so far. After an error, what was written is
     /// incomplete. Returns the number of bytes.

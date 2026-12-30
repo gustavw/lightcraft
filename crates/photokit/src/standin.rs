@@ -140,6 +140,9 @@ impl PhotosLibrary for StandIn {
     fn albums(&self) -> Vec<Album> {
         self.albums.clone()
     }
+    fn original_here(&self, id: &str) -> Option<bool> {
+        self.items.iter().find(|i| i.asset.id == id).map(|i| i.cloud == Cloud::OnThisMac)
+    }
     fn fetch_original(&self, id: &str, out: &mut dyn Write, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<u64, FetchError> {
         let item = self.items.iter().find(|i| i.asset.id == id).ok_or(FetchError::NotFound)?;
         let drops = match item.cloud {
@@ -242,6 +245,9 @@ impl PhotosLibrary for Shared {
     }
     fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, PictureError> {
         self.edit(|l| l.picture(id, long_edge))
+    }
+    fn original_here(&self, id: &str) -> Option<bool> {
+        self.edit(|l| l.original_here(id))
     }
     fn fetch_original(&self, id: &str, out: &mut dyn Write, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<u64, FetchError> {
         self.edit(|l| l.fetch_original(id, out, cancel, progress))

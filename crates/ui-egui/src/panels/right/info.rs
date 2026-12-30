@@ -90,6 +90,10 @@ pub(super) fn info(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
         camera_card(ui, &p, &body);
         recipe_card(app, ui, &p, &body);
         ui.add_space(space.gap.item);
+        if let Some(text) = crate::photos_live::original_note(app, &p) {
+            ui.label(egui::RichText::new(crate::i18n::tr(text)).font(body.clone()).color(t.text_label));
+            ui.add_space(space.gap.stack);
+        }
         if let Some(why) = &p.preview_only {
             if crate::widgets::preview_only_notice(ui, "info", why) {
                 crate::panels::edit::reload_preview_only(app, ui.ctx(), id);
@@ -315,7 +319,9 @@ pub(super) fn info(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
         }
         // offline originals / smart previews
         // (cached answers, checked off the UI thread: unknown counts as online / no smart preview)
-        if let lightcraft_catalog::Source::File { path } = &p.source {
+        if !crate::photos_live::is_open(app)
+            && let lightcraft_catalog::Source::File { path } = &p.source
+        {
             let avail = &app.session.media.availability;
             let online = !avail.is_offline(path);
             let smart = app.session.media.smart_dir.as_ref().is_some_and(|d| app.session.media.smart_availability.exists(d, &p));
