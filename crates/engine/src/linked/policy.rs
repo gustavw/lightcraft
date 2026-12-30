@@ -1,5 +1,5 @@
-//! Which commands run in a companion library. Everything not named here is refused, so a command
-//! added later (by us or upstream) does nothing to Apple Photos' records until someone has looked
+//! Which commands run in a linked library. Everything not named here is refused, so a command
+//! added later (by us or upstream) does nothing to a linked library's records until someone has looked
 //! at it.
 //!
 //! This is the read-only stage: looking, finding, choosing, and the marks only LightCraft keeps.
@@ -57,16 +57,17 @@ const ALLOWED: &[&str] = &[
 /// Read-only commands that still go wrong here: they need originals on disk.
 const REFUSED_READS: &[&str] = &["library.missing", "photo.fujiRecipe"];
 
-/// Whether command `id` may run in a companion library.
+/// Whether command `id` may run in a linked library.
 pub fn allows(id: &str) -> bool {
     ALLOWED.contains(&id) || find_command(id).is_some_and(|c| c.read_only && !REFUSED_READS.contains(&id))
 }
 
-/// Refuse command `id` when a companion library is open and it has no place there. Called for the
+/// Refuse command `id` when a linked library is open and it has no place there. Called for the
 /// outermost command only: what an allowed command runs is part of it.
 pub(crate) fn check(s: &Session, id: &str) -> Result<()> {
-    if allows(id) || super::companion(s).is_none() {
+    if allows(id) {
         return Ok(());
     }
-    Err(EngineError::Disabled(id.to_owned(), "not available for photos in Apple Photos yet (nothing was changed)".into()))
+    let Some(library) = super::linked(s) else { return Ok(()) };
+    Err(EngineError::Disabled(id.to_owned(), format!("not available for photos in {} yet (nothing was changed)", super::name_of(library))))
 }

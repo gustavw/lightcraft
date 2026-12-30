@@ -1,17 +1,15 @@
-//! Originals fetched from Apple Photos, on a thread of their own: a slow download holds up neither
+//! Originals fetched from a provider, on a thread of their own: a slow download holds up neither
 //! pictures nor changes. The folder can be deleted at any time; only copies are in it.
 //!
-//! An entry is kept by asset, not by when the asset last changed: Photos never changes an original,
-//! and a new rating must not cost the download again.
+//! An entry is kept by asset, not by when the asset last changed: an original never changes, and a new rating must not cost the download again.
 
 use std::collections::HashSet;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 
-use super::photokit::{FetchError, Library, PhotosLibrary};
+use super::provider::{FetchError, PhotoLibrary};
 use super::worker::{Event, Wanted};
 use crate::media::{FileProbe, ProbeInfo};
 
@@ -40,7 +38,7 @@ pub struct Fetched {
     pub cached: u64,
 }
 
-pub(super) fn serve<P: PhotosLibrary>(library: &Library<P>, asked: &Receiver<Fetch>, send: &dyn Fn(Event) -> bool) -> Option<()> {
+pub(super) fn serve(library: &dyn PhotoLibrary, asked: &Receiver<Fetch>, send: &dyn Fn(Event) -> bool) -> Option<()> {
     let sent = |e| send(e).then_some(());
     while let Ok(fetch) = asked.recv() {
         let total = fetch.wanted.len();
@@ -70,7 +68,7 @@ pub(super) fn serve<P: PhotosLibrary>(library: &Library<P>, asked: &Receiver<Fet
     None
 }
 
-fn one<P: PhotosLibrary>(library: &Library<P>, fetch: &Fetch, wanted: &Wanted, tell: &dyn Fn(f64)) -> Result<ProbeInfo, FetchError> {
+fn one(library: &dyn PhotoLibrary, fetch: &Fetch, wanted: &Wanted, tell: &dyn Fn(f64)) -> Result<ProbeInfo, FetchError> {
     let failed = |e: std::io::Error| FetchError::Write(e.to_string());
     if fetch.cancel.load(Ordering::Relaxed) {
         return Err(FetchError::Cancelled);
@@ -78,14 +76,12 @@ fn one<P: PhotosLibrary>(library: &Library<P>, fetch: &Fetch, wanted: &Wanted, t
     tell(0.0);
     if !wanted.file.exists() {
         // the library may have been switched since the last look
-        library.recheck().map_err(|e| FetchError::Failed(e.to_string()))?;
+        library.check().map_err(FetchError::Failed)?;
         let part = part_of(&wanted.file);
         std::fs::create_dir_all(wanted.file.parent().unwrap_or(&fetch.dir)).map_err(failed)?;
-        let got = std::fs::File::create(&part).map_err(failed).and_then(|file| {
-            let mut out = std::io::BufWriter::new(file);
-            let n = library.photos().fetch_original(&wanted.asset, &mut out, &fetch.cancel, &mut |f| tell(f))?;
-            out.flush().map_err(failed)?;
-            if n == 0 { Err(FetchError::Failed("the original is empty".into())) } else { Ok(()) }
+        let got = library.fetch_original(&wanted.asset, &part, &fetch.cancel, &mut |f| tell(f)).and_then(|()| {
+            let bytes = part.metadata().map_err(failed)?.len();
+            if bytes == 0 { Err(FetchError::Failed("the original is empty".into())) } else { Ok(()) }
         });
         if let Err(e) = got.and_then(|()| std::fs::rename(&part, &wanted.file).map_err(failed)) {
             let _ = std::fs::remove_file(&part);

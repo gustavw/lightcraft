@@ -1,4 +1,4 @@
-//! From what Apple Photos says to the companion library's catalog.
+//! From what a provider says to the linked library's catalog.
 //!
 //! None of it is an edit of the user's: it goes past the undo history, and is saved like any
 //! change. Applying the same thing twice changes nothing, so a sync that stopped half way is
@@ -10,22 +10,25 @@ use std::path::Path;
 use lightcraft_catalog::{Album, AlbumId, Catalog, MediaKind, Meta, Op, Photo, PhotoId, Source};
 use serde::{Deserialize, Serialize};
 
-use super::photokit::{Album as PhotosAlbum, Asset};
-use super::{STATE_FILE, asset_of, companion, original_path};
+use super::provider::{Album as TheirAlbum, Asset, Info};
+use super::{STATE_FILE, asset_of, linked, original_path};
 use crate::{EngineError, Result, Session};
 
 const VERSION: u32 = 1;
-/// The album that shows Photos' favourites: Photos has no album of that kind to take over.
+/// The album that shows the provider's favourites, which are a mark there and no album.
 const FAVOURITES: &str = "favourites";
 
 /// [`STATE_FILE`]. Losing it costs a full listing, nothing else.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct State {
     version: u32,
-    /// How far the catalog has followed Photos ([`super::photokit::PhotosLibrary::change_token`]);
+    /// The provider ([`Info::id`]) and what people call it; empty: not noted yet.
+    pub provider: String,
+    pub name: String,
+    /// How far the catalog has followed the provider ([`super::provider::PhotoLibrary::change_token`]);
     /// empty: list everything.
     pub token: Vec<u8>,
-    /// The catalog's album for each of Photos'.
+    /// The catalog's album for each of the provider's.
     albums: BTreeMap<String, u64>,
     /// The most bytes fetched originals may take; `None`: the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -42,6 +45,13 @@ impl State {
             .unwrap_or(State { version: VERSION, ..State::default() })
     }
 
+    /// Note whose photos the library at `dir` shows.
+    pub fn note(dir: &Path, info: &Info) -> Result<State> {
+        let state = State { provider: info.id.clone(), name: info.name.clone(), ..Self::load(dir) };
+        state.save(dir)?;
+        Ok(state)
+    }
+
     pub fn save(&self, dir: &Path) -> Result<()> {
         let part = dir.join(format!("{STATE_FILE}.part"));
         let write = || -> std::io::Result<()> {
@@ -53,20 +63,20 @@ impl State {
 }
 
 /// An album with its assets in album order.
-pub type Listed = (PhotosAlbum, Vec<String>);
+pub type Listed = (TheirAlbum, Vec<String>);
 
 /// One step of a sync. Several may be needed for a large library.
 #[derive(Clone, Debug, Default)]
 pub struct Batch {
     /// Assets that are new or may have changed.
     pub assets: Vec<Asset>,
-    /// Assets no longer in Photos.
+    /// Assets that are no longer there.
     pub deleted: Vec<String>,
     /// On the last step of a full listing: every asset there is. Records of others go.
     pub all: Option<HashSet<String>>,
     /// Every album, when any changed. After the assets they hold.
     pub albums: Option<Vec<Listed>>,
-    /// On the last step: how far this follows Photos.
+    /// On the last step: how far this follows the provider.
     pub token: Option<Vec<u8>>,
 }
 
@@ -84,16 +94,16 @@ fn records(cat: &Catalog) -> HashMap<String, PhotoId> {
 
 /// What identifies the picture of `asset` as it is now: another app's edit gives a new one.
 fn content(asset: &Asset) -> String {
-    format!("applephotos:{}:{}", asset.id, asset.modified.map_or(0, |m| (m * 1000.0) as i64))
+    format!("linked:{}:{}", asset.id, asset.modified.map_or(0, |m| (m * 1000.0) as i64))
 }
 
-/// Capture time as the clock of this Mac's time zone shows it: PhotoKit gives the moment, and not
-/// the camera's zone.
+/// Capture time as the clock of this Mac's time zone shows it: a provider gives the moment, and
+/// not the camera's zone.
 fn captured(asset: &Asset) -> Option<String> {
     Some(crate::import::local_civil(asset.created? as i64))
 }
 
-/// The record's facts that Photos decides, on top of what the record holds already.
+/// The record's facts that the provider decides, on top of what the record holds already.
 fn meta(asset: &Asset, old: &Meta) -> Meta {
     Meta { gps: asset.location, caption: asset.caption.clone(), keywords: asset.keywords.clone(), ..old.clone() }
 }
@@ -104,7 +114,7 @@ fn record(id: PhotoId, library: &Path, asset: &Asset, now: &str) -> Photo {
     let path = original_path(library, &asset.id, name);
     let format = Path::new(name).extension().map(|e| e.to_string_lossy().to_uppercase()).unwrap_or_default();
     let mut p = Photo::new(id, Source::File { path: path.to_string_lossy().into_owned() }, name, &format, asset.width, asset.height, now);
-    // An image until its original is here, a raw too: what is shown is Photos' finished picture,
+    // An image until its original is here, a raw too: what is shown is the provider's finished picture,
     // which must not be developed as sensor data.
     p.kind = if asset.video { MediaKind::Video } else { MediaKind::Image };
     p.duration = asset.duration;
@@ -186,27 +196,27 @@ fn album_ops(cat: &mut Catalog, state: &mut State, listed: &[Listed], records: &
         };
         state.albums.insert(album.id.clone(), id.0);
     }
-    // The rest are gone in Photos, or were left by a sync that stopped before it was noted.
+    // The rest are gone there, or were left by a sync that stopped before it was noted.
     let kept: HashSet<u64> = state.albums.values().copied().collect();
     let mut gone: Vec<&Album> = cat.albums().filter(|a| !kept.contains(&a.id.0)).collect();
     gone.sort_by_key(|a| std::cmp::Reverse(depth(cat, a)));
     lifts.into_iter().chain(gone.into_iter().map(|a| Op::RemoveAlbum { id: a.id })).chain(makes).chain(moves).collect()
 }
 
-/// The album that stands for Photos' favourites.
+/// The album that stands for the provider's favourites.
 pub fn favourites(assets: Vec<String>) -> Listed {
-    (PhotosAlbum { id: FAVOURITES.into(), title: "Favourites".into(), ..PhotosAlbum::default() }, assets)
+    (TheirAlbum { id: FAVOURITES.into(), title: "Favourites".into(), ..TheirAlbum::default() }, assets)
 }
 
 impl Session {
-    /// Apply one step of a sync to the open companion library.
-    pub fn apply_apple_photos(&mut self, batch: Batch) -> Result<Applied> {
-        let library = companion(self).ok_or_else(|| EngineError::Other("the open library is not the one for Apple Photos".into()))?.to_path_buf();
+    /// Apply one step of a sync to the open linked library.
+    pub fn apply_linked(&mut self, batch: Batch) -> Result<Applied> {
+        let library = linked(self).ok_or_else(|| EngineError::Other("the open library is not a linked library".into()))?.to_path_buf();
         let mut records = records(&self.catalog);
         let mut done = Applied::default();
         let mut ops = Vec::new();
         let now = crate::import::system_clock();
-        // Hidden in Photos, where they take a password to see: nothing of them is kept here.
+        // Hidden by their owner, and there perhaps behind a password: nothing of them is kept here.
         let (hidden, shown): (Vec<_>, Vec<_>) = batch.assets.into_iter().partition(|a| a.hidden);
         for asset in &shown {
             match records.get(&asset.id).and_then(|id| self.catalog.photo(*id)) {
@@ -223,7 +233,7 @@ impl Session {
                 }
             }
         }
-        // Set aside, not dropped: an asset recovered in Photos comes back under the same
+        // Set aside, not dropped: an asset recovered there comes back under the same
         // identifier, and with it LightCraft's own marks.
         let mut gone: HashSet<String> = batch.deleted.into_iter().collect();
         if let Some(all) = &batch.all {
@@ -246,7 +256,7 @@ impl Session {
             if let Err(e) = std::fs::remove_file(&file)
                 && e.kind() != std::io::ErrorKind::NotFound
             {
-                log::warn!("Apple Photos: a hidden photo's picture could not be deleted: {e}");
+                log::warn!("linked library: a hidden photo's picture could not be deleted: {e}");
             }
         }
         let mut state = State::load(&library);
@@ -268,8 +278,8 @@ impl Session {
     }
 
     /// Take over what the original of `asset` says about itself, camera and exposure for example.
-    /// What Photos stores stays as Photos has it.
-    pub fn apply_apple_original(&mut self, asset: &str, info: crate::media::ProbeInfo) -> Result<()> {
+    /// What the provider stores stays as it has it.
+    pub fn apply_linked_original(&mut self, asset: &str, info: crate::media::ProbeInfo) -> Result<()> {
         let Some(p) = self.catalog.photos().find(|p| asset_of(p).as_deref() == Some(asset)) else { return Ok(()) };
         let old = &p.meta;
         let meta = Meta { gps: old.gps, caption: old.caption.clone(), keywords: old.keywords.clone(), ..info.meta };

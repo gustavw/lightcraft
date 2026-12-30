@@ -1203,7 +1203,7 @@ fn ui_commands_4(app: &mut LightcraftApp, _ctx: &egui::Context, id: &str, p: &Va
             Ok(Value::Null)
         }
         "app.openLibrary" => crate::panels::settings::open_library(app, p),
-        crate::linked_library::OPEN => crate::linked_library::open(app),
+        crate::linked_library::OPEN => crate::linked_library::open(app, p),
         crate::linked_library::FETCH => crate::linked_library::fetch(app, p),
         crate::linked_library::CLEAR => crate::linked_library::clear(app, p),
         "app.newLibrary" => crate::panels::settings::new_library(app, p),

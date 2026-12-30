@@ -29,7 +29,7 @@ serde_json = { workspace = true }
 log = { workspace = true }
 
 [dev-dependencies]
-lightcraft-photokit = { workspace = true, features = ["standin"] }
+lightcraft-provider = { workspace = true, features = ["standin"] }
 # `ScreenshotSlot::detached` stands in for the renderer in the screenshot lifecycle tests
 craft = { workspace = true, features = ["screen-testing"] }
 # tests record why they skip (`cargo xtask ci` lists the skips)

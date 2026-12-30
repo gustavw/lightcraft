@@ -1,4 +1,4 @@
-//! The thread that owns the photo library. It lists it, follows its changes and makes stand-ins,
+//! The thread that talks to a provider. It lists its photos, follows its changes and makes stand-ins,
 //! and tells the session's thread through [`Live::poll`]. Nothing here waits on that thread, and
 //! that thread never waits on this one.
 
@@ -9,14 +9,14 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 use super::cache::{Fetch, Fetched, trim};
-use super::photokit::{Changes, Library, PhotosLibrary, Refusal};
+use super::provider::{Changes, PhotoLibrary, Provider};
 use super::sync::{Batch, favourites};
 use crate::media::ProbeInfo;
 
 /// Assets in one step of a full listing: the first is on screen before the rest are read.
 const PAGE: usize = 500;
-/// How often Photos is asked whether something changed.
-pub const FOLLOW: Duration = Duration::from_secs(3);
+/// The longest wait before a provider that could not answer is asked again.
+const PATIENCE: Duration = Duration::from_secs(300);
 /// Long edge of a stand-in.
 const STAND_IN_EDGE: u32 = 1440;
 /// The most disk space stand-ins take; the oldest go first, and are made again when shown.
@@ -33,7 +33,7 @@ pub struct Wanted {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Ask {
     Picture(Wanted),
-    /// Whether this asset's original is on this Mac.
+    /// Whether this asset's original is on this computer.
     Place(String),
 }
 
@@ -48,14 +48,16 @@ fn next(waiting: &mut Vec<Ask>) -> Option<Ask> {
 #[derive(Debug)]
 pub enum Event {
     /// The library can't be used; the thread has ended.
-    Refused(Refusal),
-    /// A step to apply ([`crate::Session::apply_apple_photos`]).
+    Refused(String),
+    /// The provider could not answer, offline for example. It is asked again; this is told once until it answers.
+    Trouble(String),
+    /// A step to apply ([`crate::Session::apply_linked`]).
     Sync(Box<Batch>),
-    /// The catalog now follows Photos.
+    /// The catalog now follows the provider.
     UpToDate,
     /// A stand-in was made, or why not.
     StandIn(Wanted, Result<(), String>),
-    /// Whether an asset's original is on this Mac, and not only in iCloud; `None`: Photos doesn't say.
+    /// Whether an asset's original is on this computer, and not only online; `None`: not known.
     Place(String, Option<bool>),
     /// How far a fetch of originals is: `at` of `total`, with a fraction for the one under way.
     Fetching { at: f64, total: usize },
@@ -73,16 +75,10 @@ pub struct Live {
 }
 
 impl Live {
-    /// Start following the library that `open` gives, from `token` (empty: from the beginning).
-    /// `stand_ins` is the folder their pictures go in, kept within its limit.
-    /// `open` runs on the new thread: it may wait for the user to allow access. `wake` is called
-    /// after each event.
-    pub fn start<P: PhotosLibrary + Send + Sync + 'static>(
-        open: impl FnOnce() -> Result<Library<P>, Refusal> + Send + 'static,
-        token: Vec<u8>,
-        stand_ins: PathBuf,
-        wake: impl Fn() + Send + Sync + 'static,
-    ) -> std::io::Result<Live> {
+    /// Start following `provider`, from `token` (empty: from the beginning). `stand_ins` is the
+    /// folder their pictures go in, kept within its limit. The provider is opened on the new thread:
+    /// it may wait for the user to allow access. `wake` is called after each event.
+    pub fn start(provider: Arc<dyn Provider>, token: Vec<u8>, stand_ins: PathBuf, wake: impl Fn() + Send + Sync + 'static) -> std::io::Result<Live> {
         let (ask, wanted) = channel();
         let (originals, asked) = channel();
         let (tx, events) = channel();
@@ -92,16 +88,16 @@ impl Live {
             wake();
             sent
         };
-        std::thread::Builder::new().name("lc-apple-photos".into()).spawn(move || match open() {
+        std::thread::Builder::new().name("lc-linked".into()).spawn(move || match provider.open() {
             Ok(library) => {
                 trim(&stand_ins, STAND_INS_MAX, &HashSet::new());
-                let library = Arc::new(library);
+                let library: Arc<dyn PhotoLibrary> = Arc::from(library);
                 let (fetching, told) = (library.clone(), send.clone());
-                let fetcher = std::thread::Builder::new().name("lc-apple-originals".into());
-                if let Err(e) = fetcher.spawn(move || super::cache::serve(&fetching, &asked, &told)) {
-                    log::error!("Apple Photos: originals can't be fetched: {e}");
+                let fetcher = std::thread::Builder::new().name("lc-originals".into());
+                if let Err(e) = fetcher.spawn(move || super::cache::serve(&*fetching, &asked, &told)) {
+                    log::error!("linked library: originals can't be fetched: {e}");
                 }
-                let _ = follow(&library, token, &wanted, &send);
+                let _ = follow(&*library, provider.info().follow_every, token, &wanted, &send);
             }
             Err(why) => drop(send(Event::Refused(why))),
         })?;
@@ -119,7 +115,7 @@ impl Live {
         let _ = self.ask.send(Ask::Picture(wanted));
     }
 
-    /// Ask whether the original of `asset` is on this Mac ([`Event::Place`]).
+    /// Ask whether the original of `asset` is on this computer ([`Event::Place`]).
     pub fn locate(&self, asset: String) {
         let _ = self.ask.send(Ask::Place(asset));
     }
@@ -129,29 +125,58 @@ impl Live {
     }
 }
 
-/// Ends (`None`) when nobody listens any more, or when the library stops being the one the guard let through.
-fn follow<P: PhotosLibrary>(library: &Library<P>, mut token: Vec<u8>, wanted: &Receiver<Ask>, send: &dyn Fn(Event) -> bool) -> Option<()> {
+/// Why a look for changes ended early.
+enum Stop {
+    /// Nobody listens any more.
+    Unheard,
+    /// The provider could not answer.
+    Trouble(String),
+}
+
+impl From<String> for Stop {
+    fn from(why: String) -> Self {
+        Self::Trouble(why)
+    }
+}
+
+/// Ends when nobody listens any more, or when the library stops being the one that was opened.
+fn follow(library: &dyn PhotoLibrary, every: Duration, mut token: Vec<u8>, wanted: &Receiver<Ask>, send: &dyn Fn(Event) -> bool) -> Option<()> {
     let sent = |e| send(e).then_some(());
     let mut waiting: Vec<Ask> = Vec::new();
     let mut looked: Option<Instant> = None;
+    // (longer after each failure in a row)
+    let mut wait = every;
+    let mut behind = true;
     loop {
-        if looked.is_none_or(|t| t.elapsed() >= FOLLOW) {
-            if let Err(why) = library.recheck() {
+        if looked.is_none_or(|t| t.elapsed() >= wait) {
+            if let Err(why) = library.check() {
                 send(Event::Refused(why));
                 return None;
             }
-            if catch_up(library.photos(), &mut token, wanted, &mut waiting, send)? || looked.is_none() {
-                sent(Event::UpToDate)?;
+            match catch_up(library, &mut token, wanted, &mut waiting, send) {
+                Ok(news) => {
+                    if news || behind {
+                        sent(Event::UpToDate)?;
+                    }
+                    (wait, behind) = (every, false);
+                }
+                Err(Stop::Unheard) => return None,
+                Err(Stop::Trouble(why)) => {
+                    if wait == every {
+                        sent(Event::Trouble(why))?;
+                    }
+                    (wait, behind) = ((wait * 2).min(PATIENCE.max(every * 2)), true);
+                }
             }
             looked = Some(Instant::now());
         }
         // pictures one at a time: between two, newer requests and changes get their turn
         waiting.extend(wanted.try_iter());
         if let Some(ask) = next(&mut waiting) {
-            sent(answer(library.photos(), ask))?;
+            sent(answer(library, ask))?;
             continue;
         }
-        match wanted.recv_timeout(FOLLOW) {
+        match wanted.recv_timeout(wait) {
             Ok(w) => waiting.push(w),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return None,
@@ -159,7 +184,7 @@ fn follow<P: PhotosLibrary>(library: &Library<P>, mut token: Vec<u8>, wanted: &R
     }
 }
 
-fn answer(photos: &impl PhotosLibrary, ask: Ask) -> Event {
+fn answer(photos: &dyn PhotoLibrary, ask: Ask) -> Event {
     match ask {
         Ask::Picture(wanted) => make(photos, wanted),
         Ask::Place(asset) => {
@@ -169,8 +194,8 @@ fn answer(photos: &impl PhotosLibrary, ask: Ask) -> Event {
     }
 }
 
-fn make(photos: &impl PhotosLibrary, wanted: Wanted) -> Event {
-    let made = photos.picture(&wanted.asset, STAND_IN_EDGE).map_err(|e| e.to_string()).and_then(|p| {
+fn make(photos: &dyn PhotoLibrary, wanted: Wanted) -> Event {
+    let made = photos.picture(&wanted.asset, STAND_IN_EDGE).and_then(|p| {
         let bytes = super::stand_in(&p)?;
         write(&wanted.file, &bytes).map_err(|e| e.to_string())
     });
@@ -186,67 +211,61 @@ fn write(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&part, file)
 }
 
-fn listed_albums(photos: &impl PhotosLibrary) -> Vec<super::sync::Listed> {
-    let albums = photos.albums().into_iter().map(|a| {
-        let members = if a.folder { Vec::new() } else { photos.album_assets(&a.id) };
-        (a, members)
-    });
-    std::iter::once(favourites(photos.favourites())).chain(albums).collect()
+fn listed_albums(photos: &dyn PhotoLibrary) -> Result<Vec<super::sync::Listed>, String> {
+    let mut listed: Vec<_> = photos.favourites()?.map(favourites).into_iter().collect();
+    for album in photos.albums()? {
+        let members = if album.folder { Vec::new() } else { photos.album_assets(&album.id)? };
+        listed.push((album, members));
+    }
+    Ok(listed)
 }
 
-/// Whether there was anything to tell; `None` as for [`follow`].
-fn catch_up<P: PhotosLibrary>(
-    photos: &P,
+/// Whether there was anything to tell. After an error `token` is as it was, so the next look finds
+/// everything again: a failure never counts as photos that are gone.
+fn catch_up(
+    photos: &dyn PhotoLibrary,
     token: &mut Vec<u8>,
     wanted: &Receiver<Ask>,
     waiting: &mut Vec<Ask>,
     send: &dyn Fn(Event) -> bool,
-) -> Option<bool> {
-    let sent = |e| send(e).then_some(());
+) -> Result<bool, Stop> {
+    let sent = |e| if send(e) { Ok(()) } else { Err(Stop::Unheard) };
     // Before anything is read: what changes meanwhile is then found again next time.
-    let now = match photos.change_token() {
-        Ok(now) => now,
-        // asked again at the next look
-        Err(why) if !token.is_empty() => {
-            log::warn!("Apple Photos: no change token: {why}");
-            return Some(false);
-        }
-        // without one, every look would list the whole library again
-        Err(why) => {
-            send(Event::Refused(Refusal::Photos(why)));
-            return None;
-        }
-    };
-    if *token == now {
-        return Some(false);
+    let now = photos.change_token()?;
+    if now.is_empty() {
+        // (saved, it would mean that nothing has been followed)
+        return Err(Stop::Trouble("it can't say what has changed".into()));
     }
-    let since = Some(&*token).filter(|t| !t.is_empty()).and_then(|t| photos.changes_since(t));
+    if *token == now {
+        return Ok(false);
+    }
+    let since = if token.is_empty() { None } else { photos.changes_since(token)? };
     match since {
         Some(c) if c.is_empty() => {}
         Some(Changes { changed, deleted, .. }) => {
             // What is there now decides: an asset deleted and then recovered is in both lists.
             let touched: Vec<String> = changed.into_iter().chain(deleted).collect();
-            let assets = photos.assets_by_id(&touched);
+            let assets = photos.assets_by_id(&touched)?;
             let there: HashSet<&String> = assets.iter().map(|a| &a.id).collect();
             let deleted = touched.iter().filter(|id| !there.contains(id)).cloned().collect();
             // (with every change: becoming a favourite is a change of the asset, not of an album)
-            let albums = Some(listed_albums(photos));
+            let albums = Some(listed_albums(photos)?);
             sent(Event::Sync(Box::new(Batch { assets, deleted, all: None, albums, token: Some(now.clone()) })))?;
         }
         None => {
-            let all = photos.asset_ids();
+            let all = photos.asset_ids()?;
             for ids in all.chunks(PAGE) {
-                sent(Event::Sync(Box::new(Batch { assets: photos.assets_by_id(ids), ..Batch::default() })))?;
+                sent(Event::Sync(Box::new(Batch { assets: photos.assets_by_id(ids)?, ..Batch::default() })))?;
                 // a long listing doesn't hold up the pictures of what is on screen already
                 waiting.extend(wanted.try_iter());
                 for ask in std::iter::from_fn(|| next(waiting)).take(8).collect::<Vec<_>>() {
                     sent(answer(photos, ask))?;
                 }
             }
-            let (all, albums) = (Some(all.into_iter().collect()), Some(listed_albums(photos)));
+            let (all, albums) = (Some(all.into_iter().collect()), Some(listed_albums(photos)?));
             sent(Event::Sync(Box::new(Batch { all, albums, token: Some(now.clone()), ..Batch::default() })))?;
         }
     }
     *token = now;
-    Some(true)
+    Ok(true)
 }

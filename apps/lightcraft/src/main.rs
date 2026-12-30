@@ -757,6 +757,7 @@ fn main() -> eframe::Result {
                 {
                     // The SDK needs the same menu choice at install time as the desktop host uses below.
                     app.native_menu = std::env::var_os("LIGHTCRAFT_NO_NATIVE_MENU").is_none();
+                    app.session.providers.push(std::sync::Arc::new(lightcraft_photokit::ApplePhotos));
                 }
                 #[cfg(all(unix, not(target_os = "macos")))]
                 {

@@ -176,7 +176,7 @@ const LAYOUT: &[(&str, &[&str])] = &[
             "---",
             "app.newLibrary",
             "app.openLibrary",
-            crate::linked_library::OPEN,
+            "@Browse Another Photo Library",
             crate::linked_library::CLEAR,
             "@Open Recent Library",
             "file.backupLibrary",
@@ -498,7 +498,7 @@ fn host_supports(app: &LightcraftApp, id: &str) -> bool {
         // Nightly is updated by the ArtCraft Launcher: the Help item would query the stable feed.
         "app.checkForUpdates" => !crate::channel::is_nightly(),
         "app.newLibrary" | "app.openLibrary" => app.services.picker.is_some() || app.services.pick_folder.is_some(),
-        crate::linked_library::OPEN => crate::linked_library::available(app),
+        crate::linked_library::OPEN => !crate::linked_library::providers(app).is_empty(),
         crate::linked_library::FETCH | crate::linked_library::CLEAR => crate::linked_library::is_open(app),
         "file.importLightroom" => app.services.picker.is_some() || app.services.pick_lightroom_catalog.is_some(),
         "file.backupLibrary" => app.services.backup_library.is_some(),
@@ -1011,6 +1011,14 @@ pub(crate) fn expanded(app: &LightcraftApp, name: &str) -> Option<Vec<MenuNode>>
             }
             v
         }
+        crate::linked_library::MENU => {
+            let can = crate::panels::settings::can_switch_library(app).is_ok();
+            let open = crate::linked_library::is_open(app).then(|| crate::linked_library::name(app));
+            let entry = |(id, name): &(String, String)| {
+                item(crate::linked_library::OPEN, json!({"provider": id}), name.clone(), None, can, Some(open.as_ref() == Some(name)))
+            };
+            crate::linked_library::providers(app).iter().map(entry).collect()
+        }
         "Import from Device" => {
             let devices = lightcraft_engine::devices::devices();
             if devices.is_empty() {
@@ -1210,6 +1218,9 @@ pub fn menu_bar(app: &LightcraftApp) -> Vec<(String, Vec<MenuNode>)> {
                 items.push(MenuNode::Separator);
             } else if let Some(name) = slot.strip_prefix('@') {
                 let children = submenu_items(app, &entries, &mut used, title, name, 1);
+                if name == crate::linked_library::MENU && children.is_empty() {
+                    continue; // no provider in this program
+                }
                 items.push(MenuNode::Submenu { id: None, label: name.to_string(), children });
             } else if let Some(i) = entries.iter().position(|e| e.id == *slot && e.menu.first().map(String::as_str) == Some(title)) {
                 used[i] = true;

@@ -1,15 +1,17 @@
-//! Apple Photos browsed in place (docs/apple-photos-integration.md).
+//! Linked libraries: photos that another program or service keeps, browsed in place
+//! (docs/photo-provider-design.md).
 //!
-//! Apple Photos gets a LightCraft library of its own, the *companion library*. It holds records
-//! only: each asset is an ordinary photo whose path is where a cache would put its original, so
-//! LightCraft treats it as a photo on an unplugged drive and shows its smart preview. That
-//! preview is a *stand-in*, the picture PhotoKit gives, made when a photo is first shown.
+//! A [`provider`] gives the photos; Apple Photos is one. Each has a LightCraft library of its own,
+//! the *linked library*. It holds records only: each asset is an ordinary photo whose path is where
+//! a cache would put its original, so LightCraft treats it as a photo on an unplugged drive and
+//! shows its smart preview. That preview is a *stand-in*, the picture the provider gives, made when
+//! a photo is first shown.
 //!
 //! * An asset's identifier is part of its record's path ([`asset_of`]): the catalog alone says
 //!   which photo is which asset, and no second list can disagree with it.
-//! * [`sync`] turns what Photos says into catalog changes. Photos wins for what it stores; picks,
-//!   rejects and colour labels are LightCraft's own.
-//! * [`worker`] owns the photo library on a thread of its own: no PhotoKit call runs on the UI's.
+//! * [`sync`] turns what the provider says into catalog changes. The provider wins for what it
+//!   stores; picks, rejects and colour labels are LightCraft's own.
+//! * [`worker`] talks to the provider on threads of its own, never the window's.
 //! * [`policy`] lets only commands through that make sense here.
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -20,37 +22,61 @@ pub mod sync;
 pub mod worker;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use lightcraft_catalog::{Photo, Source};
 
-pub use lightcraft_photokit as photokit;
+pub use lightcraft_provider as provider;
+use provider::{Info, Provider};
 
 use crate::Session;
 
-/// The companion library's folder name. A library is one by this name or by its [`STATE_FILE`],
-/// so that losing either doesn't turn it into an ordinary library.
-pub const LIBRARY_NAME: &str = "LightCraft Apple Photos";
-/// What the companion library keeps beside the catalog ([`sync::State`]).
-pub const STATE_FILE: &str = "applephotos.json";
+/// How a linked library's folder name starts; the provider's name follows. A library is linked by
+/// this or by its [`STATE_FILE`], so that losing either doesn't turn it into an ordinary library.
+const PREFIX: &str = "Linked Library - ";
+/// What a linked library keeps beside the catalog ([`sync::State`]).
+pub const STATE_FILE: &str = "linked.json";
 /// Where originals would be, in the library's folder.
-const ORIGINALS: &str = "Apple Photos Originals";
+const ORIGINALS: &str = "Linked Originals";
 /// Where fetched originals are, in the library's folder. Not where the records point: a record
-/// whose file appeared would be shown from it, and not as Photos shows it.
+/// whose file appeared would be shown from it, and not as the provider shows it.
 const FETCHED: &str = "Fetched Originals";
 
-/// Where the companion library goes: beside the default library.
-pub fn default_dir() -> Option<PathBuf> {
-    Some(crate::library::default_dir()?.parent()?.join(LIBRARY_NAME))
+/// Where the linked library of a provider goes: beside the default library.
+pub fn dir_for(info: &Info) -> Option<PathBuf> {
+    Some(crate::library::default_dir()?.parent()?.join(folder_name(info)))
 }
 
-/// Whether the library at `dir` is a companion library.
-pub fn is_companion_dir(dir: &Path) -> bool {
-    dir.file_name().is_some_and(|n| n == LIBRARY_NAME) || dir.join(STATE_FILE).exists()
+/// The name of a provider's linked library's folder.
+pub fn folder_name(info: &Info) -> String {
+    format!("{PREFIX}{}", plain_name(&info.name))
 }
 
-/// The open companion library's folder; `None` when another library, or none, is open.
-pub fn companion(s: &Session) -> Option<&Path> {
-    s.library.as_ref().filter(|l| l.on_disk && is_companion_dir(&l.dir)).map(|l| l.dir.as_path())
+/// Whether the library at `dir` is a linked library.
+pub fn is_linked_dir(dir: &Path) -> bool {
+    dir.file_name().is_some_and(|n| n.to_string_lossy().starts_with(PREFIX)) || dir.join(STATE_FILE).exists()
+}
+
+/// The open linked library's folder; `None` when another library, or none, is open.
+pub fn linked(s: &Session) -> Option<&Path> {
+    s.library.as_ref().filter(|l| l.on_disk && is_linked_dir(&l.dir)).map(|l| l.dir.as_path())
+}
+
+/// The provider of the linked library at `dir`, when it is registered in this program.
+pub fn provider_of(s: &Session, dir: &Path) -> Option<Arc<dyn Provider>> {
+    let noted = sync::State::load(dir).provider;
+    let is = |p: &&Arc<dyn Provider>| {
+        let info = p.info();
+        if noted.is_empty() { dir.file_name().is_some_and(|n| *n == *folder_name(&info)) } else { info.id == noted }
+    };
+    s.providers.iter().find(is).cloned()
+}
+
+/// What to call the provider of the linked library at `dir`, registered or not.
+pub fn name_of(dir: &Path) -> String {
+    let named = Some(sync::State::load(dir).name).filter(|n| !n.is_empty());
+    let folder = || dir.file_name()?.to_string_lossy().strip_prefix(PREFIX).map(str::to_owned);
+    named.or_else(folder).unwrap_or_else(|| "the other program".into())
 }
 
 /// `id` as a folder name that [`decode`] turns back.
@@ -80,7 +106,7 @@ fn decode(name: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// `name`, which comes from Photos, as one plain file name.
+/// `name`, which comes from a provider, as one plain file name.
 fn plain_name(name: &str) -> String {
     let plain: String = name.chars().map(|c| if matches!(c, '/' | '\\' | ':' | '\0') { '_' } else { c }).collect();
     if plain.trim_matches('.').is_empty() { "original".to_owned() } else { plain }
@@ -98,7 +124,7 @@ pub fn fetched_path(library: &Path, photo: &Photo) -> Option<PathBuf> {
 
 /// The file to read `photo`'s own data from: its fetched original, when there is one.
 pub(crate) fn readable(s: &Session, photo: &Photo) -> Option<String> {
-    let file = fetched_path(companion(s)?, photo)?;
+    let file = fetched_path(linked(s)?, photo)?;
     file.exists().then(|| file.to_string_lossy().into_owned())
 }
 
@@ -110,7 +136,7 @@ fn original_path(library: &Path, id: &str, file_name: &str) -> PathBuf {
     library.join(ORIGINALS).join(shard).join(id).join(plain)
 }
 
-/// The asset a companion library's photo stands for.
+/// The asset a linked library's photo stands for.
 pub fn asset_of(photo: &Photo) -> Option<String> {
     let Source::File { path } = &photo.source else { return None };
     let folder = Path::new(path).parent()?;
@@ -118,46 +144,38 @@ pub fn asset_of(photo: &Photo) -> Option<String> {
     (folder.parent()?.parent()?.file_name()? == ORIGINALS).then(|| decode(folder.file_name()?.to_str()?)).flatten()
 }
 
-/// What to say instead of a file error when an Apple Photos photo's original is not here.
-pub(crate) fn unread_note(photo: &Photo) -> Option<String> {
-    asset_of(photo).map(|_| "The original is in Apple Photos and has not been fetched. Use Photo > Metadata > Fetch Originals to read it.".into())
+/// What to say instead of a file error when the original of a linked library's photo is not here.
+pub(crate) fn unread_note(s: &Session, photo: &Photo) -> Option<String> {
+    let name = name_of(linked(s).filter(|_| asset_of(photo).is_some())?);
+    Some(format!("The original is in {name} and has not been fetched. Use Photo > Metadata > Fetch Originals to read it."))
 }
 
-/// Why this program can't open Apple Photos, from checks that don't touch Photos; `None` when it may try.
-pub fn unavailable() -> Option<String> {
-    #[cfg(target_os = "macos")]
-    return photokit::preflight().err().map(|e| e.to_string());
-    #[cfg(not(target_os = "macos"))]
-    Some("Apple Photos is only available on macOS".into())
-}
-
-/// `photosLibrary.status`.
+/// `linkedLibrary.status`.
 pub(crate) fn status(s: &mut Session, _: &serde_json::Value) -> crate::Result<serde_json::Value> {
-    let reason = unavailable();
-    let open = companion(s);
-    let mut out = serde_json::json!({
-        "available": reason.is_none(),
-        "reason": reason,
-        "open": open.is_some(),
-        "library": open.map(Path::to_path_buf).or_else(default_dir),
+    let providers = s.providers.iter().map(|p| {
+        let info = p.info();
+        serde_json::json!({"id": info.id, "name": info.name, "reason": p.available().err()})
     });
+    let mut out = serde_json::json!({"providers": providers.collect::<Vec<_>>(), "open": linked(s).is_some()});
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(library) = open {
+    if let Some(library) = linked(s) {
         let (count, bytes) = cache::usage(&fetched_dir(library));
         let limit = sync::State::load(library).originals_limit.unwrap_or(cache::DEFAULT_LIMIT);
+        out["provider"] = name_of(library).into();
+        out["library"] = library.to_string_lossy().into();
         out["photos"] = s.catalog.photos().filter(|p| !p.deleted).count().into();
         out["fetched"] = serde_json::json!({"originals": count, "bytes": bytes, "limit": limit});
     }
     Ok(out)
 }
 
-/// The stand-in file of `photo`, in the open companion library.
+/// The stand-in file of `photo`, in the open linked library.
 pub fn stand_in_path(s: &Session, photo: &Photo) -> Option<PathBuf> {
     asset_of(photo)?;
     Some(crate::smart::sharded_file_path(s.media.smart_dir.as_deref()?, photo))
 }
 
-/// A stand-in made from the encoded picture PhotoKit gave.
+/// A stand-in made from the encoded picture a provider gave.
 pub fn stand_in(picture: &[u8]) -> Result<Vec<u8>, String> {
     let picture = lightcraft_codecs::decode(picture, Default::default()).map_err(|e| e.to_string())?;
     crate::smart::encode(&picture.into_working(), None)

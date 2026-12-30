@@ -4,9 +4,8 @@ use std::time::{Duration, Instant};
 use lightcraft_catalog::Flag;
 use serde_json::json;
 
-use super::photokit::guard::Library;
-use super::photokit::standin::{Cloud, Shared, TestAccount};
-use super::photokit::{Album, Refusal};
+use super::provider::Album;
+use super::provider::standin::{Cloud, NAME, Shared};
 use super::sync::{Applied, State};
 use super::worker::{Event, Live, Wanted};
 use super::*;
@@ -21,7 +20,7 @@ impl Dir {
         Self(dir)
     }
     fn library(&self) -> PathBuf {
-        self.0.join(LIBRARY_NAME)
+        self.0.join(folder_name(&Shared::default().info()))
     }
     fn session(&self) -> Session {
         let mut s = Session::new();
@@ -36,14 +35,8 @@ impl Drop for Dir {
     }
 }
 
-fn photos(dir: &Dir) -> Shared {
-    Shared::registered(&TestAccount(dir.0.clone()))
-}
-
 fn start(dir: &Dir, photos: &Shared, token: Vec<u8>) -> Live {
-    let (photos, host) = (photos.clone(), TestAccount(dir.0.clone()));
-    let stand_ins = crate::smart::dir(&dir.library());
-    Live::start(move || Library::open(&host, || photos), token, stand_ins, || ()).unwrap()
+    Live::start(Arc::new(photos.clone()), token, crate::smart::dir(&dir.library()), || ()).unwrap()
 }
 
 /// Apply what the thread says until `done`.
@@ -59,7 +52,7 @@ fn until(s: &mut Session, live: &Live, mut done: impl FnMut(&Event) -> bool) -> 
         let last = done(&e);
         match e {
             Event::Sync(batch) => {
-                let a = s.apply_apple_photos(*batch).unwrap();
+                let a = s.apply_linked(*batch).unwrap();
                 sum = Applied { added: sum.added + a.added, updated: sum.updated + a.updated, removed: sum.removed + a.removed };
             }
             Event::Refused(why) if !last => panic!("refused: {why}"),
@@ -75,7 +68,7 @@ fn up_to_date(e: &Event) -> bool {
     matches!(e, Event::UpToDate)
 }
 
-/// Follow Photos from where the library was left.
+/// Follow the provider from where the library was left.
 fn sync(dir: &Dir, s: &mut Session, photos: &Shared) -> Applied {
     let live = start(dir, photos, State::load(&dir.library()).token);
     until(s, &live, up_to_date)
@@ -97,7 +90,7 @@ fn png(w: usize, h: usize) -> Vec<u8> {
 
 #[test]
 fn an_asset_identifier_survives_being_part_of_a_path() {
-    let lib = Path::new("/x").join(LIBRARY_NAME);
+    let lib = Path::new("/x").join("lib");
     for (id, name) in [("AB12-F/L0/001", "P1.RW2"), ("a_%/../é", "../../etc/passwd"), ("//", "..")] {
         let path = original_path(&lib, id, name);
         assert!(path.starts_with(lib.join(ORIGINALS)) && !path.components().any(|c| c.as_os_str() == ".."), "{path:?}");
@@ -109,12 +102,12 @@ fn an_asset_identifier_survives_being_part_of_a_path() {
 }
 
 #[test]
-fn the_library_shows_what_photos_holds_and_follows_it() {
+fn the_library_shows_what_the_provider_holds_and_follows_it() {
     let dir = Dir::new("follow");
-    let lib = photos(&dir);
+    let lib = Shared::default();
     let (raw, pair, video, hidden) = lib.edit(|l| {
-        let raw = l.add("P1.RW2", b"", Cloud::OnThisMac);
-        let pair = l.add("P2.JPG", b"", Cloud::OnThisMac);
+        let raw = l.add("P1.RW2", b"", Cloud::Here);
+        let pair = l.add("P2.JPG", b"", Cloud::Here);
         l.change_elsewhere(&pair, |a| {
             a.raw_name = Some("P2.RW2".into());
             a.rating = 4;
@@ -123,9 +116,9 @@ fn the_library_shows_what_photos_holds_and_follows_it() {
             a.location = Some((59.3, 18.1));
             a.favourite = true;
         });
-        let video = l.add("V.MOV", b"", Cloud::OnThisMac);
+        let video = l.add("V.MOV", b"", Cloud::Here);
         l.change_elsewhere(&video, |a| (a.video, a.duration) = (true, Some(2.0)));
-        let hidden = l.add("H.JPG", b"", Cloud::OnThisMac);
+        let hidden = l.add("H.JPG", b"", Cloud::Here);
         l.change_elsewhere(&hidden, |a| a.hidden = true);
         (raw, pair, video, hidden)
     });
@@ -167,17 +160,16 @@ fn the_library_shows_what_photos_holds_and_follows_it() {
     // the state file is lost: the same
     std::fs::remove_file(dir.library().join(STATE_FILE)).unwrap();
     assert_eq!(sync(&dir, &mut s, &lib), Applied::default());
-    assert!(companion(&s).is_some());
+    assert!(linked(&s).is_some());
 }
 
 #[test]
-fn albums_and_folders_follow_photos() {
+fn albums_and_folders_follow_the_provider() {
     let dir = Dir::new("albums");
-    let lib = photos(&dir);
-    let marker = lib.edit(|l| l.albums[0].clone());
-    let [a, b] = lib.edit(|l| ["a.jpg", "b.jpg"].map(|n| l.add(n, b"", Cloud::OnThisMac)));
+    let lib = Shared::default();
+    let [a, b] = lib.edit(|l| ["a.jpg", "b.jpg"].map(|n| l.add(n, b"", Cloud::Here)));
     let album = |id: &str, folder, parent: Option<&str>| Album { id: id.into(), title: id.to_uppercase(), folder, parent: parent.map(Into::into) };
-    let set = |v: Vec<(Album, Vec<String>)>| lib.edit(|l| l.set_albums(std::iter::once((marker.clone(), vec![])).chain(v).collect()));
+    let set = |v: Vec<(Album, Vec<String>)>| lib.edit(|l| l.set_albums(v));
     set(vec![
         (album("outer", true, None), vec![]),
         (album("inner", true, Some("outer")), vec![]),
@@ -213,9 +205,9 @@ fn albums_and_folders_follow_photos() {
 #[test]
 fn a_photo_without_its_original_shows_the_picture_from_photos() {
     let dir = Dir::new("stand-in");
-    let lib = photos(&dir);
+    let lib = Shared::default();
     let (good, offline) = lib.edit(|l| {
-        let good = l.add("P1.RW2", b"", Cloud::OnThisMac);
+        let good = l.add("P1.RW2", b"", Cloud::Here);
         l.items[0].picture = png(60, 40);
         (good, l.add("P2.RW2", b"", Cloud::Offline))
     });
@@ -246,15 +238,15 @@ fn a_photo_without_its_original_shows_the_picture_from_photos() {
 }
 
 #[test]
-fn the_thread_stops_when_the_library_is_no_longer_the_test_library() {
+fn the_thread_stops_when_another_library_is_open() {
     let dir = Dir::new("swapped");
-    let lib = photos(&dir);
+    let lib = Shared::default();
     let mut s = dir.session();
     let live = start(&dir, &lib, Vec::new());
     until(&mut s, &live, up_to_date);
     lib.edit(|l| {
-        l.albums.clear();
-        l.add("private.jpg", b"", Cloud::OnThisMac);
+        l.swapped = true;
+        l.add("private.jpg", b"", Cloud::Here);
     });
     let mut why = None;
     until(&mut s, &live, |e| {
@@ -263,21 +255,20 @@ fn the_thread_stops_when_the_library_is_no_longer_the_test_library() {
         }
         why.is_some()
     });
-    assert_eq!(why, Some(Refusal::NoMarker));
     assert_eq!(s.catalog.photos().count(), 0, "nothing of the other library was taken in");
 }
 
 #[test]
-fn only_known_commands_run_on_apple_photos() {
+fn only_known_commands_run_in_a_linked_library() {
     let dir = Dir::new("policy");
-    let lib = photos(&dir);
-    lib.edit(|l| l.add("a.jpg", b"", Cloud::OnThisMac));
+    let lib = Shared::default();
+    lib.edit(|l| l.add("a.jpg", b"", Cloud::Here));
     let mut s = dir.session();
     sync(&dir, &mut s, &lib);
     s.execute("library.selectAll", &json!({})).unwrap();
     let all = s.execute("photo.allMetadata", &json!({})).unwrap();
     let note = all["note"].as_str().unwrap();
-    assert!(note.contains("Apple Photos") && !note.contains(ORIGINALS), "says where the original is, not a path: {note}");
+    assert!(note.contains(NAME) && !note.contains(ORIGINALS), "says where the original is, not a path: {note}");
     let before = s.catalog.revision;
     for id in ["photo.rate", "photo.delete", "photo.trashFiles", "photo.relink", "album.create", "develop.set", "library.import", "photo.reload"] {
         assert!(crate::cmd::find_command(id).is_some(), "{id} exists");
@@ -291,7 +282,7 @@ fn only_known_commands_run_on_apple_photos() {
     let mut own = Session::with_demo();
     own.execute("library.select", &json!({"ids": [1]})).unwrap();
     own.execute("photo.rate", &json!({"rating": 3})).unwrap();
-    assert!(own.apply_apple_photos(Default::default()).is_err(), "never into the user's own library");
+    assert!(own.apply_linked(Default::default()).is_err(), "never into the user's own library");
 }
 
 #[test]
@@ -313,7 +304,7 @@ fn the_oldest_stand_ins_make_room_for_new_ones() {
 }
 
 fn fetch(s: &mut Session, live: &Live, assets: &[&str], limit: u64, cancel: bool) -> super::cache::Fetched {
-    let library = companion(s).unwrap().to_path_buf();
+    let library = linked(s).unwrap().to_path_buf();
     let wanted = assets.iter().map(|a| Wanted { asset: (*a).into(), file: fetched_path(&library, photo(s, a)).unwrap() }).collect();
     let probe = crate::cmd::reload::file_probe(s).unwrap();
     let cancel = std::sync::Arc::new(cancel.into());
@@ -331,11 +322,11 @@ fn fetch(s: &mut Session, live: &Live, assets: &[&str], limit: u64, cancel: bool
 #[test]
 fn an_original_is_fetched_whole_or_not_at_all() {
     let dir = Dir::new("fetch");
-    let lib = photos(&dir);
+    let lib = Shared::default();
     let photo_file = png(60, 40);
     let size = photo_file.len() as u64;
     let [good, drops, offline, other] = lib.edit(|l| {
-        let clouds = [Cloud::Downloads, Cloud::DropsAfter(9), Cloud::Offline, Cloud::OnThisMac];
+        let clouds = [Cloud::Downloads, Cloud::DropsAfter(9), Cloud::Offline, Cloud::Here];
         let ids = clouds.map(|c| l.add("P.png", &photo_file, c));
         l.change_elsewhere(&ids[0], |a| a.caption = "Harbour".into());
         ids
@@ -363,7 +354,7 @@ fn an_original_is_fetched_whole_or_not_at_all() {
     assert_eq!(fetch(&mut s, &live, &[], 0, false).cached, 0);
 
     // another library behind the open handle: nothing is read from it
-    lib.edit(|l| l.albums.clear());
+    lib.edit(|l| l.swapped = true);
     let probe = crate::cmd::reload::file_probe(&s).unwrap();
     let wanted = vec![Wanted { asset: good.clone(), file: file(&s, &good) }];
     live.fetch(super::cache::Fetch { wanted, cancel: Default::default(), limit: size, dir: fetched_dir(&dir.library()), probe });
@@ -378,11 +369,11 @@ fn an_original_is_fetched_whole_or_not_at_all() {
 }
 
 #[test]
-fn what_the_original_says_joins_what_photos_says() {
+fn what_the_original_says_joins_what_the_provider_says() {
     let dir = Dir::new("camera");
-    let lib = photos(&dir);
+    let lib = Shared::default();
     let id = lib.edit(|l| {
-        let id = l.add("P.RW2", b"", Cloud::OnThisMac);
+        let id = l.add("P.RW2", b"", Cloud::Here);
         l.change_elsewhere(&id, |a| (a.caption, a.location) = ("Harbour".into(), Some((59.3, 18.1))));
         id
     });
@@ -392,7 +383,7 @@ fn what_the_original_says_joins_what_photos_says() {
     info.file_size = 1234;
     info.meta.camera = "Panasonic DC-S1RM2".into();
     info.meta.caption = "from the file".into();
-    s.apply_apple_original(&id, info).unwrap();
+    s.apply_linked_original(&id, info).unwrap();
     lib.edit(|l| l.change_elsewhere(&id, |a| a.rating = 3));
     sync(&dir, &mut s, &lib);
     let p = photo(&s, &id);
@@ -404,31 +395,31 @@ fn what_the_original_says_joins_what_photos_says() {
 #[test]
 fn the_status_says_what_is_open_and_what_was_fetched() {
     let dir = Dir::new("status");
-    let lib = photos(&dir);
-    let gone = lib.edit(|l| [l.add("a.jpg", b"", Cloud::OnThisMac), l.add("b.jpg", b"", Cloud::OnThisMac)])[0].clone();
+    let lib = Shared::default();
+    let gone = lib.edit(|l| [l.add("a.jpg", b"", Cloud::Here), l.add("b.jpg", b"", Cloud::Here)])[0].clone();
     let mut own = Session::with_demo();
-    let status = own.execute("photosLibrary.status", &json!({})).unwrap();
-    assert_eq!((&status["available"], &status["open"]), (&json!(false), &json!(false)));
-    assert!(status["reason"].as_str().is_some_and(|r| !r.is_empty()) && status["photos"].is_null());
+    let status = own.execute("linkedLibrary.status", &json!({})).unwrap();
+    assert_eq!((&status["providers"], &status["open"]), (&json!([]), &json!(false)));
+    assert!(status["photos"].is_null());
 
     let mut s = dir.session();
     sync(&dir, &mut s, &lib);
-    let file = fetched_path(companion(&s).unwrap(), photo(&s, &gone)).unwrap();
+    let file = fetched_path(linked(&s).unwrap(), photo(&s, &gone)).unwrap();
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, [0; 10]).unwrap();
     std::fs::write(file.with_extension("part"), [0; 99]).unwrap();
     lib.edit(|l| l.delete_elsewhere(&gone));
     sync(&dir, &mut s, &lib);
-    let status = s.execute("photosLibrary.status", &json!({})).unwrap();
-    assert_eq!((&status["open"], &status["photos"]), (&json!(true), &json!(1)));
+    let status = s.execute("linkedLibrary.status", &json!({})).unwrap();
+    assert_eq!((&status["open"], &status["photos"], &status["provider"]), (&json!(true), &json!(1), &json!(NAME)));
     assert_eq!((&status["fetched"]["originals"], &status["fetched"]["bytes"]), (&json!(1), &json!(10)));
 }
 
 #[test]
 fn an_asset_deleted_and_recovered_between_two_looks_is_kept() {
     let dir = Dir::new("recovered");
-    let lib = photos(&dir);
-    let id = lib.edit(|l| l.add("a.jpg", b"", Cloud::OnThisMac));
+    let lib = Shared::default();
+    let id = lib.edit(|l| l.add("a.jpg", b"", Cloud::Here));
     let mut s = dir.session();
     sync(&dir, &mut s, &lib);
     lib.edit(|l| {
@@ -442,10 +433,10 @@ fn an_asset_deleted_and_recovered_between_two_looks_is_kept() {
 }
 
 #[test]
-fn nothing_is_kept_of_a_photo_hidden_in_photos() {
+fn nothing_is_kept_of_a_photo_its_owner_hides() {
     let dir = Dir::new("hidden");
-    let lib = photos(&dir);
-    let id = lib.edit(|l| l.add("a.jpg", b"", Cloud::OnThisMac));
+    let lib = Shared::default();
+    let id = lib.edit(|l| l.add("a.jpg", b"", Cloud::Here));
     let mut s = dir.session();
     sync(&dir, &mut s, &lib);
     let files = [stand_in_path(&s, photo(&s, &id)).unwrap(), fetched_path(&dir.library(), photo(&s, &id)).unwrap()];
@@ -462,12 +453,45 @@ fn nothing_is_kept_of_a_photo_hidden_in_photos() {
 }
 
 #[test]
-fn a_library_without_a_change_token_is_refused_not_listed_over_and_over() {
-    let dir = Dir::new("token");
-    let lib = photos(&dir);
-    lib.edit(|l| (l.add("a.jpg", b"", Cloud::OnThisMac), l.no_token = true));
+fn a_provider_that_cannot_answer_loses_nothing_and_is_asked_again() {
+    let dir = Dir::new("down");
+    let lib = Shared::default();
+    let id = lib.edit(|l| l.add("a.jpg", b"", Cloud::Here));
     let mut s = dir.session();
     let live = start(&dir, &lib, Vec::new());
-    until(&mut s, &live, |e| matches!(e, Event::Refused(Refusal::Photos(_))));
-    assert!(s.catalog.is_empty());
+    until(&mut s, &live, up_to_date);
+    let token = State::load(&dir.library()).token;
+
+    lib.edit(|l| {
+        l.add("b.jpg", b"", Cloud::Here);
+        l.down = Some("no network".into());
+    });
+    until(&mut s, &live, |e| matches!(e, Event::Trouble(why) if why == "no network"));
+    assert!(s.catalog.photos().count() == 1 && !photo(&s, &id).deleted);
+    assert_eq!(State::load(&dir.library()).token, token);
+
+    lib.edit(|l| l.down = None);
+    let mut told_again = false;
+    until(&mut s, &live, |e| {
+        told_again |= matches!(e, Event::Trouble(_));
+        up_to_date(e)
+    });
+    assert!(!told_again, "once until it answers");
+    assert_eq!(s.catalog.photos().filter(|p| !p.deleted).count(), 2);
+}
+
+#[test]
+fn a_linked_library_knows_its_provider_by_its_file_or_its_folder() {
+    let dir = Dir::new("whose");
+    let mut s = dir.session();
+    s.providers.push(Arc::new(Shared::default()));
+    let library = dir.library();
+    assert!(linked(&s).is_some() && provider_of(&s, &library).is_some(), "by its folder");
+    let elsewhere = dir.0.join("Moved");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    assert!(!is_linked_dir(&elsewhere));
+    State::note(&elsewhere, &Shared::default().info()).unwrap();
+    assert!(is_linked_dir(&elsewhere) && provider_of(&s, &elsewhere).is_some(), "by its file");
+    State::note(&elsewhere, &Info { id: "other".into(), ..Shared::default().info() }).unwrap();
+    assert!(provider_of(&s, &elsewhere).is_none(), "never another provider's photos");
 }

@@ -18,7 +18,7 @@ Apple Photos (truth)
    │ PhotoKit
 crates/photokit            safe API and test guard
    │ PhotosLibrary trait ──────────── stand-in library for tests
-engine::apple_photos_live  sync, cache, save, manage
+engine::linked             sync, cache, save, manage
    │
 Companion library          ordinary LightCraft catalog, unchanged format
    ├── applephotos.json    asset identifiers, sync state, change token (own versioned file)
@@ -131,7 +131,8 @@ Limit: 15 existing source files and 150 lines (section 5.1).
 | `xtask/src/layers.rs`, `roots.rs` | Register the new crate |
 | Manifests, `Info.plist.in`, `entitlements.plist`, `AGENTS.md` | Configuration, a few lines each |
 
-As built after Phase 2: 18 source files and about 90 lines, so 3 files over the limit and well within the lines. The three
+As built after Phase 2 and the general interface: 19 source files, 92 lines added and 12 removed, so 4 files over the
+limit and well within the lines. The desktop app's `main.rs` holds the one line that registers Apple Photos. The three
 added last (`render.rs`, `panels/detail/info.rs`, `dialogs/import/task.rs`) hold 1 to 9 lines each, from the code review.
 
 Estimate: 11 source files and 80 to 120 lines. Main uncertainty: the UI may need more hooks than listed.
@@ -189,11 +190,14 @@ Step 6 in the normal account runs only after the automated tests show that refus
 
 ## 11. Phase 2 as built
 
+The parts are general since 2026-12-30: Apple Photos is one *provider* of a *linked library*, called the companion library
+above. See [photo-provider-design.md](photo-provider-design.md).
+
 | Part | Where |
 |---|---|
 | Metadata, albums, changes and pictures from PhotoKit | `crates/photokit/src/imp.rs` |
-| Companion library, catalog changes, allowed commands, the thread that owns the photo library | `crates/engine/src/apple_photos_live/` |
-| Menu item, activity row, pictures for what is on screen | `crates/ui-egui/src/photos_live.rs` |
+| Companion library, catalog changes, allowed commands, the thread that owns the photo library | `crates/engine/src/linked/` |
+| Menu item, activity row, pictures for what is on screen | `crates/ui-egui/src/linked_library.rs` |
 
 Choices made while building:
 
@@ -205,7 +209,7 @@ Choices made while building:
 - Changes are found by asking for the change token every 3 seconds, not with an observer.
 - Capture times are shown in this Mac's time zone. PhotoKit gives the moment, not the camera's zone.
 - Camera, lens and exposure are empty until the original has been read. PhotoKit does not give them.
-- Commands of the window (export, print, import) have their own list of allowed ones in `photos_live.rs`, because they
+- Commands of the window (export, print, import) have their own list of allowed ones in `linked_library.rs`, because they
   never reach the engine's check. A command on neither list is refused.
 - A picture that could not be had is asked for again after 30 seconds.
 - Stand-in pictures are 1,440 pixels on the long edge and take at most 2 GB.
@@ -215,14 +219,13 @@ Choices made while building:
   Photos after its original has come.
 - A fetched original is kept by asset, not by modification date: Photos never changes an original, and a new rating must
   not cost the download again.
-- The cache holds 10 GB unless `photosLibrary.clearOriginals {limit}` says otherwise. The least recently used go first.
+- The cache holds 10 GB unless `linkedLibrary.clearOriginals {limit}` says otherwise. The least recently used go first.
 - Camera, lens and exposure are saved in the catalog, so they stay when the file is evicted.
 - A photo whose original is only in iCloud gets a cloud mark in the grid, and the Info panel says where the original is.
   PhotoKit has no property for this, so the original is asked for with the network turned off. If Photos answers that the
   network is needed, the original is only in iCloud. The first bytes that arrive end the request. Each photo is asked
   about once, when it is first shown.
-- `photosLibrary.status` tells the CLI and MCP whether Apple Photos can be opened, and if not why, and how much space the
-  fetched originals take. It asks nothing of Photos. The CLI and MCP can't open Apple Photos themselves yet.
+- `linkedLibrary.status` lists the providers registered in the program, and says how much space the fetched originals take. It asks nothing of Photos. The CLI and MCP can't open Apple Photos themselves yet.
 
 What is verified: the user browsed the test library on 2026-12-30 (photos, albums and new albums showed), and later that
 day fetched originals from the real Photos app in the test account, and reported that it and the Info panel work.

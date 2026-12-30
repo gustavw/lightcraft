@@ -1,0 +1,172 @@
+//! Photos that another program or service keeps, as a linked library sees them
+//! (docs/photo-provider-design.md). LightCraft knows only these traits; a provider is registered
+//! by the application (`lightcraft_engine::Session::providers`).
+//!
+//! The interface fits a program on this computer as well as a service on the network:
+//!
+//! * **Every call that asks can fail, and a failure is never an empty answer.** An empty list
+//!   means that there are no photos, and the records of photos that are gone are set aside.
+//! * What a provider lists may be all it has, or the part a person chose to share.
+//! * Calls are made on threads of their own, never the window's, so they may take their time.
+//! * What crosses the interface is plain data, and files by their path, so that a provider can
+//!   also be a program of its own.
+
+#![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+
+#[cfg(feature = "standin")]
+pub mod standin;
+
+/// What a provider is, without contacting it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Info {
+    /// Names the provider in saved files and commands: lower-case letters, digits and hyphens.
+    /// Never changes.
+    pub id: String,
+    /// The name people know it by. Also names the linked library's folder.
+    pub name: String,
+    /// How often to ask whether something changed. A service on the network wants longer than a
+    /// program on this computer.
+    pub follow_every: Duration,
+}
+
+/// A photo or video, as the provider describes it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Asset {
+    /// Names the asset to its provider, now and the next time the library is opened.
+    pub id: String,
+    /// File name of the original. For a RAW+JPEG pair this is the compressed file.
+    pub file_name: String,
+    /// File name of the raw original of a RAW+JPEG pair.
+    pub raw_name: Option<String>,
+    pub video: bool,
+    /// Seconds, for a video.
+    pub duration: Option<f64>,
+    pub width: u32,
+    pub height: u32,
+    /// Seconds since 1970.
+    pub created: Option<f64>,
+    /// When the asset last changed, seconds since 1970. A new time means a new [`PhotoLibrary::picture`].
+    pub modified: Option<f64>,
+    /// Latitude and longitude.
+    pub location: Option<(f64, f64)>,
+    pub favourite: bool,
+    /// Kept out of sight by its owner: nothing of it is shown or kept.
+    pub hidden: bool,
+    /// 0 (unrated) to 5.
+    pub rating: u8,
+    pub caption: String,
+    pub keywords: Vec<String>,
+}
+
+/// An album or folder.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Album {
+    pub id: String,
+    pub title: String,
+    /// Folders hold albums and folders, not photos.
+    pub folder: bool,
+    /// The folder it is in; `None` at the top level.
+    pub parent: Option<String>,
+}
+
+/// What changed since a [`PhotoLibrary::change_token`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Changes {
+    /// Assets that came in or changed, by identifier.
+    pub changed: Vec<String>,
+    pub deleted: Vec<String>,
+    /// Whether any album or folder changed.
+    pub albums: bool,
+}
+
+impl Changes {
+    pub fn is_empty(&self) -> bool {
+        self.changed.is_empty() && self.deleted.is_empty() && !self.albums
+    }
+}
+
+/// Why an original did not come.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FetchError {
+    NotFound,
+    /// It is only online, and the network was not to be used.
+    NotHere,
+    /// It is online and this computer is not.
+    Offline,
+    /// The connection broke or stalled.
+    Interrupted,
+    Cancelled,
+    /// The provider's reason.
+    Failed(String),
+    /// What arrived could not be written.
+    Write(String),
+    /// It arrived, but LightCraft can't read it.
+    Unreadable(String),
+}
+
+impl std::fmt::Display for FetchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotFound => f.write_str("the photo is no longer there"),
+            Self::NotHere => f.write_str("the original is only online"),
+            Self::Offline => f.write_str("the original is online and this computer is offline"),
+            Self::Interrupted => f.write_str("the download stopped before it was complete"),
+            Self::Cancelled => f.write_str("cancelled"),
+            Self::Failed(why) => write!(f, "the original was not given: {why}"),
+            Self::Unreadable(why) => write!(f, "the original was fetched but can't be read: {why}"),
+            Self::Write(why) => write!(f, "the original could not be saved: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for FetchError {}
+
+/// A program or service that keeps photos.
+pub trait Provider: Send + Sync {
+    fn info(&self) -> Info;
+    /// Why it can't be used in this program, as far as that is known without contacting it.
+    fn available(&self) -> Result<(), String>;
+    /// May wait for the person to allow access or to sign in.
+    fn open(&self) -> Result<Box<dyn PhotoLibrary>, String>;
+}
+
+/// A provider's photos. Reasons in errors are shown to the user.
+pub trait PhotoLibrary: Send + Sync {
+    /// Whether this is still the library that was opened. Called before each look for changes and
+    /// each fetch; an error ends the use of it, unlike a failure of the other calls.
+    fn check(&self) -> Result<(), String> {
+        Ok(())
+    }
+    /// Every asset's identifier at one moment, in the order to read them in, hidden ones too.
+    fn asset_ids(&self) -> Result<Vec<String>, String>;
+    /// The assets among `ids` that are still there. One that is left out counts as deleted.
+    fn assets_by_id(&self, ids: &[String]) -> Result<Vec<Asset>, String>;
+    /// The favourites that aren't hidden; `None` when the provider has no such thing.
+    fn favourites(&self) -> Result<Option<Vec<String>>, String>;
+    /// Albums and folders; a folder comes before what it holds.
+    fn albums(&self) -> Result<Vec<Album>, String>;
+    /// An album's assets in album order.
+    fn album_assets(&self, album: &str) -> Result<Vec<String>, String>;
+    /// Where the library's history is now: not empty, opaque, and saved. While it stays the same,
+    /// nothing has changed. A provider without a history makes one from what it can compare, a
+    /// count and the latest time for example.
+    fn change_token(&self) -> Result<Vec<u8>, String>;
+    /// What happened since `token`; `None` when that is not known, so that everything must be
+    /// listed again.
+    fn changes_since(&self, token: &[u8]) -> Result<Option<Changes>, String>;
+    /// The asset as its provider shows it now, edits included, about `long_edge` pixels: an
+    /// encoded image file. May wait for the network.
+    fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, String>;
+    /// Whether the original [`Self::fetch_original`] gives is on this computer, and not only
+    /// online; `None` when that is not known. Downloads nothing.
+    fn original_here(&self, id: &str) -> Option<bool>;
+    /// Writes the asset's original to the new file `to`, the raw of a RAW+JPEG pair, from the
+    /// network when it isn't here. `progress` is told the fraction so far. After an error, what
+    /// is in `to` is incomplete.
+    fn fetch_original(&self, id: &str, to: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<(), FetchError>;
+}

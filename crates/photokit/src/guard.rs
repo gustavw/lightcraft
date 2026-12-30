@@ -14,9 +14,12 @@
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+
+use lightcraft_provider::{Album, Asset, Changes, FetchError, PhotoLibrary};
 
 use crate::{Access, PhotosLibrary};
 
@@ -244,7 +247,7 @@ pub fn set_up<P: PhotosLibrary>(host: &impl Host, photos: impl FnOnce() -> P, _c
     };
     let mut photos = photos();
     full_access(&mut photos)?;
-    let albums = photos.albums();
+    let albums = photos.albums().map_err(Refusal::Photos)?;
     let made = albums.iter().find(|a| a.title == setup.marker_title).map(|a| a.id.clone());
     if photos.asset_count() != 0 || albums.len() != usize::from(made.is_some()) {
         return Err(Refusal::NotEmpty);
@@ -263,7 +266,7 @@ pub fn set_up<P: PhotosLibrary>(host: &impl Host, photos: impl FnOnce() -> P, _c
 /// Checks 4 and 5.
 fn check_library(photos: &impl PhotosLibrary, setup: &Setup) -> Result<(), Refusal> {
     let marker = setup.marker_id.as_deref().ok_or_else(|| Refusal::Setup("setup was not finished".into()))?;
-    if !photos.albums().iter().any(|a| a.id == marker && a.title == setup.marker_title) {
+    if !photos.albums().map_err(Refusal::Photos)?.iter().any(|a| a.id == marker && a.title == setup.marker_title) {
         return Err(Refusal::NoMarker);
     }
     match photos.asset_count() {
@@ -342,6 +345,43 @@ impl<P: PhotosLibrary> Library<P> {
             Some(id) => Err(Refusal::UnknownAsset((*id).to_owned())),
             None => Ok(WritePass { ids: ids.to_vec() }),
         }
+    }
+}
+
+/// The library as the rest of LightCraft gets it: [`Library::recheck`] is its check.
+impl<P: PhotosLibrary> PhotoLibrary for Library<P> {
+    fn check(&self) -> Result<(), String> {
+        self.recheck().map_err(|e| e.to_string())
+    }
+    fn asset_ids(&self) -> Result<Vec<String>, String> {
+        self.photos.asset_ids()
+    }
+    fn assets_by_id(&self, ids: &[String]) -> Result<Vec<Asset>, String> {
+        self.photos.assets_by_id(ids)
+    }
+    fn favourites(&self) -> Result<Option<Vec<String>>, String> {
+        self.photos.favourites()
+    }
+    fn albums(&self) -> Result<Vec<Album>, String> {
+        self.photos.albums()
+    }
+    fn album_assets(&self, album: &str) -> Result<Vec<String>, String> {
+        self.photos.album_assets(album)
+    }
+    fn change_token(&self) -> Result<Vec<u8>, String> {
+        self.photos.change_token()
+    }
+    fn changes_since(&self, token: &[u8]) -> Result<Option<Changes>, String> {
+        self.photos.changes_since(token)
+    }
+    fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, String> {
+        self.photos.picture(id, long_edge)
+    }
+    fn original_here(&self, id: &str) -> Option<bool> {
+        self.photos.original_here(id)
+    }
+    fn fetch_original(&self, id: &str, to: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<(), FetchError> {
+        self.photos.fetch_original(id, to, cancel, progress)
     }
 }
 

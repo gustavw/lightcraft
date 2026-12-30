@@ -1,102 +1,25 @@
-//! An in-memory photo library with simulated iCloud states (APPLE_PHOTOS_SPEC.md 3.5). It says how
-//! LightCraft behaves, never how iCloud does.
+//! A photo library for the guard's tests: the stand-in provider with what only PhotoKit has.
 
-use std::io::Write;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
 
-use crate::guard::{self, Account, Host};
-use crate::{Access, Album, Asset, Changes, FetchError, PhotosLibrary, PictureError};
+pub use lightcraft_provider::standin::Cloud;
+use lightcraft_provider::standin::StandIn as Items;
+use lightcraft_provider::{Album, Asset, Changes, FetchError, PhotoLibrary};
 
-/// Where an original is, and what happens when it is asked for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Cloud {
-    OnThisMac,
-    Downloads,
-    /// The Mac is offline.
-    Offline,
-    /// The connection drops after this many bytes.
-    DropsAfter(usize),
-}
-
-#[derive(Clone, Debug)]
-pub struct Item {
-    pub asset: Asset,
-    pub original: Vec<u8>,
-    pub cloud: Cloud,
-    /// What [`PhotosLibrary::picture`] gives; empty: none.
-    pub picture: Vec<u8>,
-}
+use crate::{Access, PhotosLibrary};
 
 #[derive(Clone, Debug)]
 pub struct StandIn {
     pub access: Access,
-    pub items: Vec<Item>,
-    pub albums: Vec<Album>,
+    pub lib: Items,
     /// Makes album creation fail with this reason.
     pub refuse_changes: Option<String>,
-    /// Asset identifiers by album.
-    pub members: Vec<(String, Vec<String>)>,
-    /// What happened, one entry per change; a change token is a position in it.
-    pub history: Vec<Changes>,
-    /// Photos can't say where its history is.
-    pub no_token: bool,
-    /// Tokens before this position have expired.
-    pub expired_before: usize,
 }
 
 impl Default for StandIn {
     fn default() -> Self {
-        Self {
-            access: Access::Authorized,
-            items: Vec::new(),
-            albums: Vec::new(),
-            refuse_changes: None,
-            members: Vec::new(),
-            history: Vec::new(),
-            no_token: false,
-            expired_before: 0,
-        }
-    }
-}
-
-/// How many parts an original arrives in.
-const PARTS: usize = 4;
-
-impl StandIn {
-    /// A new asset, newer than those before it.
-    pub fn add(&mut self, file_name: &str, original: &[u8], cloud: Cloud) -> String {
-        let n = self.items.len();
-        let id = format!("STANDIN-{n:04}/L0/001");
-        let at = Some(1_700_000_000.0 + n as f64);
-        let asset = Asset { id: id.clone(), file_name: file_name.to_owned(), width: 60, height: 40, created: at, modified: at, ..Asset::default() };
-        self.items.push(Item { asset, original: original.to_vec(), cloud, picture: Vec::new() });
-        self.history.push(Changes { changed: vec![id.clone()], ..Changes::default() });
-        id
-    }
-
-    /// Another app or device changes the asset, or gives it new metadata with `edit`.
-    pub fn change_elsewhere(&mut self, id: &str, edit: impl Fn(&mut Asset)) {
-        for item in self.items.iter_mut().filter(|i| i.asset.id == id) {
-            item.asset.modified = item.asset.modified.map(|m| m + 1.0);
-            edit(&mut item.asset);
-        }
-        self.history.push(Changes { changed: vec![id.to_owned()], ..Changes::default() });
-    }
-
-    /// Another app or device deletes the asset.
-    pub fn delete_elsewhere(&mut self, id: &str) {
-        self.items.retain(|i| i.asset.id != id);
-        self.members.iter_mut().for_each(|(_, m)| m.retain(|a| a != id));
-        self.history.push(Changes { deleted: vec![id.to_owned()], ..Changes::default() });
-    }
-
-    /// Another app replaces every album and folder.
-    pub fn set_albums(&mut self, albums: Vec<(Album, Vec<String>)>) {
-        self.members = albums.iter().map(|(a, m)| (a.id.clone(), m.clone())).collect();
-        self.albums = albums.into_iter().map(|(a, _)| a).collect();
-        self.history.push(Changes { albums: true, ..Changes::default() });
+        Self { access: Access::Authorized, lib: Items::default(), refuse_changes: None }
     }
 }
 
@@ -105,157 +28,50 @@ impl PhotosLibrary for StandIn {
         self.access
     }
     fn asset_count(&self) -> usize {
-        self.items.len()
+        self.lib.items.len()
     }
     fn assets(&self, start: usize, limit: usize) -> Vec<Asset> {
-        self.items.iter().rev().skip(start).take(limit).map(|i| i.asset.clone()).collect()
-    }
-    fn asset_ids(&self) -> Vec<String> {
-        self.items.iter().rev().map(|i| i.asset.id.clone()).collect()
-    }
-    fn favourites(&self) -> Vec<String> {
-        self.items.iter().filter(|i| i.asset.favourite && !i.asset.hidden).map(|i| i.asset.id.clone()).collect()
-    }
-    fn assets_by_id(&self, ids: &[String]) -> Vec<Asset> {
-        self.items.iter().rev().filter(|i| ids.contains(&i.asset.id)).map(|i| i.asset.clone()).collect()
-    }
-    fn album_assets(&self, album: &str) -> Vec<String> {
-        self.members.iter().find(|(a, _)| a == album).map(|(_, m)| m.clone()).unwrap_or_default()
-    }
-    fn change_token(&self) -> Result<Vec<u8>, String> {
-        if self.no_token { Err("no token".into()) } else { Ok(self.history.len().to_string().into_bytes()) }
-    }
-    fn changes_since(&self, token: &[u8]) -> Option<Changes> {
-        let at: usize = std::str::from_utf8(token).ok()?.parse().ok()?;
-        let new = self.history.get(at..).filter(|_| at >= self.expired_before)?;
-        let deleted: Vec<String> = new.iter().flat_map(|c| c.deleted.clone()).collect();
-        let changed = new.iter().flat_map(|c| c.changed.clone()).collect();
-        Some(Changes { changed, deleted, albums: new.iter().any(|c| c.albums) })
-    }
-    fn picture(&self, id: &str, _long_edge: u32) -> Result<Vec<u8>, PictureError> {
-        let item = self.items.iter().find(|i| i.asset.id == id).ok_or(PictureError::NotFound)?;
-        match item.cloud {
-            Cloud::Offline => Err(PictureError::Failed("offline".into())),
-            _ if item.picture.is_empty() => Err(PictureError::Failed("no picture".into())),
-            _ => Ok(item.picture.clone()),
-        }
-    }
-    fn albums(&self) -> Vec<Album> {
-        self.albums.clone()
-    }
-    fn original_here(&self, id: &str) -> Option<bool> {
-        self.items.iter().find(|i| i.asset.id == id).map(|i| i.cloud == Cloud::OnThisMac)
-    }
-    fn fetch_original(&self, id: &str, out: &mut dyn Write, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<u64, FetchError> {
-        let item = self.items.iter().find(|i| i.asset.id == id).ok_or(FetchError::NotFound)?;
-        let drops = match item.cloud {
-            Cloud::OnThisMac | Cloud::Downloads => usize::MAX,
-            Cloud::Offline => return Err(FetchError::Offline),
-            Cloud::DropsAfter(n) => n,
-        };
-        let mut got = 0;
-        for part in item.original.chunks(item.original.len().div_ceil(PARTS).max(1)) {
-            if cancel.load(Ordering::Relaxed) {
-                return Err(FetchError::Cancelled);
-            }
-            if got >= drops {
-                return Err(FetchError::Interrupted);
-            }
-            out.write_all(part).map_err(|e| FetchError::Write(e.to_string()))?;
-            got += part.len();
-            progress(got as f64 / item.original.len() as f64);
-        }
-        Ok(got as u64)
+        self.lib.items.iter().rev().skip(start).take(limit).map(|i| i.asset.clone()).collect()
     }
     fn create_album(&mut self, title: &str) -> Result<String, String> {
         if let Some(why) = &self.refuse_changes {
             return Err(why.clone());
         }
-        let id = format!("STANDIN-ALBUM-{:04}/L0/040", self.albums.len());
-        self.albums.push(Album { id: id.clone(), title: title.to_owned(), ..Album::default() });
+        let id = format!("STANDIN-ALBUM-{:04}/L0/040", self.lib.albums.len());
+        self.lib.albums.push(Album { id: id.clone(), title: title.to_owned(), ..Album::default() });
         Ok(id)
     }
 }
 
-/// A test account whose home is this folder.
-#[derive(Clone, Debug)]
-pub struct TestAccount(pub PathBuf);
-
-impl Host for TestAccount {
-    fn macos_major(&self) -> Option<u32> {
-        Some(guard::MIN_MACOS)
+impl PhotoLibrary for StandIn {
+    fn asset_ids(&self) -> Result<Vec<String>, String> {
+        self.lib.asset_ids()
     }
-    fn bundle_id(&self) -> Option<String> {
-        Some(guard::TEST_BUNDLE.into())
+    fn assets_by_id(&self, ids: &[String]) -> Result<Vec<Asset>, String> {
+        self.lib.assets_by_id(ids)
     }
-    fn has_usage_description(&self) -> bool {
-        true
+    fn favourites(&self) -> Result<Option<Vec<String>>, String> {
+        self.lib.favourites()
     }
-    fn account(&self) -> Option<Account> {
-        Some(Account { uid: 777, name: guard::TEST_ACCOUNT.into(), home: self.0.clone() })
+    fn albums(&self) -> Result<Vec<Album>, String> {
+        self.lib.albums()
     }
-}
-
-/// A stand-in library that a test goes on changing, as another app would, while LightCraft has it.
-#[derive(Clone, Default)]
-pub struct Shared(Arc<Mutex<StandIn>>);
-
-impl Shared {
-    /// A library that passes the guard on `host`: empty, set up and registered.
-    pub fn registered(host: &TestAccount) -> Shared {
-        let shared = Shared::default();
-        let library = shared.clone();
-        let done = guard::Confirmed::by_user(true).and_then(|yes| guard::set_up(host, move || library, yes));
-        debug_assert!(done.is_ok(), "{done:?}");
-        shared
-    }
-
-    pub fn edit<T>(&self, f: impl FnOnce(&mut StandIn) -> T) -> T {
-        f(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
-    }
-}
-
-impl PhotosLibrary for Shared {
-    fn request_access(&mut self) -> Access {
-        self.edit(|l| l.request_access())
-    }
-    fn asset_count(&self) -> usize {
-        self.edit(|l| l.asset_count())
-    }
-    fn assets(&self, start: usize, limit: usize) -> Vec<Asset> {
-        self.edit(|l| l.assets(start, limit))
-    }
-    fn asset_ids(&self) -> Vec<String> {
-        self.edit(|l| l.asset_ids())
-    }
-    fn favourites(&self) -> Vec<String> {
-        self.edit(|l| l.favourites())
-    }
-    fn assets_by_id(&self, ids: &[String]) -> Vec<Asset> {
-        self.edit(|l| l.assets_by_id(ids))
-    }
-    fn albums(&self) -> Vec<Album> {
-        self.edit(|l| l.albums())
-    }
-    fn album_assets(&self, album: &str) -> Vec<String> {
-        self.edit(|l| l.album_assets(album))
+    fn album_assets(&self, album: &str) -> Result<Vec<String>, String> {
+        self.lib.album_assets(album)
     }
     fn change_token(&self) -> Result<Vec<u8>, String> {
-        self.edit(|l| l.change_token())
+        self.lib.change_token()
     }
-    fn changes_since(&self, token: &[u8]) -> Option<Changes> {
-        self.edit(|l| l.changes_since(token))
+    fn changes_since(&self, token: &[u8]) -> Result<Option<Changes>, String> {
+        self.lib.changes_since(token)
     }
-    fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, PictureError> {
-        self.edit(|l| l.picture(id, long_edge))
+    fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, String> {
+        self.lib.picture(id, long_edge)
     }
     fn original_here(&self, id: &str) -> Option<bool> {
-        self.edit(|l| l.original_here(id))
+        self.lib.original_here(id)
     }
-    fn fetch_original(&self, id: &str, out: &mut dyn Write, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<u64, FetchError> {
-        self.edit(|l| l.fetch_original(id, out, cancel, progress))
-    }
-    fn create_album(&mut self, title: &str) -> Result<String, String> {
-        self.edit(|l| l.create_album(title))
+    fn fetch_original(&self, id: &str, to: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<(), FetchError> {
+        self.lib.fetch_original(id, to, cancel, progress)
     }
 }

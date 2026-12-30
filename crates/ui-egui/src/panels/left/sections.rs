@@ -575,7 +575,7 @@ const TITLE_HEIGHT: f32 = 44.0;
 /// share that is one stream of checks, never a pass over the library per edit.
 pub(crate) fn missing_count(app: &mut LightcraftApp, ui: &mut egui::Ui) -> (usize, bool) {
     if crate::linked_library::is_open(app) {
-        return (0, false); // originals stay in Apple Photos: none is missing
+        return (0, false); // originals stay with their provider: none is missing
     }
     let (library, now) = (app.session.library_generation(), app.tick_now());
     let s = &app.session;

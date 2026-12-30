@@ -1,19 +1,21 @@
-//! Apple Photos in the window (docs/apple-photos-integration.md): opens the companion library,
-//! runs the thread that follows Photos while it is open, and has it make the pictures that are on
-//! screen. The work itself is in [`lightcraft_engine::linked`].
+//! Linked libraries in the window (docs/photo-provider-design.md): opens one, runs the thread that
+//! follows its provider while it is open, and has it make the pictures that are on screen. The work
+//! itself is in [`lightcraft_engine::linked`]. Nothing here knows which providers there are.
 
 use serde_json::Value;
 
 use crate::LightcraftApp;
 
-/// The command that opens the companion library.
-pub const OPEN: &str = "photosLibrary.open";
-/// The command that copies originals out of Apple Photos.
-pub const FETCH: &str = "photosLibrary.fetchOriginals";
+/// The command that opens a provider's linked library.
+pub const OPEN: &str = "linkedLibrary.open";
+/// The command that copies originals from the provider.
+pub const FETCH: &str = "linkedLibrary.fetchOriginals";
 /// The command that deletes those copies.
-pub const CLEAR: &str = "photosLibrary.clearOriginals";
+pub const CLEAR: &str = "linkedLibrary.clearOriginals";
+/// The File submenu that lists the providers.
+pub const MENU: &str = "Browse Another Photo Library";
 
-/// Window commands that are right while Apple Photos is open: the view, the panels, the app itself. By prefix, or whole.
+/// Window commands that are right while a linked library is open: the view, the panels, the app itself. By prefix, or whole.
 const ALLOWED: &[&str] = &[
     "app.about",
     "app.artcraft",
@@ -68,7 +70,7 @@ const ALLOWED: &[&str] = &[
     "photo.labelYellow",
     "photo.setReference",
     "photo.showInMap",
-    "photosLibrary.",
+    "linkedLibrary.",
     "section.",
     "slideshow.",
     "tool.done",
@@ -76,7 +78,7 @@ const ALLOWED: &[&str] = &[
     "view.",
 ];
 
-/// Refuse command `id` while Apple Photos is open and it has no place there. The engine checks its own commands
+/// Refuse command `id` while a linked library is open and it has no place there. The engine checks its own commands
 /// ([`lightcraft_engine::linked::policy`]); the window's never reach it, and an export would write the
 /// small picture that stands in for the original.
 pub fn check(app: &LightcraftApp, id: &str) -> Result<(), String> {
@@ -84,11 +86,11 @@ pub fn check(app: &LightcraftApp, id: &str) -> Result<(), String> {
     if !is_open(app) || lightcraft_engine::linked::policy::allows(id) || allowed() {
         return Ok(());
     }
-    Err(crate::i18n::tr("Not available for photos in Apple Photos yet. Nothing was changed.").into())
+    Err(crate::i18n::tr_format!("Not available for photos in {name} yet. Nothing was changed.", name = name(app)))
 }
 
-/// Said of a photo whose original is not on this Mac.
-pub const IN_CLOUD: &str = "Original only in iCloud";
+/// Said of a photo whose original is not on this computer.
+pub const IN_CLOUD: &str = "Original only online";
 
 #[cfg(target_arch = "wasm32")]
 #[derive(Default)]
@@ -98,26 +100,29 @@ pub struct State;
 mod imp {
     use super::{LightcraftApp, Value};
 
-    pub fn available(_: &LightcraftApp) -> bool {
-        false
+    pub fn providers(_: &LightcraftApp) -> &[(String, String)] {
+        &[]
+    }
+    pub fn name(_: &LightcraftApp) -> String {
+        String::new()
     }
     pub fn is_open(_: &LightcraftApp) -> bool {
         false
     }
-    pub fn open(_: &mut LightcraftApp) -> Result<Value, String> {
-        Err("Apple Photos is only available on macOS".into())
+    pub fn open(_: &mut LightcraftApp, _: &Value) -> Result<Value, String> {
+        Err("linked libraries are not available in the browser".into())
     }
-    pub fn fetch(app: &mut LightcraftApp, _: &Value) -> Result<Value, String> {
-        open(app)
+    pub fn fetch(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        open(app, p)
     }
-    pub fn clear(app: &mut LightcraftApp, _: &Value) -> Result<Value, String> {
-        open(app)
+    pub fn clear(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        open(app, p)
     }
     pub fn tick(_: &mut LightcraftApp, _: &egui::Context) {}
     pub fn only_in_cloud(_: &LightcraftApp, _: &lightcraft_catalog::Photo) -> bool {
         false
     }
-    pub fn original_note(_: &LightcraftApp, _: &lightcraft_catalog::Photo) -> Option<&'static str> {
+    pub fn original_note(_: &LightcraftApp, _: &lightcraft_catalog::Photo) -> Option<String> {
         None
     }
     pub fn waits_for_picture(_: &mut LightcraftApp, _: lightcraft_catalog::PhotoId) -> bool {
@@ -127,7 +132,7 @@ mod imp {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use imp::State;
-pub use imp::{available, clear, fetch, is_open, only_in_cloud, open, original_note, tick, waits_for_picture};
+pub use imp::{clear, fetch, is_open, name, only_in_cloud, open, original_note, providers, tick, waits_for_picture};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod imp {
@@ -141,17 +146,14 @@ mod imp {
     use lightcraft_engine::linked::cache::{DEFAULT_LIMIT, Fetch, Fetched};
     use lightcraft_engine::linked::sync::State as Followed;
     use lightcraft_engine::linked::worker::{Event, Live, Wanted};
-    use lightcraft_engine::linked::{asset_of, companion, default_dir, fetched_dir, fetched_path, photokit, stand_in_made, stand_in_path};
+    use lightcraft_engine::linked::{asset_of, dir_for, fetched_dir, fetched_path, linked, name_of, provider_of, stand_in_made, stand_in_path};
     use lightcraft_engine::smart;
     use serde_json::json;
 
     use super::{LightcraftApp, Value};
     use crate::render::Slot;
 
-    /// Starts the thread, from a change token, with the stand-ins' folder and the call that wakes the window.
-    pub type Start = Box<dyn Fn(Vec<u8>, PathBuf, Box<dyn Fn() + Send + Sync>) -> std::io::Result<Live>>;
-
-    /// When a picture that failed is asked for again: the Mac may be online by then.
+    /// When a picture that failed is asked for again: the computer may be online by then.
     const RETRY: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 1 } else { 30 });
 
     #[derive(Clone, Copy, PartialEq, Eq)]
@@ -165,9 +167,9 @@ mod imp {
     /// Where a photo's original is.
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Place {
-        /// Asked, or Photos doesn't say.
+        /// Asked, or not known.
         Unknown,
-        OnThisMac,
+        Here,
         Cloud,
         /// A copy is in the cache.
         Fetched,
@@ -180,15 +182,13 @@ mod imp {
 
     #[derive(Default)]
     pub struct State {
-        /// Used instead of PhotoKit (tests).
-        pub start: Option<Start>,
-        /// Whether this process may open Apple Photos, asked once.
-        allowed: std::cell::OnceCell<bool>,
-        /// The library ([`lightcraft_engine::Session::library_generation`]) the rest is about, and whether it is the
-        /// companion library.
-        library: Option<(u64, bool)>,
+        /// Identifier and name of the providers that can be used here, asked once.
+        usable: std::cell::OnceCell<Vec<(String, String)>>,
+        /// The library ([`lightcraft_engine::Session::library_generation`]) the rest is about, and the name of its
+        /// provider when it is a linked library.
+        library: Option<(u64, Option<String>)>,
         live: Option<Live>,
-        /// The activity row, until the catalog follows Photos.
+        /// The activity row, until the catalog follows the provider.
         syncing: Option<TaskGuard>,
         /// What the thread for originals is doing, and what stops it.
         originals: Option<(Job, Arc<AtomicBool>)>,
@@ -198,7 +198,7 @@ mod imp {
     }
 
     impl State {
-        /// Stop following Photos, and a fetch with it.
+        /// Stop following the provider, and a fetch with it.
         fn stop(&mut self) {
             if let Some((_, cancel)) = self.originals.take() {
                 cancel.store(true, Ordering::Relaxed);
@@ -207,46 +207,52 @@ mod imp {
         }
     }
 
-    /// Whether this build and account may open Apple Photos (the guard's checks that need no PhotoKit).
-    pub fn available(app: &LightcraftApp) -> bool {
-        let live = &app.linked_library;
-        live.start.is_some() || *live.allowed.get_or_init(|| preflight().is_ok())
+    /// Identifier and name of each provider that can be used in this program.
+    pub fn providers(app: &LightcraftApp) -> &[(String, String)] {
+        let usable = || app.session.providers.iter().filter(|p| p.available().is_ok()).map(|p| p.info()).map(|i| (i.id, i.name)).collect();
+        app.linked_library.usable.get_or_init(usable)
     }
 
-    #[cfg(target_os = "macos")]
-    fn preflight() -> Result<(), String> {
-        photokit::preflight().map_err(|e| e.to_string())
-    }
-    #[cfg(not(target_os = "macos"))]
-    fn preflight() -> Result<(), String> {
-        Err("Apple Photos is only available on macOS".into())
+    /// What is known of the open library, once [`tick`] has seen it.
+    fn seen(app: &LightcraftApp) -> Option<&Option<String>> {
+        app.linked_library.library.as_ref().filter(|(library, _)| *library == app.session.library_generation()).map(|(_, name)| name)
     }
 
-    /// Whether the companion library is open.
+    /// Whether a linked library is open.
     pub fn is_open(app: &LightcraftApp) -> bool {
         // (asked every frame: the answer is kept until another library opens)
-        match app.linked_library.library {
-            Some((library, companion)) if library == app.session.library_generation() => companion,
-            _ => companion(&app.session).is_some(),
-        }
+        seen(app).map_or_else(|| linked(&app.session).is_some(), Option::is_some)
     }
 
-    /// `photosLibrary.open`: open the companion library, made when it isn't there.
-    pub fn open(app: &mut LightcraftApp) -> Result<Value, String> {
-        if app.linked_library.start.is_none() {
-            preflight()?;
-        }
-        if is_open(app) {
+    /// What to call the provider of the open linked library.
+    pub fn name(app: &LightcraftApp) -> String {
+        seen(app).cloned().flatten().or_else(|| linked(&app.session).map(name_of)).unwrap_or_default()
+    }
+
+    /// `linkedLibrary.open {provider?}`: open a provider's linked library, made when it isn't there. `provider` may be
+    /// left out when there is one.
+    pub fn open(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        let all = &app.session.providers;
+        let known = all.iter().map(|p| p.info().id).collect::<Vec<_>>().join(", ");
+        let provider = match (p.get("provider").and_then(Value::as_str), &all[..]) {
+            (_, []) => return Err("no other photo library can be browsed in this program".into()),
+            (Some(id), _) => all.iter().find(|p| p.info().id == id).ok_or_else(|| format!("no provider `{id}` ({known})"))?,
+            (None, [only]) => only,
+            (None, _) => return Err(format!("`provider` is required ({known})")),
+        };
+        provider.available()?;
+        let info = provider.info();
+        if linked(&app.session).and_then(|dir| provider_of(&app.session, dir)).is_some_and(|open| open.info().id == info.id) {
             app.linked_library.library = None; // follow again, after a refusal
             return Ok(Value::Null);
         }
-        let dir = default_dir().ok_or("there is no Pictures folder to keep the library in")?;
+        let dir = dir_for(&info).ok_or("there is no Pictures folder to keep the library in")?;
         crate::panels::settings::open_library(app, &json!({"path": dir.to_string_lossy()}))
     }
 
-    /// `photosLibrary.fetchOriginals {ids?}`: copy originals out of Photos, from iCloud where they are only there.
+    /// `linkedLibrary.fetchOriginals {ids?}`: copy originals from the provider, over the network where they are only there.
     pub fn fetch(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
-        let library = companion(&app.session).ok_or("open Apple Photos first")?.to_path_buf();
+        let library = linked(&app.session).ok_or("no linked library is open")?.to_path_buf();
         let ids = app.session.targets(p).map_err(|e| e.to_string())?;
         let photos = ids.iter().filter_map(|id| app.session.catalog.photo(*id));
         let wanted: Vec<Wanted> = photos.filter_map(|p| Some(Wanted { asset: asset_of(p)?, file: fetched_path(&library, p)? })).collect();
@@ -259,10 +265,10 @@ mod imp {
         Ok(json!({"started": count}))
     }
 
-    /// `photosLibrary.clearOriginals {limit?}`: delete the copies. With `limit` (bytes) keep the latest used within it,
-    /// now and from here on. Nothing in Photos changes.
+    /// `linkedLibrary.clearOriginals {limit?}`: delete the copies. With `limit` (bytes) keep the latest used within it,
+    /// now and from here on. Nothing changes at the provider.
     pub fn clear(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
-        let library = companion(&app.session).ok_or("open Apple Photos first")?.to_path_buf();
+        let library = linked(&app.session).ok_or("no linked library is open")?.to_path_buf();
         let limit = match p.get("limit") {
             None | Some(Value::Null) => None,
             Some(v) => Some(v.as_u64().ok_or("`limit` is a number of bytes")?),
@@ -276,22 +282,24 @@ mod imp {
         Ok(json!({"started": true}))
     }
 
+    const NOT_FOLLOWED: &str = "the photos can't be reached; choose the library again in File > Browse Another Photo Library";
+
     /// Hand the thread for originals its next job, one at a time.
     fn ask(app: &mut LightcraftApp, wanted: Vec<Wanted>, limit: u64) -> Result<(), String> {
         if app.linked_library.originals.is_some() {
             return Err("originals are already being fetched or cleared".into());
         }
-        let library = companion(&app.session).ok_or("open Apple Photos first")?;
+        let library = linked(&app.session).ok_or("no linked library is open")?;
         let dir = fetched_dir(library);
         let probe = lightcraft_engine::cmd::reload::file_probe(&app.session).ok_or("files can't be read here")?;
-        let live = app.linked_library.live.as_ref().ok_or("Apple Photos is not being followed; choose Browse Apple Photos")?;
+        let live = app.linked_library.live.as_ref().ok_or(NOT_FOLLOWED)?;
         let cancel = Arc::new(AtomicBool::new(false));
         let fetches = !wanted.is_empty();
         if !live.fetch(Fetch { wanted, cancel: cancel.clone(), limit, dir, probe }) {
-            return Err("Apple Photos can't be reached; choose Browse Apple Photos to try again".into());
+            return Err(NOT_FOLLOWED.into());
         }
         let job = if fetches {
-            let row = app.session.activity.start("appleOriginals", crate::i18n::tr("Fetching originals"), Cancel::Flag(cancel.clone()));
+            let row = app.session.activity.start("linkedOriginals", crate::i18n::tr("Fetching originals"), Cancel::Flag(cancel.clone()));
             row.set_unit(Unit::Percent);
             Job::Fetch(row)
         } else {
@@ -306,7 +314,7 @@ mod imp {
         let Some((job, _)) = app.linked_library.originals.take() else { return };
         let size = crate::panels::notices::size_words(done.cached);
         if let Some((name, why)) = done.failed.first() {
-            log::warn!("Apple Photos: originals not fetched: {:?}", done.failed);
+            log::warn!("linked library: originals not fetched: {:?}", done.failed);
             let n = done.failed.len();
             let text = crate::i18n::tr_format!("Originals not fetched: {n}. {name}: {why}", n = n, name = name, why = why);
             app.toast_error(ctx, text);
@@ -319,16 +327,16 @@ mod imp {
         }
     }
 
-    /// Every frame: start or stop following Photos with the library, and apply what came.
+    /// Every frame: start or stop following the provider with the library, and apply what came.
     pub fn tick(app: &mut LightcraftApp, ctx: &egui::Context) {
         let library = app.session.library_generation();
-        if app.linked_library.library.is_none_or(|(l, _)| l != library) {
-            let dir = companion(&app.session).map(std::path::Path::to_path_buf);
+        if app.linked_library.library.as_ref().is_none_or(|(l, _)| *l != library) {
+            let dir = linked(&app.session).map(std::path::Path::to_path_buf);
             let live = &mut app.linked_library;
             live.stop();
             live.pictures.clear();
             live.places.borrow_mut().clear();
-            live.library = Some((library, dir.is_some()));
+            live.library = Some((library, dir.as_deref().map(name_of)));
             if let Some(dir) = dir
                 && let Err(e) = follow(app, ctx, &dir)
             {
@@ -368,18 +376,15 @@ mod imp {
     }
 
     fn follow(app: &mut LightcraftApp, ctx: &egui::Context, dir: &std::path::Path) -> Result<(), String> {
-        let (token, stand_ins) = (Followed::load(dir).token, smart::dir(dir));
-        let ctx = ctx.clone();
-        let wake: Box<dyn Fn() + Send + Sync> = Box::new(move || ctx.request_repaint_of(egui::ViewportId::ROOT));
-        let started = match &app.linked_library.start {
-            Some(start) => start(token, stand_ins, wake),
-            #[cfg(target_os = "macos")]
-            None => Live::start(photokit::open, token, stand_ins, wake),
-            #[cfg(not(target_os = "macos"))]
-            None => return preflight(),
+        let Some(provider) = provider_of(&app.session, dir) else {
+            return Err(crate::i18n::tr_format!("Photos from {name} can't be followed in this program", name = name(app)));
         };
-        app.linked_library.live = Some(started.map_err(|e| format!("Apple Photos: {e}"))?);
-        app.linked_library.syncing = Some(app.session.activity.start("photosLibrary", crate::i18n::tr("Reading Apple Photos"), Cancel::No));
+        let state = Followed::note(dir, &provider.info()).map_err(|e| e.to_string())?;
+        let ctx = ctx.clone();
+        let live = Live::start(provider, state.token, smart::dir(dir), move || ctx.request_repaint_of(egui::ViewportId::ROOT));
+        app.linked_library.live = Some(live.map_err(|e| e.to_string())?);
+        let row = crate::i18n::tr_format!("Reading {name}", name = name(app));
+        app.linked_library.syncing = Some(app.session.activity.start("linkedLibrary", &row, Cancel::No));
         Ok(())
     }
 
@@ -387,10 +392,16 @@ mod imp {
         match event {
             Event::Refused(why) => {
                 app.linked_library.stop();
-                app.toast_error(ctx, crate::i18n::tr_format!("Apple Photos can't be shown: {why}", why = why.to_string()));
+                let text = crate::i18n::tr_format!("{name} can't be shown: {why}", name = name(app), why = why);
+                app.toast_error(ctx, text);
+            }
+            Event::Trouble(why) => {
+                app.linked_library.syncing = None;
+                let text = crate::i18n::tr_format!("{name} can't be reached, and is asked again: {why}", name = name(app), why = why);
+                app.toast_error(ctx, text);
             }
             Event::Sync(batch) => {
-                if let Err(e) = app.session.apply_apple_photos(*batch) {
+                if let Err(e) = app.session.apply_linked(*batch) {
                     // the token was not kept: the next start finds what is missing
                     app.linked_library.stop();
                     app.toast_error(ctx, e.to_string());
@@ -403,7 +414,7 @@ mod imp {
                 }
             }
             Event::Place(asset, here) => {
-                let place = here.map_or(Place::Unknown, |here| if here { Place::OnThisMac } else { Place::Cloud });
+                let place = here.map_or(Place::Unknown, |here| if here { Place::Here } else { Place::Cloud });
                 // (an answer that comes after the original did is out of date)
                 if let Some(known) = app.linked_library.places.borrow_mut().get_mut(&asset).filter(|p| **p == Place::Unknown) {
                     *known = place;
@@ -411,7 +422,7 @@ mod imp {
             }
             Event::Original(asset, info) => {
                 app.linked_library.places.borrow_mut().insert(asset.clone(), Place::Fetched);
-                if let Err(e) = app.session.apply_apple_original(&asset, *info) {
+                if let Err(e) = app.session.apply_linked_original(&asset, *info) {
                     // stop there: a count of what was fetched must not take this message's place
                     if let Some((_, cancel)) = app.linked_library.originals.take() {
                         cancel.store(true, Ordering::Relaxed);
@@ -428,7 +439,7 @@ mod imp {
                 let Some((id, picture)) = app.linked_library.pictures.get_mut(&wanted.file) else { return };
                 let id = *id;
                 if app.session.catalog.photo(id).is_none() {
-                    // hidden in Photos meanwhile: nothing of it is kept
+                    // hidden by its owner meanwhile: nothing of it is kept
                     let _ = std::fs::remove_file(&wanted.file);
                     app.linked_library.pictures.remove(&wanted.file);
                     return;
@@ -446,14 +457,14 @@ mod imp {
                     Err(e) => {
                         *picture = Picture::Failed(std::time::Instant::now());
                         ctx.request_repaint_after(RETRY);
-                        log::warn!("Apple Photos: a picture could not be made: {e}");
+                        log::warn!("linked library: a picture could not be made: {e}");
                     }
                 }
             }
         }
     }
 
-    /// Where the original of `photo` is; asked the first time. `None`: not a photo of Apple Photos.
+    /// Where the original of `photo` is; asked the first time. `None`: not a photo of a linked library.
     fn place(app: &LightcraftApp, photo: &Photo) -> Option<Place> {
         if !is_open(app) {
             return None;
@@ -463,7 +474,7 @@ mod imp {
         if let Some(place) = places.get(&asset) {
             return Some(*place);
         }
-        let place = if fetched_path(companion(&app.session)?, photo)?.exists() {
+        let place = if fetched_path(linked(&app.session)?, photo)?.exists() {
             Place::Fetched
         } else {
             // (without the thread it is asked again once there is one)
@@ -474,22 +485,22 @@ mod imp {
         Some(place)
     }
 
-    /// Whether the original of `photo` is in iCloud and neither in Photos on this Mac nor fetched.
+    /// Whether the original of `photo` is only online, and not fetched either.
     pub fn only_in_cloud(app: &LightcraftApp, photo: &Photo) -> bool {
         place(app, photo) == Some(Place::Cloud)
     }
 
-    /// What the Info panel says of the original; `None`: not a photo of Apple Photos.
-    pub fn original_note(app: &LightcraftApp, photo: &Photo) -> Option<&'static str> {
+    /// What the Info panel says of the original; `None`: not a photo of a linked library.
+    pub fn original_note(app: &LightcraftApp, photo: &Photo) -> Option<String> {
         asset_of(photo).filter(|_| is_open(app))?;
         Some(match place(app, photo) {
-            Some(Place::Cloud) => super::IN_CLOUD,
-            Some(Place::Fetched) => "Original fetched from Apple Photos",
-            _ => "Original in Apple Photos",
+            Some(Place::Cloud) => crate::i18n::tr(super::IN_CLOUD).into(),
+            Some(Place::Fetched) => crate::i18n::tr_format!("Original fetched from {name}", name = name(app)),
+            _ => crate::i18n::tr_format!("Original in {name}", name = name(app)),
         })
     }
 
-    /// Whether photo `id` is an Apple Photos one whose picture is still to come: it is asked for,
+    /// Whether photo `id` is a linked library's whose picture is still to come: it is asked for,
     /// and there is nothing to render until it has.
     pub fn waits_for_picture(app: &mut LightcraftApp, id: PhotoId) -> bool {
         if app.linked_library.live.is_none() {

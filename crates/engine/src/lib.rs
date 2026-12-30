@@ -597,6 +597,8 @@ pub struct Session {
     /// Auto Sync: edits to the active photo also change the other selected photos (the settings
     /// that changed, nothing else).
     pub auto_sync: bool,
+    /// Programs and services whose photos a linked library can show ([`linked`]); the application registers them.
+    pub providers: Vec<std::sync::Arc<dyn linked::provider::Provider>>,
     /// The photos the running command left on their own profile because the profile it carried to them is made for
     /// another camera ([`Session::carried_onto`], [`Session::develop_op`]): Sync, Paste, Auto Sync and presets on a
     /// mixed-camera selection. [`Session::run_command`] reports how many as the command's `keptOwnProfile`: photos,
@@ -934,6 +936,7 @@ impl Session {
             library_generation: LIBRARY_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             crop_session: RandomState::new().hash_one(web_time::SystemTime::now()),
             auto_sync: false,
+            providers: Vec::new(),
             kept_own_profile: Default::default(),
             names_wb: false,
             catalog: Catalog::new(),

@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 use std::ffi::{CStr, OsStr};
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,6 +21,7 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use block2::RcBlock;
+use lightcraft_provider::{Album, Asset, Changes, FetchError, PhotoLibrary};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{ClassType, msg_send, sel};
@@ -38,7 +40,7 @@ use objc2_photos::{
 };
 
 use crate::guard::{Account, Host};
-use crate::{Access, Album, Asset, Changes, FetchError, PhotosLibrary, PictureError, pair};
+use crate::{Access, PhotosLibrary, pair};
 
 /// How long to wait for the user to answer the permission prompt.
 const PROMPT_WAIT: Duration = Duration::from_secs(600);
@@ -426,12 +428,37 @@ impl PhotosLibrary for PhotoKit {
         autoreleasepool(|_| each(&all_assets(), start, limit).iter().map(|a| describe(a)).collect())
     }
 
-    fn asset_ids(&self) -> Vec<String> {
-        autoreleasepool(|_| each(&all_assets(), 0, usize::MAX).iter().map(|a| local_id(a)).collect())
+    fn create_album(&mut self, title: &str) -> Result<String, String> {
+        let made = Arc::new(Mutex::new(None));
+        let (slot, title) = (made.clone(), NSString::from_str(title));
+        let change = RcBlock::new(move || {
+            // SAFETY: called inside a change block, as PhotoKit requires; it takes an NSString, and
+            // the placeholder it returns is non-null.
+            let id = unsafe {
+                let request = PHAssetCollectionChangeRequest::creationRequestForAssetCollectionWithTitle(&title);
+                local_id(&request.placeholderForCreatedAssetCollection())
+            };
+            *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(id);
+        });
+        // SAFETY: the block takes and returns nothing, as declared. The call returns after the block
+        // has run, and everything the block uses is owned by it.
+        unsafe { PHPhotoLibrary::sharedPhotoLibrary().performChangesAndWait_error(RcBlock::as_ptr(&change)) }
+            .map_err(|e| e.localizedDescription().to_string())?;
+        made.lock().unwrap_or_else(PoisonError::into_inner).take().ok_or_else(|| "no album was made".to_owned())
+    }
+}
+
+impl PhotoLibrary for PhotoKit {
+    fn asset_ids(&self) -> Result<Vec<String>, String> {
+        Ok(autoreleasepool(|_| each(&all_assets(), 0, usize::MAX).iter().map(|a| local_id(a)).collect()))
     }
 
-    fn favourites(&self) -> Vec<String> {
-        autoreleasepool(|_| {
+    fn assets_by_id(&self, ids: &[String]) -> Result<Vec<Asset>, String> {
+        Ok(autoreleasepool(|_| assets_named(ids).iter().map(|a| describe(a)).collect()))
+    }
+
+    fn favourites(&self) -> Result<Option<Vec<String>>, String> {
+        Ok(Some(autoreleasepool(|_| {
             // SAFETY: class methods taking declared enum values or a collection, and optional options.
             // Without options, hidden assets are left out.
             let found = unsafe {
@@ -445,25 +472,21 @@ impl PhotosLibrary for PhotoKit {
             // SAFETY: as above.
             let assets = unsafe { PHAsset::fetchAssetsInAssetCollection_options(&album, None) };
             each(&assets, 0, usize::MAX).iter().map(|a| local_id(a)).collect()
-        })
+        })))
     }
 
-    fn assets_by_id(&self, ids: &[String]) -> Vec<Asset> {
-        autoreleasepool(|_| assets_named(ids).iter().map(|a| describe(a)).collect())
-    }
-
-    fn albums(&self) -> Vec<Album> {
-        autoreleasepool(|_| {
+    fn albums(&self) -> Result<Vec<Album>, String> {
+        Ok(autoreleasepool(|_| {
             let mut out = Vec::new();
             // SAFETY: a class method taking optional fetch options.
             let top = unsafe { PHCollection::fetchTopLevelUserCollectionsWithOptions(None) };
             list_albums(&top, None, 0, &mut out);
             out
-        })
+        }))
     }
 
-    fn album_assets(&self, album: &str) -> Vec<String> {
-        autoreleasepool(|_| {
+    fn album_assets(&self, album: &str) -> Result<Vec<String>, String> {
+        Ok(autoreleasepool(|_| {
             let ids = NSArray::from_retained_slice(&[NSString::from_str(album)]);
             // SAFETY: class methods taking an array of NSString identifiers or a collection, and
             // optional options.
@@ -472,7 +495,7 @@ impl PhotosLibrary for PhotoKit {
             // SAFETY: as above.
             let assets = unsafe { PHAsset::fetchAssetsInAssetCollection_options(&album, None) };
             each(&assets, 0, usize::MAX).iter().map(|a| local_id(a)).collect()
-        })
+        }))
     }
 
     fn change_token(&self) -> Result<Vec<u8>, String> {
@@ -488,14 +511,14 @@ impl PhotosLibrary for PhotoKit {
         })
     }
 
-    fn changes_since(&self, token: &[u8]) -> Option<Changes> {
+    fn changes_since(&self, token: &[u8]) -> Result<Option<Changes>, String> {
         // every failure means the same to the caller: list everything again
-        autoreleasepool(|_| changes(token).ok())
+        Ok(autoreleasepool(|_| changes(token).ok()))
     }
 
-    fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, PictureError> {
+    fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, String> {
         autoreleasepool(|_| {
-            let asset = assets_named(&[id.to_owned()]).into_iter().next().ok_or(PictureError::NotFound)?;
+            let asset = assets_named(&[id.to_owned()]).into_iter().next().ok_or("the photo is no longer there")?;
             // SAFETY: `new` makes default options and the setters take bools and declared enum values.
             // Synchronous: the handler is called once, before the request returns.
             let options = unsafe {
@@ -534,7 +557,7 @@ impl PhotosLibrary for PhotoKit {
                     &handler,
                 );
             }
-            rx.try_recv().unwrap_or_else(|_| Err("no answer".to_owned())).map_err(PictureError::Failed)
+            rx.try_recv().unwrap_or_else(|_| Err("no answer".to_owned()))
         })
     }
 
@@ -550,31 +573,15 @@ impl PhotosLibrary for PhotoKit {
         })
     }
 
-    fn fetch_original(&self, id: &str, out: &mut dyn Write, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<u64, FetchError> {
+    fn fetch_original(&self, id: &str, to: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<(), FetchError> {
         autoreleasepool(|_| {
+            let failed = |e: std::io::Error| FetchError::Write(e.to_string());
             let asset = assets_named(&[id.to_owned()]).into_iter().next().ok_or(FetchError::NotFound)?;
             let (main, raw) = originals(&asset);
             let resource = raw.or(main).ok_or_else(|| FetchError::Failed("it has none".into()))?;
-            download(&resource, true, out, cancel, progress)
+            let mut out = std::io::BufWriter::new(std::fs::File::create(to).map_err(failed)?);
+            download(&resource, true, &mut out, cancel, progress)?;
+            out.flush().map_err(failed)
         })
-    }
-
-    fn create_album(&mut self, title: &str) -> Result<String, String> {
-        let made = Arc::new(Mutex::new(None));
-        let (slot, title) = (made.clone(), NSString::from_str(title));
-        let change = RcBlock::new(move || {
-            // SAFETY: called inside a change block, as PhotoKit requires; it takes an NSString, and
-            // the placeholder it returns is non-null.
-            let id = unsafe {
-                let request = PHAssetCollectionChangeRequest::creationRequestForAssetCollectionWithTitle(&title);
-                local_id(&request.placeholderForCreatedAssetCollection())
-            };
-            *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(id);
-        });
-        // SAFETY: the block takes and returns nothing, as declared. The call returns after the block
-        // has run, and everything the block uses is owned by it.
-        unsafe { PHPhotoLibrary::sharedPhotoLibrary().performChangesAndWait_error(RcBlock::as_ptr(&change)) }
-            .map_err(|e| e.localizedDescription().to_string())?;
-        made.lock().unwrap_or_else(PoisonError::into_inner).take().ok_or_else(|| "no album was made".to_owned())
     }
 }

@@ -1,7 +1,7 @@
 # Design proposal: photo providers and linked libraries
 
-Status: **proposal, 2026-12-30. No code has been changed.** It makes the Apple Photos hooks general, so that the Apple
-part can become an extension later and the rest can be offered upstream.
+Status: **approved and built, 2026-12-30.** It makes the Apple Photos hooks general, so that the Apple part can become an
+extension later and the rest can be offered upstream. Section 10 says what was built differently.
 
 ## 1. Idea
 
@@ -114,3 +114,31 @@ been examined, and is not part of this work.
 | 2 | Neutral names in menus and commands? | Yes, as in section 4 |
 | 3 | Make the test library again instead of converting it? | Yes. Conversion code would serve one test library |
 | 4 | Build a helper process now? | No. Wait for upstream's native host |
+
+## 10. As built
+
+Asked for on approval: the interface must also suit a photo library that is a service on the network. No such provider
+has been built. What that asks of the interface, and how it is met:
+
+| Need | In the interface |
+|---|---|
+| The network fails | Every call that asks returns an error, never an empty list. The records stay, the user is told once, and the wait before the next try doubles, up to 5 minutes |
+| Only a chosen part is shared | A provider lists what it has access to. Nothing assumes that it is everything |
+| No change history | `changes_since` may answer "not known", which lists everything again. The token can be made from a count and a time |
+| Asking often costs | Each provider sets how often it is asked |
+| Signing in | `open()` may wait for the person. It runs on a thread of its own |
+| Links that expire | The interface has none. A provider makes a new one for each picture or original |
+| No favourites, ratings or hidden photos | They can be left out |
+
+A provider on the network would still need work that Apple Photos doesn't: signing in, keeping the sign-in safe, and
+pictures fetched several at a time. Now they come one at a time.
+
+Other differences from the proposal:
+
+- Providers are registered on the engine's `Session`, so `linkedLibrary.status` can list them.
+- The marks and texts say "online" instead of "iCloud".
+- Steps 1, 2 and 4 are one commit, after one with the new names alone. The calls changed shape while they moved, so a
+  separate move would not have compiled.
+- `linkedLibrary.status` in the CLI lists no providers, since only the desktop application registers any. Before, it said
+  why Apple Photos could not be opened.
+- `cargo xtask layers` fails if the engine or the window depends on `photokit`.

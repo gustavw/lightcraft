@@ -21,8 +21,7 @@ Questions a maintainer has to answer:
    calls Apple's ImageCaptureCore.
 3. Is a companion library of records the right shape? It needs no change to the catalog format.
 
-Our commands are named `photosLibrary.*`, because #7368 uses `applePhotos.*` and has an `applePhotos.status` that means
-something else.
+Our commands are named `linkedLibrary.*`. #7368 uses `applePhotos.*`, so the two don't collide.
 
 ## 2. What stays in the fork
 
@@ -38,12 +37,13 @@ something else.
 
 Each starts from upstream's `main`, not from `release`, and is written as new commits, not as this branch's history.
 
-1. **PhotoKit crate, reading only.** `crates/photokit` with the stand-in library, `xtask` layers and roots, `AGENTS.md`,
-   the usage description and entitlement in `packaging/macos`, and attribution. Best agreed with vmax77 and
-   manueldeprada first, so there is one crate.
-2. **Follow Apple Photos into a companion library.** `crates/engine/src/apple_photos_live/` without the cache, the
-   allowed commands, `photosLibrary.status`, and browsing in the window.
-3. **Fetch originals.** The cache, the two commands, the cloud mark and the Info line.
+1. **Linked libraries.** `crates/provider`, `crates/engine/src/linked/`, the window part and the hooks. It has no Apple
+   code and no `unsafe`, so it doesn't wait for the PhotoKit question.
+2. **Apple Photos as a provider.** `crates/photokit`, `xtask` roots, `AGENTS.md`, the usage description and entitlement in
+   `packaging/macos`, and attribution. Best agreed with vmax77 and manueldeprada first, so there is one crate.
+
+Both should be shown together: a general interface without a real user is hard to judge. If the first is too large to
+review, fetching originals can be a third.
 
 A trial merge of this branch with `main` on 2026-12-30 (2,052 commits ahead of `release`) had two conflicts, both in the
 list of crates that may use `unsafe`: `AGENTS.md` and `xtask/src/roots.rs`. It was not compiled.
@@ -52,8 +52,7 @@ list of crates that may use `unsafe`: `AGENTS.md` and `xtask/src/roots.rs`. It w
 
 - [ ] An answer to section 1, and a claim on the part we take.
 - [ ] Replace the test guard (section 2).
-- [ ] Decide names. The menu says "Browse Apple Photos", which names the source, as the existing "Add to Apple Photos"
-      does. Record the name check in `docs/feature-names.md` and in the pull request.
+- [ ] Record the names: "Browse Another Photo Library" is ours, and a provider's own name appears only as its entry. Record the name check in `docs/feature-names.md` and in the pull request.
 - [ ] Describe the commands in `docs/control-protocol.md`, `docs/mcp.md` and `docs/apple-photos.md`.
 - [ ] Rows in `docs/parity-checklist.md` and `docs/whats-new.md`. The fork leaves these alone to avoid conflicts.
 - [ ] Record `objc2-photos` and the other new bindings in `assets/ATTRIBUTION.md` (used under MIT).
@@ -63,7 +62,7 @@ list of crates that may use `unsafe`: `AGENTS.md` and `xtask/src/roots.rs`. It w
 - [ ] `cargo xtask ci`, the wasm check, and Windows and Linux builds.
 - [ ] Test with iCloud Photos on. Nothing with iCloud has run against the real service.
 
-## 5. Draft description, pull request 2
+## 5. Draft description, both together
 
 > Browse the Mac's Photos library in LightCraft without copying it in.
 >
@@ -73,7 +72,7 @@ list of crates that may use `unsafe`: `AGENTS.md` and `xtask/src/roots.rs`. It w
 >
 > **What changed**
 >
-> - File > Browse Apple Photos opens a library that holds a record per photo. Photos, albums, favourites, ratings,
+> - File > Browse Another Photo Library > Apple Photos opens a library that holds a record per photo. Photos, albums, favourites, ratings,
 >   captions and keywords follow Apple Photos while it is open.
 > - Pictures come from Photos when they are shown. No original is copied.
 > - Commands that would need the original, or change files, are refused with a reason. New commands are refused until
@@ -84,7 +83,7 @@ list of crates that may use `unsafe`: `AGENTS.md` and `xtask/src/roots.rs`. It w
 >
 > **Accessibility.** To be filled in from the check in section 4.
 >
-> **Tests.** `crates/engine/src/apple_photos_live/tests.rs` and `crates/ui-egui/src/tests/photos_live.rs`, on a stand-in
-> library.
+> **Tests.** `crates/engine/src/linked/tests.rs` and `crates/ui-egui/src/tests/linked_library.rs`, on a stand-in
+> provider.
 >
 > **Verification.** To be filled in with what ran on the final commit, and what did not.

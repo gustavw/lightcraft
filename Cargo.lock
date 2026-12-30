@@ -5712,6 +5712,7 @@ dependencies = [
  "egui",
  "lightcraft-codecs",
  "lightcraft-engine",
+ "lightcraft-photokit",
  "lightcraft-raster",
  "lightcraft-sysmem",
  "lightcraft-testkit",
@@ -5900,9 +5901,9 @@ dependencies = [
  "lightcraft-lensdb",
  "lightcraft-merge",
  "lightcraft-meta",
- "lightcraft-photokit",
  "lightcraft-pipeline",
  "lightcraft-preview",
+ "lightcraft-provider",
  "lightcraft-raster",
  "lightcraft-raw",
  "lightcraft-scenes",
@@ -6072,6 +6073,7 @@ version = "0.24.0"
 dependencies = [
  "block2 0.6.2",
  "libc",
+ "lightcraft-provider",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
@@ -6120,6 +6122,10 @@ dependencies = [
  "log",
  "siphasher",
 ]
+
+[[package]]
+name = "lightcraft-provider"
+version = "0.24.0"
 
 [[package]]
 name = "lightcraft-raster"
@@ -6223,9 +6229,9 @@ dependencies = [
  "lightcraft-gpu",
  "lightcraft-merge",
  "lightcraft-meta",
- "lightcraft-photokit",
  "lightcraft-pipeline",
  "lightcraft-preview",
+ "lightcraft-provider",
  "lightcraft-raster",
  "lightcraft-raw",
  "lightcraft-slideshow",

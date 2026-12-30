@@ -1,13 +1,12 @@
-//! Apple Photos in the window, on a stand-in library.
+//! A linked library in the window, on a stand-in provider.
 
 use std::path::PathBuf;
 use std::time::Duration;
 
 use lightcraft_engine::Session;
-use lightcraft_engine::linked::LIBRARY_NAME;
-use lightcraft_engine::linked::worker::Live;
-use lightcraft_photokit::Library;
-use lightcraft_photokit::standin::{Cloud, Shared, TestAccount};
+use lightcraft_engine::linked::folder_name;
+use lightcraft_provider::Provider;
+use lightcraft_provider::standin::{Cloud, NAME, Shared};
 use serde_json::json;
 
 use crate::headless::Headless;
@@ -27,16 +26,15 @@ fn picture() -> Vec<u8> {
     lightcraft_codecs::encode_png(&lightcraft_codecs::EncodeImage::rgba8(&image), &Default::default()).unwrap()
 }
 
-/// The app on a new companion library, whose Photos hold three photos: the last has no picture.
+/// The app on a new linked library, whose provider holds three photos: the last has no picture.
 fn app(name: &str) -> (Dir, Shared, Headless) {
     let dir = std::env::temp_dir().join(format!("lc-ui-linked-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let host = TestAccount(dir.clone());
-    let photos = Shared::registered(&host);
+    let photos = Shared::default();
     photos.edit(|l| {
         for name in ["a.jpg", "b.RW2", "c.RW2"] {
-            l.add(name, b"", Cloud::OnThisMac);
+            l.add(name, b"", Cloud::Here);
         }
         l.items[0].picture = picture();
         l.items[1].picture = picture();
@@ -44,13 +42,9 @@ fn app(name: &str) -> (Dir, Shared, Headless) {
     let mut session = Session::new().with_fs();
     session.open_library(dir.join("own"), false).unwrap();
     let mut app = LightcraftApp::new(session, Services::default());
-    let library = photos.clone();
-    app.linked_library.start = Some(Box::new(move |token, stand_ins, wake| {
-        let (host, library) = (host.clone(), library.clone());
-        Live::start(move || Library::open(&host, || library), token, stand_ins, wake)
-    }));
+    app.session.providers.push(std::sync::Arc::new(photos.clone()));
     let mut h = Headless::new(app, [1200.0, 800.0], 1.0);
-    h.app.run("app.openLibrary", json!({"path": dir.join(LIBRARY_NAME).to_string_lossy()})).unwrap();
+    h.app.run("app.openLibrary", json!({"path": dir.join(folder_name(&photos.info())).to_string_lossy()})).unwrap();
     (Dir(dir), photos, h)
 }
 
@@ -59,7 +53,7 @@ fn pictures(h: &Headless) -> usize {
 }
 
 #[test]
-fn the_grid_shows_the_pictures_photos_gives() {
+fn the_grid_shows_the_pictures_the_provider_gives() {
     let (_dir, photos, mut h) = app("grid");
     assert!(h.step_until(Duration::from_secs(20), |h| pictures(h) == 2), "{} pictures", pictures(&h));
     assert_eq!(h.app.session.catalog.photos().count(), 3);
@@ -69,7 +63,7 @@ fn the_grid_shows_the_pictures_photos_gives() {
 
     // taken in while the window is open
     photos.edit(|l| {
-        l.add("d.jpg", b"", Cloud::OnThisMac);
+        l.add("d.jpg", b"", Cloud::Here);
         l.items[3].picture = picture();
     });
     assert!(h.step_until(Duration::from_secs(20), |h| pictures(h) == 3), "{} pictures", pictures(&h));
@@ -86,10 +80,10 @@ fn the_grid_shows_the_pictures_photos_gives() {
 #[test]
 fn a_refusal_is_said_and_shows_nothing() {
     let (dir, photos, mut h) = app("refusal");
-    photos.edit(|l| l.albums.clear());
+    photos.edit(|l| l.swapped = true);
     assert!(h.step_until(Duration::from_secs(20), |h| h.app.ui.toast.is_some()));
     let text = h.app.ui.toast.as_ref().map(|t| t.0.clone()).unwrap_or_default();
-    assert!(text.contains("Apple Photos"), "{text}");
+    assert!(text.contains(NAME), "{text}");
     assert_eq!(h.app.session.catalog.photos().count(), 0);
     drop(dir);
 }
@@ -124,7 +118,7 @@ fn fetched_originals_give_their_metadata_and_can_be_cleared() {
     let own = dir.0.join("own");
     h.app.run("app.openLibrary", json!({"path": own.to_string_lossy()})).unwrap();
     h.step();
-    assert!(h.app.run(crate::linked_library::FETCH, json!({})).is_err(), "only for Apple Photos");
+    assert!(h.app.run(crate::linked_library::FETCH, json!({})).is_err(), "only for a linked library");
 }
 
 #[test]
@@ -153,7 +147,7 @@ fn the_info_panel_follows_a_fetch() {
 }
 
 #[test]
-fn an_original_only_in_icloud_is_marked_until_it_is_fetched() {
+fn an_original_only_online_is_marked_until_it_is_fetched() {
     let (_dir, photos, mut h) = app("cloud");
     photos.edit(|l| {
         l.items[1].original = picture();
@@ -171,7 +165,7 @@ fn an_original_only_in_icloud_is_marked_until_it_is_fetched() {
     assert!(!marked(&h).is_empty() && marked(&h).iter().all(|w| w.ends_with(&format!(":{id}"))), "that photo only: {:?}", marked(&h));
 
     h.app.run(crate::linked_library::FETCH, json!({})).unwrap();
-    assert!(h.step_until(wait, |h| says(h, "Original fetched from Apple Photos") && marked(h).is_empty()), "{:?}", marked(&h));
+    assert!(h.step_until(wait, |h| says(h, &format!("Original fetched from {NAME}")) && marked(h).is_empty()), "{:?}", marked(&h));
     assert!(h.step_until(wait, |h| h.app.ui.toast.is_some()), "the fetch has ended");
     h.app.run(crate::linked_library::CLEAR, json!({})).unwrap();
     assert!(h.step_until(wait, |h| !marked(h).is_empty()), "the copy is gone, so it is marked again");
@@ -196,7 +190,7 @@ fn what_would_use_the_stand_in_or_add_files_is_refused() {
         ("photo.addedNextYear", json!({})),
     ] {
         let why = h.app.run(id, p).expect_err(id);
-        assert!(why.contains("Apple Photos"), "{id}: {why}");
+        assert!(why.contains(NAME), "{id}: {why}");
     }
     assert!(!out.exists() && h.app.ui.dialog.is_none());
     let dropped = dir.0.join("dropped.png");
@@ -226,7 +220,7 @@ fn a_picture_that_failed_is_asked_for_again() {
 }
 
 #[test]
-fn a_fetched_original_that_cannot_be_read_is_not_said_to_be_in_icloud() {
+fn a_fetched_original_that_cannot_be_read_is_not_said_to_be_online() {
     let (_dir, photos, mut h) = app("unreadable");
     photos.edit(|l| (l.items[1].original, l.items[1].cloud) = (b"not a photo".to_vec(), Cloud::Downloads));
     let wait = Duration::from_secs(20);
@@ -236,5 +230,40 @@ fn a_fetched_original_that_cannot_be_read_is_not_said_to_be_in_icloud() {
     h.app.run(crate::linked_library::FETCH, json!({"ids": [photo.id.0]})).unwrap();
     assert!(h.step_until(wait, |h| h.app.ui.toast.is_some()));
     assert!(h.app.ui.toast.as_ref().unwrap().0.contains("b.RW2"));
-    assert_eq!(crate::linked_library::original_note(&h.app, &photo), Some("Original fetched from Apple Photos"));
+    assert_eq!(crate::linked_library::original_note(&h.app, &photo), Some(format!("Original fetched from {NAME}")));
+}
+
+#[test]
+fn the_file_menu_lists_the_providers_there_are() {
+    use crate::menubar::{MenuNode, menu_bar};
+    let listed = |app: &LightcraftApp| {
+        menu_bar(app).into_iter().flat_map(|(_, nodes)| nodes).find_map(|n| match n {
+            MenuNode::Submenu { label, children, .. } if label == crate::linked_library::MENU => Some(children.len()),
+            _ => None,
+        })
+    };
+    let (_dir, _photos, h) = app("menu");
+    assert_eq!(listed(&h.app), Some(1));
+    assert_eq!(listed(&LightcraftApp::new(Session::new(), Services::default())), None, "nothing to browse");
+}
+
+#[test]
+fn a_command_right_after_the_library_opens_is_refused_too() {
+    let (_dir, _photos, mut h) = app("at-once");
+    assert!(h.app.run("app.export", json!({})).is_err_and(|e| e.contains(NAME)));
+}
+
+#[test]
+fn a_provider_that_cannot_be_reached_is_said_and_its_photos_stay() {
+    let (_dir, photos, mut h) = app("trouble");
+    let wait = Duration::from_secs(20);
+    assert!(h.step_until(wait, |h| h.app.session.catalog.photos().count() == 3));
+    photos.edit(|l| l.down = Some("no network".into()));
+    assert!(h.step_until(wait, |h| h.app.ui.toast.as_ref().is_some_and(|t| t.0.contains("no network") && t.0.contains(NAME))));
+    assert_eq!(h.app.session.catalog.photos().filter(|p| !p.deleted).count(), 3);
+    photos.edit(|l| {
+        l.down = None;
+        l.add("d.jpg", b"", Cloud::Here);
+    });
+    assert!(h.step_until(wait, |h| h.app.session.catalog.photos().count() == 4), "followed again by itself");
 }

@@ -39,7 +39,7 @@ pub const TABLE: &[(&str, Class)] = &[
     ("raster", Class::Layer(0)),
     ("sysmem", Class::Layer(0)),
     ("wincolor", Class::Layer(0)),
-    ("photokit", Class::Layer(0)),
+    ("provider", Class::Standalone),
     ("fetch", Class::Layer(0)),
     ("denoise-core", Class::Layer(1)),
     ("denoise", Class::Layer(1)),
@@ -64,6 +64,8 @@ pub const TABLE: &[(&str, Class)] = &[
     ("engine", Class::Layer(4)),
     ("ui-egui", Class::Layer(5)),
     ("mcp", Class::Layer(5)),
+    // a photo provider: only an app may name one
+    ("photokit", Class::Layer(5)),
     ("testkit", Class::Testkit),
     // L6 apps and tooling
     ("lightcraft", Class::Exempt),

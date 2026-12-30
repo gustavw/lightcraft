@@ -276,7 +276,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // {theme: charcoal | midnight | silver | paper}: pick a theme and fix the mode to its family.
     ("view.theme", "Theme", None, ""),
     ("dialog.allMetadata", "All Metadata…", None, "Photo>Metadata"),
-    // {ids?}: copy the selected photos' originals out of Apple Photos, to read their metadata
+    // {ids?}: copy the selected photos' originals from the linked library's provider, to read their metadata
     (crate::linked_library::FETCH, "Fetch Originals", None, "Photo>Metadata"),
     // {limit?}: delete the copies; with `limit`, only bring them within that many bytes, now and from here on
     (crate::linked_library::CLEAR, "Clear Fetched Originals", None, "File"),
@@ -335,7 +335,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ("app.settings", "Settings…", Some("Cmd+,"), "Edit"),
     ("app.newLibrary", "New Library…", None, "File"),
     ("app.openLibrary", "Open Library…", Some("Cmd+O"), "File"),
-    (crate::linked_library::OPEN, "Browse Apple Photos", None, "File"),
+    // {provider?}: open the linked library of a provider; File ▸ Browse Another Photo Library lists them
+    (crate::linked_library::OPEN, "Browse Another Photo Library", None, ""),
     ("app.recentLibraries", "Recent Libraries", None, ""),
     ("app.clearRecentLibraries", "Clear Recent Libraries", None, ""),
     // Settings ▸ Display

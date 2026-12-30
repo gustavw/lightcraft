@@ -1,0 +1,228 @@
+//! An in-memory provider with simulated download states. It says how LightCraft behaves, never how
+//! a real provider does.
+
+use std::io::Write;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use crate::{Album, Asset, Changes, FetchError, Info, PhotoLibrary, Provider};
+
+/// Where an original is, and what happens when it is asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cloud {
+    Here,
+    Downloads,
+    /// The computer is offline.
+    Offline,
+    /// The connection drops after this many bytes.
+    DropsAfter(usize),
+}
+
+#[derive(Clone, Debug)]
+pub struct Item {
+    pub asset: Asset,
+    pub original: Vec<u8>,
+    pub cloud: Cloud,
+    /// What [`PhotoLibrary::picture`] gives; empty: none.
+    pub picture: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct StandIn {
+    pub items: Vec<Item>,
+    pub albums: Vec<Album>,
+    /// Asset identifiers by album.
+    pub members: Vec<(String, Vec<String>)>,
+    /// What happened, one entry per change; a change token is a position in it.
+    pub history: Vec<Changes>,
+    /// Every question fails with this reason, as when the network is gone.
+    pub down: Option<String>,
+    /// It is no longer the library that was opened.
+    pub swapped: bool,
+    /// Tokens before this position have expired.
+    pub expired_before: usize,
+}
+
+/// How many parts an original arrives in.
+const PARTS: usize = 4;
+
+impl StandIn {
+    /// A new asset, newer than those before it.
+    pub fn add(&mut self, file_name: &str, original: &[u8], cloud: Cloud) -> String {
+        let n = self.items.len();
+        let id = format!("STANDIN-{n:04}/L0/001");
+        let at = Some(1_700_000_000.0 + n as f64);
+        let asset = Asset { id: id.clone(), file_name: file_name.to_owned(), width: 60, height: 40, created: at, modified: at, ..Asset::default() };
+        self.items.push(Item { asset, original: original.to_vec(), cloud, picture: Vec::new() });
+        self.history.push(Changes { changed: vec![id.clone()], ..Changes::default() });
+        id
+    }
+
+    /// Another app or device changes the asset, or gives it new metadata with `edit`.
+    pub fn change_elsewhere(&mut self, id: &str, edit: impl Fn(&mut Asset)) {
+        for item in self.items.iter_mut().filter(|i| i.asset.id == id) {
+            item.asset.modified = item.asset.modified.map(|m| m + 1.0);
+            edit(&mut item.asset);
+        }
+        self.history.push(Changes { changed: vec![id.to_owned()], ..Changes::default() });
+    }
+
+    /// Another app or device deletes the asset.
+    pub fn delete_elsewhere(&mut self, id: &str) {
+        self.items.retain(|i| i.asset.id != id);
+        self.members.iter_mut().for_each(|(_, m)| m.retain(|a| a != id));
+        self.history.push(Changes { deleted: vec![id.to_owned()], ..Changes::default() });
+    }
+
+    /// Another app replaces every album and folder.
+    pub fn set_albums(&mut self, albums: Vec<(Album, Vec<String>)>) {
+        self.members = albums.iter().map(|(a, m)| (a.id.clone(), m.clone())).collect();
+        self.albums = albums.into_iter().map(|(a, _)| a).collect();
+        self.history.push(Changes { albums: true, ..Changes::default() });
+    }
+}
+
+impl StandIn {
+    fn up(&self) -> Result<(), String> {
+        self.down.clone().map_or(Ok(()), Err)
+    }
+}
+
+impl PhotoLibrary for StandIn {
+    fn check(&self) -> Result<(), String> {
+        if self.swapped { Err("another library is open".into()) } else { Ok(()) }
+    }
+    fn asset_ids(&self) -> Result<Vec<String>, String> {
+        self.up()?;
+        Ok(self.items.iter().rev().map(|i| i.asset.id.clone()).collect())
+    }
+    fn assets_by_id(&self, ids: &[String]) -> Result<Vec<Asset>, String> {
+        self.up()?;
+        Ok(self.items.iter().rev().filter(|i| ids.contains(&i.asset.id)).map(|i| i.asset.clone()).collect())
+    }
+    fn favourites(&self) -> Result<Option<Vec<String>>, String> {
+        self.up()?;
+        Ok(Some(self.items.iter().filter(|i| i.asset.favourite && !i.asset.hidden).map(|i| i.asset.id.clone()).collect()))
+    }
+    fn albums(&self) -> Result<Vec<Album>, String> {
+        self.up()?;
+        Ok(self.albums.clone())
+    }
+    fn album_assets(&self, album: &str) -> Result<Vec<String>, String> {
+        self.up()?;
+        Ok(self.members.iter().find(|(a, _)| a == album).map(|(_, m)| m.clone()).unwrap_or_default())
+    }
+    fn change_token(&self) -> Result<Vec<u8>, String> {
+        self.up()?;
+        Ok(self.history.len().to_string().into_bytes())
+    }
+    fn changes_since(&self, token: &[u8]) -> Result<Option<Changes>, String> {
+        self.up()?;
+        let at = std::str::from_utf8(token).ok().and_then(|t| t.parse::<usize>().ok()).filter(|at| *at >= self.expired_before);
+        Ok(at.and_then(|at| self.history.get(at..)).map(|new| Changes {
+            changed: new.iter().flat_map(|c| c.changed.clone()).collect(),
+            deleted: new.iter().flat_map(|c| c.deleted.clone()).collect(),
+            albums: new.iter().any(|c| c.albums),
+        }))
+    }
+    fn picture(&self, id: &str, _long_edge: u32) -> Result<Vec<u8>, String> {
+        self.up()?;
+        let item = self.items.iter().find(|i| i.asset.id == id).ok_or("not found")?;
+        match item.cloud {
+            Cloud::Offline => Err("offline".into()),
+            _ if item.picture.is_empty() => Err("no picture".into()),
+            _ => Ok(item.picture.clone()),
+        }
+    }
+    fn original_here(&self, id: &str) -> Option<bool> {
+        self.items.iter().find(|i| i.asset.id == id).map(|i| i.cloud == Cloud::Here)
+    }
+    fn fetch_original(&self, id: &str, to: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<(), FetchError> {
+        let failed = |e: std::io::Error| FetchError::Write(e.to_string());
+        let item = self.items.iter().find(|i| i.asset.id == id).ok_or(FetchError::NotFound)?;
+        let drops = match item.cloud {
+            Cloud::Here | Cloud::Downloads => usize::MAX,
+            Cloud::Offline => return Err(FetchError::Offline),
+            Cloud::DropsAfter(n) => n,
+        };
+        let mut out = std::fs::File::create(to).map_err(failed)?;
+        let mut got = 0;
+        for part in item.original.chunks(item.original.len().div_ceil(PARTS).max(1)) {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(FetchError::Cancelled);
+            }
+            if got >= drops {
+                return Err(FetchError::Interrupted);
+            }
+            out.write_all(part).map_err(failed)?;
+            got += part.len();
+            progress(got as f64 / item.original.len() as f64);
+        }
+        Ok(())
+    }
+}
+
+/// A stand-in library that a test goes on changing, as another app would, while LightCraft has it.
+/// It is its own provider.
+#[derive(Clone, Default)]
+pub struct Shared(Arc<Mutex<StandIn>>);
+
+/// The stand-in provider's name.
+pub const NAME: &str = "Photo Shelf";
+
+impl Shared {
+    pub fn edit<T>(&self, f: impl FnOnce(&mut StandIn) -> T) -> T {
+        f(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+impl Provider for Shared {
+    fn info(&self) -> Info {
+        Info { id: "photo-shelf".into(), name: NAME.into(), follow_every: Duration::from_millis(500) }
+    }
+    fn available(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn open(&self) -> Result<Box<dyn PhotoLibrary>, String> {
+        self.edit(|l| l.check())?;
+        Ok(Box::new(self.clone()))
+    }
+}
+
+impl PhotoLibrary for Shared {
+    fn check(&self) -> Result<(), String> {
+        self.edit(|l| l.check())
+    }
+    fn asset_ids(&self) -> Result<Vec<String>, String> {
+        self.edit(|l| l.asset_ids())
+    }
+    fn assets_by_id(&self, ids: &[String]) -> Result<Vec<Asset>, String> {
+        self.edit(|l| l.assets_by_id(ids))
+    }
+    fn favourites(&self) -> Result<Option<Vec<String>>, String> {
+        self.edit(|l| l.favourites())
+    }
+    fn albums(&self) -> Result<Vec<Album>, String> {
+        self.edit(|l| l.albums())
+    }
+    fn album_assets(&self, album: &str) -> Result<Vec<String>, String> {
+        self.edit(|l| l.album_assets(album))
+    }
+    fn change_token(&self) -> Result<Vec<u8>, String> {
+        self.edit(|l| l.change_token())
+    }
+    fn changes_since(&self, token: &[u8]) -> Result<Option<Changes>, String> {
+        self.edit(|l| l.changes_since(token))
+    }
+    fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, String> {
+        self.edit(|l| l.picture(id, long_edge))
+    }
+    fn original_here(&self, id: &str) -> Option<bool> {
+        self.edit(|l| l.original_here(id))
+    }
+    fn fetch_original(&self, id: &str, to: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<(), FetchError> {
+        self.edit(|l| l.fetch_original(id, to, cancel, progress))
+    }
+}
