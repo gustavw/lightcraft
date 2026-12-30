@@ -275,6 +275,9 @@ fn only_known_commands_run_on_apple_photos() {
     let mut s = dir.session();
     sync(&dir, &mut s, &lib);
     s.execute("library.selectAll", &json!({})).unwrap();
+    let all = s.execute("photo.allMetadata", &json!({})).unwrap();
+    let note = all["note"].as_str().unwrap();
+    assert!(note.contains("Apple Photos") && !note.contains(ORIGINALS), "says where the original is, not a path: {note}");
     let before = s.catalog.revision;
     for id in ["photo.rate", "photo.delete", "photo.trashFiles", "photo.relink", "album.create", "develop.set", "library.import", "photo.reload"] {
         assert!(crate::cmd::find_command(id).is_some(), "{id} exists");

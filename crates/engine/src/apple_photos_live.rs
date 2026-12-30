@@ -93,6 +93,11 @@ pub fn asset_of(photo: &Photo) -> Option<String> {
     (folder.parent()?.parent()?.file_name()? == ORIGINALS).then(|| decode(folder.file_name()?.to_str()?)).flatten()
 }
 
+/// What to say instead of a file error when an Apple Photos photo's original is not here.
+pub(crate) fn unread_note(photo: &Photo) -> Option<String> {
+    asset_of(photo).map(|_| "The original is in Apple Photos and has not been fetched, so only what Photos says about it is shown.".into())
+}
+
 /// The stand-in file of `photo`, in the open companion library.
 pub fn stand_in_path(s: &Session, photo: &Photo) -> Option<PathBuf> {
     asset_of(photo)?;

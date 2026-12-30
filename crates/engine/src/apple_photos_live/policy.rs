@@ -51,8 +51,8 @@ const ALLOWED: &[&str] = &[
     "photo.unflag",
 ];
 
-/// Read-only commands that still go wrong here: they look for every original on disk.
-const REFUSED_READS: &[&str] = &["library.missing"];
+/// Read-only commands that still go wrong here: they need originals on disk.
+const REFUSED_READS: &[&str] = &["library.missing", "photo.fujiRecipe"];
 
 /// Whether command `id` may run in a companion library.
 pub fn allows(id: &str) -> bool {
