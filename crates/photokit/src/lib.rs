@@ -19,7 +19,7 @@ mod standin;
 mod imp;
 
 pub use guard::{Library, Refusal};
-use lightcraft_provider::{Asset, EditError, EditState, Info, PhotoLibrary, Provider, Settings};
+use lightcraft_provider::{Asset, Change, EditError, EditState, Info, PhotoLibrary, Provider, Settings};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
@@ -63,6 +63,8 @@ pub trait PhotosLibrary: PhotoLibrary {
     /// Saves an edit, or reverts when there is none. `clear` is asked right before the change is
     /// made, after everything that takes time: without its pass nothing is written.
     fn change_content(&self, id: &str, edit: Option<(&Path, &Settings)>, on: &str, clear: Clear<'_>, cancel: &AtomicBool) -> Result<(), EditError>;
+    /// Makes `change`, with `clear` asked right before as above. The identifier of an album it made.
+    fn organize(&self, change: &Change, clear: Clear<'_>) -> Result<Option<String>, EditError>;
 }
 
 /// The guard's answer to whether an asset may be written to now ([`Library::clear_write`]).

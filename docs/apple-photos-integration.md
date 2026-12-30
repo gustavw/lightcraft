@@ -258,3 +258,17 @@ tried: photos in iCloud, and a change that the user is asked about and refuses.
 The user then went through part J of the test protocol in LightCraft itself and reported that all of it seems to pass:
 developing, saving, opening a saved edit again, a conflict with an edit made in Photos, reverting, and the same for HEIC,
 JPEG and RAW+JPEG. Not checked: photos in iCloud, and the web build with these changes.
+
+## 13. Phase 4, step 1: ratings, albums and deletion through PhotoKit
+
+The macOS 27 headers declare all that FR-04 to FR-06 need: `rating`, `caption`, `addKeyword:` and `removeKeyword:` on
+`PHAssetChangeRequest`, beside the older calls for favourites, albums, folders and deletion. The bindings lack the first four,
+so they are sent by selector, and only to an object that answers it.
+
+`crates/photokit` offers them through the general interface ([design](photo-provider-design.md), section 12). The guard
+clears each change twice, as it does edits, and also refuses any change to the marker album. A folder is only deleted
+when it is empty, since Photos would delete all it holds. Nothing in LightCraft uses this yet.
+
+`5 Try ratings and albums.command` tries each change in the test account, reads it back and puts it back. It answers question
+1 of section 7, and the rest of question 4: when macOS asks. At its end it deletes one duplicate photo, which the user
+first refuses and then allows. **The calls have only been compiled so far.**

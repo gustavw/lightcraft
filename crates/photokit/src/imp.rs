@@ -21,9 +21,9 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use block2::RcBlock;
-use lightcraft_provider::{Album, Asset, Changes, EditError, EditState, Edited, FetchError, PhotoLibrary, Settings};
+use lightcraft_provider::{Album, Asset, Change, Changes, EditError, EditState, Edited, FetchError, PhotoLibrary, Settings};
 use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::{AnyObject, Bool};
+use objc2::runtime::{AnyObject, Bool, ProtocolObject};
 use objc2::{AllocAnyThread, ClassType, msg_send, sel};
 use objc2_app_kit::NSImage;
 use objc2_core_foundation::CGSize;
@@ -34,10 +34,10 @@ use objc2_foundation::{
 use objc2_photos::{
     PHAccessLevel, PHAdjustmentData, PHAsset, PHAssetChangeRequest, PHAssetCollection, PHAssetCollectionChangeRequest, PHAssetCollectionSubtype,
     PHAssetCollectionType, PHAssetEditOperation, PHAssetMediaType, PHAssetResource, PHAssetResourceManager, PHAssetResourceRequestOptions,
-    PHAssetResourceType, PHAuthorizationStatus, PHCollection, PHCollectionList, PHContentEditingInput, PHContentEditingInputErrorKey,
-    PHContentEditingInputRequestOptions, PHContentEditingOutput, PHFetchOptions, PHFetchResult, PHImageContentMode, PHImageErrorKey, PHImageManager,
-    PHImageRequestOptions, PHImageRequestOptionsDeliveryMode, PHImageRequestOptionsResizeMode, PHObject, PHObjectType, PHPersistentChange,
-    PHPersistentChangeToken, PHPhotoLibrary, PHPhotosError,
+    PHAssetResourceType, PHAuthorizationStatus, PHCollection, PHCollectionEditOperation, PHCollectionList, PHCollectionListChangeRequest,
+    PHContentEditingInput, PHContentEditingInputErrorKey, PHContentEditingInputRequestOptions, PHContentEditingOutput, PHFetchOptions, PHFetchResult,
+    PHImageContentMode, PHImageErrorKey, PHImageManager, PHImageRequestOptions, PHImageRequestOptionsDeliveryMode, PHImageRequestOptionsResizeMode,
+    PHObject, PHObjectType, PHPersistentChange, PHPersistentChangeToken, PHPhotoLibrary, PHPhotosError,
 };
 
 use crate::guard::{Account, Host, WritePass};
@@ -529,7 +529,214 @@ fn commit(_pass: &WritePass, make: impl Fn() + 'static) -> Result<(), EditError>
     rx.recv_timeout(PROMPT_WAIT).unwrap_or(Err(EditError::Unknown))
 }
 
+/// An album or folder by its identifier.
+fn collection(id: &str) -> Result<Retained<PHCollection>, EditError> {
+    let ids = NSArray::from_retained_slice(&[ns_string(id)]);
+    // SAFETY: class methods taking an array of NSString identifiers and optional options.
+    let (albums, folders) = unsafe {
+        (
+            PHAssetCollection::fetchAssetCollectionsWithLocalIdentifiers_options(&ids, None),
+            PHCollectionList::fetchCollectionListsWithLocalIdentifiers_options(&ids, None),
+        )
+    };
+    let album = each(&albums, 0, 1).into_iter().next().map(Retained::into_super);
+    let folder = || each(&folders, 0, 1).into_iter().next().map(Retained::into_super);
+    album.or_else(folder).ok_or_else(|| EditError::Failed("the album is no longer there".into()))
+}
+
+/// Refuse what Photos would raise an exception for.
+fn allowed(collection: &PHCollection, what: PHCollectionEditOperation) -> Result<(), EditError> {
+    // SAFETY: takes an integer enum and returns a bool.
+    if unsafe { collection.canPerformEditOperation(what) } {
+        Ok(())
+    } else {
+        Err(EditError::Failed("Photos doesn't let this album be changed".into()))
+    }
+}
+
+fn as_album(collection: Retained<PHCollection>) -> Result<Retained<PHAssetCollection>, EditError> {
+    collection.downcast().map_err(|_| EditError::Failed("a folder holds no photos".into()))
+}
+
+fn as_folder(collection: Retained<PHCollection>) -> Result<Retained<PHCollectionList>, EditError> {
+    collection.downcast().map_err(|_| EditError::Failed("an album holds no albums".into()))
+}
+
+/// What a change block couldn't ask for, or made: read after [`commit`].
+#[derive(Clone, Default)]
+struct Outcome(Arc<Mutex<(bool, Option<String>)>>);
+
+impl Outcome {
+    fn unsupported(&self) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).0 = true;
+    }
+    fn made(&self, placeholder: &PHObject) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).1 = Some(local_id(placeholder));
+    }
+    fn read(&self) -> Result<Option<String>, EditError> {
+        let (unsupported, made) = self.0.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if unsupported { Err(EditError::Failed("this version of Photos can't change that".into())) } else { Ok(made) }
+    }
+}
+
+/// Request `change` of the photo that `request` is for. Runs inside a change block.
+fn request(request: &PHAssetChangeRequest, change: &Change, outcome: &Outcome) {
+    let answers = |selector| request.respondsToSelector(selector);
+    // SAFETY: called inside a change block. The macOS 27 members are sent only when the request
+    // answers them, with the types of PHAssetChangeRequest.h: an NSInteger enum from 0 to 5, a nullable
+    // NSString and NSStrings.
+    unsafe {
+        match change {
+            Change::Rating { stars, .. } if answers(sel!(setRating:)) => {
+                let _: () = msg_send![request, setRating: isize::from((*stars).min(5))];
+            }
+            Change::Caption { text, .. } if answers(sel!(setCaption:)) => {
+                let text = (!text.is_empty()).then(|| ns_string(text));
+                let _: () = msg_send![request, setCaption: text.as_deref()];
+            }
+            Change::Keywords { add, remove, .. } if answers(sel!(addKeyword:)) && answers(sel!(removeKeyword:)) => {
+                for word in remove {
+                    let _: () = msg_send![request, removeKeyword: &*ns_string(word)];
+                }
+                for word in add {
+                    let _: () = msg_send![request, addKeyword: &*ns_string(word)];
+                }
+            }
+            Change::Favourite { on, .. } => request.setFavorite(*on),
+            _ => outcome.unsupported(),
+        }
+    }
+}
+
+type Make = Box<dyn Fn()>;
+
+/// Look up what `change` is about, check that Photos allows it, and return what to do in the change block.
+fn prepare(change: &Change, outcome: &Outcome) -> Result<Make, EditError> {
+    let ids = change.ids();
+    let assets = assets_named(ids);
+    if assets.len() != ids.iter().collect::<BTreeSet<_>>().len() {
+        return Err(EditError::NotFound);
+    }
+    let what = if matches!(change, Change::Delete { .. }) { PHAssetEditOperation::Delete } else { PHAssetEditOperation::Properties };
+    let in_album = matches!(change, Change::AddToAlbum { .. } | Change::RemoveFromAlbum { .. });
+    // SAFETY: takes an integer enum and returns a bool.
+    if !in_album && !assets.iter().all(|a| unsafe { a.canPerformEditOperation(what) }) {
+        return Err(EditError::NotEditable);
+    }
+    let list = NSArray::from_retained_slice(&assets);
+    let outcome = outcome.clone();
+    // SAFETY (every block below): it is called inside a change block, as PhotoKit requires, retains what it
+    // uses, and passes arrays of the kind of object that the header names.
+    Ok(match change {
+        Change::Rating { .. } | Change::Favourite { .. } | Change::Caption { .. } | Change::Keywords { .. } => {
+            let change = change.clone();
+            Box::new(move || {
+                for asset in &assets {
+                    // SAFETY: as above.
+                    let of_asset = unsafe { PHAssetChangeRequest::changeRequestForAsset(asset) };
+                    request(&of_asset, &change, &outcome);
+                }
+            })
+        }
+        // SAFETY: as above.
+        Change::Delete { .. } => Box::new(move || unsafe { PHAssetChangeRequest::deleteAssets(ProtocolObject::from_ref(&*list)) }),
+        Change::AddToAlbum { album, .. } | Change::RemoveFromAlbum { album, .. } => {
+            let add = matches!(change, Change::AddToAlbum { .. });
+            let album = collection(album)?;
+            allowed(&album, if add { PHCollectionEditOperation::AddContent } else { PHCollectionEditOperation::RemoveContent })?;
+            let album = as_album(album)?;
+            Box::new(move || {
+                // SAFETY: as above.
+                unsafe {
+                    match PHAssetCollectionChangeRequest::changeRequestForAssetCollection(&album) {
+                        Some(request) if add => request.addAssets(ProtocolObject::from_ref(&*list)),
+                        Some(request) => request.removeAssets(ProtocolObject::from_ref(&*list)),
+                        None => outcome.unsupported(),
+                    }
+                }
+            })
+        }
+        Change::RenameAlbum { album, title } => {
+            let (found, title) = (collection(album)?, ns_string(title));
+            allowed(&found, PHCollectionEditOperation::Rename)?;
+            Box::new(move || {
+                let object: &AnyObject = &found;
+                // SAFETY: as above.
+                unsafe {
+                    let album = object.downcast_ref().and_then(|a| PHAssetCollectionChangeRequest::changeRequestForAssetCollection(a));
+                    let folder = object.downcast_ref().and_then(|f| PHCollectionListChangeRequest::changeRequestForCollectionList(f));
+                    match (album, folder) {
+                        (Some(album), _) => album.setTitle(&title),
+                        (_, Some(folder)) => folder.setTitle(&title),
+                        _ => outcome.unsupported(),
+                    }
+                }
+            })
+        }
+        Change::DeleteAlbum { album } => {
+            let found = collection(album)?;
+            allowed(&found, PHCollectionEditOperation::Delete)?;
+            match found.downcast::<PHAssetCollection>() {
+                Ok(album) => {
+                    let list = NSArray::from_retained_slice(&[album]);
+                    // SAFETY: as above.
+                    Box::new(move || unsafe { PHAssetCollectionChangeRequest::deleteAssetCollections(ProtocolObject::from_ref(&*list)) })
+                }
+                Err(other) => {
+                    let folder = as_folder(other)?;
+                    // SAFETY: a class method taking a collection list and optional options, and a count.
+                    if unsafe { PHCollection::fetchCollectionsInCollectionList_options(&folder, None).count() } > 0 {
+                        // (Photos would delete all of it, at any depth)
+                        return Err(EditError::Failed("the folder is not empty".into()));
+                    }
+                    let list = NSArray::from_retained_slice(&[folder]);
+                    // SAFETY: as above.
+                    Box::new(move || unsafe { PHCollectionListChangeRequest::deleteCollectionLists(ProtocolObject::from_ref(&*list)) })
+                }
+            }
+        }
+        Change::NewAlbum { title, folder, parent } => {
+            let (title, folder) = (ns_string(title), *folder);
+            let parent = parent.as_deref().map(|p| as_folder(collection(p)?)).transpose()?;
+            if let Some(parent) = &parent {
+                allowed(parent, PHCollectionEditOperation::AddContent)?;
+            }
+            Box::new(move || {
+                // SAFETY: as above. The placeholders are non-null, and may be added to a folder in the
+                // same block (PHCollectionListChangeRequest.h).
+                unsafe {
+                    let made = if folder {
+                        PHCollectionListChangeRequest::creationRequestForCollectionListWithTitle(&title).placeholderForCreatedCollectionList()
+                    } else {
+                        PHAssetCollectionChangeRequest::creationRequestForAssetCollectionWithTitle(&title).placeholderForCreatedAssetCollection()
+                    };
+                    outcome.made(&made);
+                    if let Some(parent) = &parent {
+                        match PHCollectionListChangeRequest::changeRequestForCollectionList(parent) {
+                            Some(request) => request.addChildCollections(ProtocolObject::from_ref(&*NSArray::from_retained_slice(&[made]))),
+                            None => outcome.unsupported(),
+                        }
+                    }
+                }
+            })
+        }
+    })
+}
+
 impl PhotosLibrary for PhotoKit {
+    fn organize(&self, change: &Change, clear: Clear<'_>) -> Result<Option<String>, EditError> {
+        autoreleasepool(|_| {
+            let outcome = Outcome::default();
+            let make = prepare(change, &outcome)?;
+            let pass = clear()?;
+            if pass.ids() != change.ids() {
+                return Err(EditError::Failed("the guard cleared other photos".into()));
+            }
+            commit(&pass, make)?;
+            outcome.read()
+        })
+    }
+
     fn edit_state(&self, id: &str, cancel: &AtomicBool) -> Result<EditState, EditError> {
         autoreleasepool(|_| {
             let asset = named(id)?;

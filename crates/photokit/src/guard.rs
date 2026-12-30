@@ -19,7 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use lightcraft_provider::{Album, Asset, Changes, EditError, EditState, Editor, FetchError, PhotoLibrary, Settings};
+use lightcraft_provider::{Ability, Album, Asset, Change, Changes, EditError, EditState, Editor, FetchError, Organizer, PhotoLibrary, Settings};
 
 use crate::{Access, PhotosLibrary};
 
@@ -378,9 +378,31 @@ impl<P: PhotosLibrary> Editor for Library<P> {
     }
 }
 
+/// Every change passes checks 2 to 6, and none is made to the marker album.
+impl<P: PhotosLibrary> Organizer for Library<P> {
+    fn abilities(&self) -> &[Ability] {
+        use Ability::*;
+        &[Rating, Favourite, Caption, Keywords, Albums, Folders, Delete]
+    }
+    fn change(&self, change: &Change) -> Result<Option<String>, EditError> {
+        let ids: Vec<&str> = change.ids().iter().map(String::as_str).collect();
+        let clear = || {
+            if change.album().is_some_and(|a| self.setup.marker_id.as_deref() == Some(a)) {
+                return Err(EditError::Failed("the album that marks the test library is not changed".into()));
+            }
+            self.clear_write(&*self.host, &ids).map_err(|e| EditError::Failed(e.to_string()))
+        };
+        clear()?;
+        self.photos.organize(change, &clear)
+    }
+}
+
 /// The library as the rest of LightCraft gets it: [`Library::recheck`] is its check.
 impl<P: PhotosLibrary> PhotoLibrary for Library<P> {
     fn editor(&self) -> Option<&dyn Editor> {
+        Some(self)
+    }
+    fn organizer(&self) -> Option<&dyn Organizer> {
         Some(self)
     }
     fn check(&self) -> Result<(), String> {

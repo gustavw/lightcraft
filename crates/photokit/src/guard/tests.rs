@@ -226,3 +226,24 @@ fn edits_and_reverts_pass_the_guard() {
     assert_eq!(both(&open, &known), [false; 2], "another library");
     assert_eq!(written.lock().unwrap().len(), 2, "nothing more was written");
 }
+
+#[test]
+fn changes_reach_only_test_photos_and_never_the_marker_album() {
+    let home = Home::new("changes");
+    let mut lib = registered(&home);
+    let known = lib.lib.add("a.jpg", b"", Cloud::Here);
+    let marker = lib.lib.albums[0].id.clone();
+    let written = lib.written.clone();
+    let mut open = Library::open(home.host(), || lib).unwrap();
+    open.register(&["a.jpg".to_owned()].into()).unwrap();
+    let ok = |open: &Library<StandIn>, change: Change| open.organizer().unwrap().change(&change).is_ok();
+    let delete = |ids: &[&str]| Change::Delete { ids: ids.iter().map(|id| id.to_string()).collect() };
+    assert!(!ok(&open, delete(&[&known, "other"])), "one is not a test photo");
+    assert!(!ok(&open, Change::DeleteAlbum { album: marker.clone() }));
+    assert!(!ok(&open, Change::AddToAlbum { album: marker, ids: vec![known.clone()] }));
+    assert!(written.lock().unwrap().is_empty());
+    assert!(ok(&open, delete(&[&known])) && ok(&open, Change::DeleteAlbum { album: "mine".into() }));
+    open.photos.lib.albums.clear();
+    assert!(!ok(&open, Change::NewAlbum { title: "A".into(), folder: false, parent: None }), "another library");
+    assert_eq!(written.lock().unwrap().len(), 2);
+}

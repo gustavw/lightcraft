@@ -66,4 +66,10 @@ printf "Type yes to confirm: "; read -r answer; [ "$answer" = yes ] || { echo "S
 launcher "2 Register test photos.command" '' 'register "$here/manifest.json"'
 launcher "3 Check.command" '' 'check'
 launcher "4 Try saving edits.command" 'echo "This edits up to three test photos and reverts them. It can take some minutes."' 'edits'
+launcher "5 Try ratings and albums.command" 'echo "This changes ratings, captions, keywords and albums of test photos, and puts them back."
+echo "At the end it deletes mountains-duplicate.heic TWICE. When macOS asks:"
+echo "  first time:  press Do Not Allow / Cancel"
+echo "  second time: press Delete"
+echo "Afterwards, recover the photo in Photos > Recently Deleted."
+printf "Press Return to start: "; read -r _' 'changes'
 echo "$app"

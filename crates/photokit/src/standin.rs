@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 pub use lightcraft_provider::standin::Cloud;
 use lightcraft_provider::standin::StandIn as Items;
-use lightcraft_provider::{Album, Asset, Changes, EditError, EditState, FetchError, PhotoLibrary, Settings};
+use lightcraft_provider::{Album, Asset, Change, Changes, EditError, EditState, FetchError, PhotoLibrary, Settings};
 
 use crate::{Access, Clear, PhotosLibrary};
 
@@ -51,6 +51,11 @@ impl PhotosLibrary for StandIn {
         let pass = clear()?;
         self.written.lock().unwrap().extend(pass.ids().iter().map(|id| id.to_string()));
         Ok(())
+    }
+    fn organize(&self, change: &Change, clear: Clear<'_>) -> Result<Option<String>, EditError> {
+        clear()?;
+        self.written.lock().unwrap().push(format!("{change:?}"));
+        Ok(None)
     }
 }
 

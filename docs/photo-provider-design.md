@@ -192,3 +192,16 @@ developed, its provider's rating and other facts are still followed, but not its
 
 For Apple Photos, `photokit` adds the guard: checks 2 to 6 run right before each save and revert, and only registered test
 photos can be written to (specification, 3.3). The revision is made from Photos' adjustment state and time.
+
+## 12. Ratings, albums and deletion (Phase 4)
+
+Status: the interface and Apple Photos' side of it are built, 2026-12-30; the engine and the window are not.
+
+A provider that can change what it keeps gives an `Organizer`, with two calls:
+
+- `abilities()`: which of rating, favourite, caption, keywords, albums, folders and delete it offers. LightCraft keeps what
+  the provider can't in its own library, and says so.
+- `change(change)`: one `Change`, plain data, for any number of photos. All of it is made or none.
+
+The caller learns the result the way it learns of any change: from `changes_since`. So a change made here and one made
+elsewhere take the same path, and the provider always wins. Picks, rejects and colour labels stay in LightCraft.

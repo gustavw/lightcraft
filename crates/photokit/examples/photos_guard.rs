@@ -1,8 +1,9 @@
 //! The test application (docs/apple-photos-integration.md, 10): passes the guard, or says why not.
 //! `edits` also saves an edit to a few registered test photos, checks it and reverts it (section
-//! 12); the other commands read nothing but counts. Packaged by `tools/photos-test-app.sh`.
+//! 12), and `changes` changes ratings, albums and the like, puts them back, and deletes one photo
+//! (section 13). The other commands read nothing but counts. Packaged by `tools/photos-test-app.sh`.
 //!
-//! `photos_guard REPORT check | setup [--icloud-off-confirmed] | register MANIFEST | edits`
+//! `photos_guard REPORT check | setup [--icloud-off-confirmed] | register MANIFEST | edits | changes`
 
 #[cfg(target_os = "macos")]
 fn main() {
@@ -12,7 +13,7 @@ fn main() {
         let (path, command) = args.split_first().map_or(("", &[][..]), |(p, c)| (p.as_str(), c));
         let (passed, text) = match mac::run(command) {
             Ok(text) => (true, format!("PASSED\n{text}\n")),
-            Err(text) if command == ["edits"] => (false, format!("FAILED\n{text}\n")),
+            Err(text) if command == ["edits"] || command == ["changes"] => (false, format!("FAILED\n{text}\n")),
             Err(text) => (false, format!("REFUSED\n{text}\n")),
         };
         print!("{text}");
@@ -42,7 +43,7 @@ mod mac {
 
     use lightcraft_photokit::guard::Confirmed;
     use lightcraft_photokit::{Library, PhotosLibrary, Refusal};
-    use lightcraft_provider::{Asset, EditError, Edited, Editor, PhotoLibrary, Settings};
+    use lightcraft_provider::{Album, Asset, Change, EditError, Edited, Editor, Organizer, PhotoLibrary, Settings};
     use objc2_foundation::{NSDate, NSRunLoop};
 
     pub fn turn_run_loop() {
@@ -74,7 +75,181 @@ mod mac {
                 Ok(describe(&lib))
             }
             ["edits"] => edits(&lightcraft_photokit::open().map_err(say)?),
-            _ => Err("usage: photos_guard REPORT check | setup [--icloud-off-confirmed] | register MANIFEST | edits".into()),
+            ["changes"] => changes(&lightcraft_photokit::open().map_err(say)?),
+            _ => Err("usage: photos_guard REPORT check | setup [--icloud-off-confirmed] | register MANIFEST | edits | changes".into()),
+        }
+    }
+
+    /// The photo that is deleted: a copy of another one, that the user recovers in Photos afterwards.
+    const TO_DELETE: &str = "mountains-duplicate.heic";
+
+    /// The trial of [`Organizer`]: each step is read back, and all but the deletion is put back.
+    struct Trial<'a> {
+        lib: &'a dyn PhotoLibrary,
+        organizer: &'a dyn Organizer,
+        lines: Vec<String>,
+        failed: bool,
+    }
+
+    impl Trial<'_> {
+        /// Make `change`, and see whether `holds` afterwards. A long time means that macOS asked.
+        fn step(&mut self, what: &str, change: Change, holds: impl Fn(&dyn PhotoLibrary, Option<&str>) -> Result<bool, String>) -> Option<String> {
+            let start = Instant::now();
+            let made = self.organizer.change(&change);
+            let time = start.elapsed().as_secs_f32();
+            let went = match &made {
+                Err(why) => Err(why.to_string()),
+                Ok(id) => match holds(self.lib, id.as_deref()) {
+                    Ok(true) => Ok(()),
+                    Ok(false) => Err("Photos accepted it, but it did not come back".into()),
+                    Err(why) => Err(why),
+                },
+            };
+            self.failed |= went.is_err();
+            self.lines.push(match went {
+                Ok(()) => format!("OK - {what} ({time:.1} s)"),
+                Err(why) => format!("FAILED - {what}: {why} ({time:.1} s)"),
+            });
+            made.ok().flatten()
+        }
+    }
+
+    fn the(lib: &dyn PhotoLibrary, id: &str) -> Result<Asset, String> {
+        lib.assets_by_id(&[id.to_owned()])?.into_iter().next().ok_or_else(|| "the photo is gone".into())
+    }
+
+    fn changes(lib: &Library<impl PhotosLibrary>) -> Result<String, String> {
+        let organizer = lib.organizer().ok_or("no way to change anything")?;
+        let ends = |a: &Asset, with: &str| a.file_name.to_lowercase().ends_with(with);
+        let all = lib.photos().assets(0, 100);
+        let free: Vec<&Asset> = all.iter().filter(|a| !a.hidden && a.file_name != TO_DELETE).collect();
+        let kinds = [
+            free.iter().find(|a| a.raw_name.is_none() && ends(a, ".jpg")),
+            free.iter().find(|a| a.raw_name.is_none() && ends(a, ".rw2")),
+            free.iter().find(|a| a.raw_name.is_some()),
+            free.iter().find(|a| ends(a, ".heic")),
+        ];
+        let samples: Vec<Asset> = kinds.into_iter().flatten().map(|a| (*a).clone()).collect();
+        let mut trial = Trial { lib, organizer, lines: Vec::new(), failed: samples.len() < 4 };
+        trial.lines.push(format!("{} of 4 kinds of photo found", samples.len()));
+        facts(&mut trial, &samples);
+        albums(&mut trial, &samples)?;
+        delete(&mut trial, &all);
+        let text = trial.lines.join("\n");
+        if trial.failed { Err(text) } else { Ok(text) }
+    }
+
+    /// Rating, favourite, caption and keywords, each for all of `samples` at once.
+    fn facts(trial: &mut Trial, samples: &[Asset]) {
+        let ids: Vec<String> = samples.iter().map(|a| a.id.clone()).collect();
+        // whether every sample is as it was, but for what `new` changes in it
+        let all = |lib: &dyn PhotoLibrary, new: &dyn Fn(&mut Asset)| -> Result<bool, String> {
+            samples.iter().try_fold(true, |ok, was| {
+                let (mut now, mut want) = (the(lib, &was.id)?, was.clone());
+                new(&mut want);
+                now.keywords.sort();
+                want.keywords.sort();
+                now.modified = want.modified;
+                Ok(ok && now == want)
+            })
+        };
+        let words = |list: &[&str]| -> Vec<String> { list.iter().map(|w| w.to_string()).collect() };
+        for stars in [4, 5, 0] {
+            let what = format!("rating {stars} for {} photos at once, and nothing else changed", ids.len());
+            trial.step(&what, Change::Rating { ids: ids.clone(), stars }, |lib, _| all(lib, &|a| a.rating = stars));
+        }
+        for on in [true, false] {
+            let what = if on { "favourite" } else { "no favourite" };
+            trial.step(what, Change::Favourite { ids: ids.clone(), on }, |lib, _| all(lib, &|a| (a.rating, a.favourite) = (0, on)));
+        }
+        for text in ["LightCraft åäö – 写真\nsecond line", ""] {
+            let what = if text.is_empty() { "no caption" } else { "caption with other letters and two lines" };
+            let caption = Change::Caption { ids: ids.clone(), text: text.into() };
+            trial.step(what, caption, |lib, _| all(lib, &|a| (a.rating, a.favourite, a.caption) = (0, false, text.into())));
+        }
+        let both = words(&["LightCraft one", "LightCraft två"]);
+        let keywords = |add: &[String], remove: &[String]| Change::Keywords { ids: ids.clone(), add: add.into(), remove: remove.into() };
+        let with = |lib: &dyn PhotoLibrary, extra: &[String]| {
+            all(lib, &|a| {
+                (a.rating, a.favourite, a.caption) = (0, false, String::new());
+                a.keywords.extend_from_slice(extra);
+            })
+        };
+        trial.step("two keywords", keywords(&both, &[]), |lib, _| with(lib, &both));
+        trial.step("one keyword less", keywords(&[], &both[..1]), |lib, _| with(lib, &both[1..]));
+        trial.step("no keyword of ours", keywords(&[], &both), |lib, _| with(lib, &[]));
+        // the samples as they were: what they had before the trial
+        for was in samples {
+            let id = || vec![was.id.clone()];
+            let restore = [
+                (was.rating != 0).then(|| Change::Rating { ids: id(), stars: was.rating }),
+                was.favourite.then(|| Change::Favourite { ids: id(), on: true }),
+                (!was.caption.is_empty()).then(|| Change::Caption { ids: id(), text: was.caption.clone() }),
+            ];
+            for change in restore.into_iter().flatten() {
+                trial.step(&format!("{} as it was", was.file_name), change, |_, _| Ok(true));
+            }
+        }
+    }
+
+    fn albums(trial: &mut Trial, samples: &[Asset]) -> Result<(), String> {
+        let ids: Vec<String> = samples.iter().map(|a| a.id.clone()).collect();
+        let find = |lib: &dyn PhotoLibrary, id: &str| -> Result<Option<Album>, String> { Ok(lib.albums()?.into_iter().find(|a| a.id == id)) };
+        let new = |title: &str, folder, parent: Option<&String>| Change::NewAlbum { title: title.into(), folder, parent: parent.cloned() };
+        let made = |lib: &dyn PhotoLibrary, id: Option<&str>, parent: Option<&String>| {
+            Ok(find(lib, id.ok_or("no identifier")?)?.is_some_and(|a| a.parent.as_ref() == parent))
+        };
+        let folder = trial.step("new folder", new("LightCraft trial folder", true, None), |lib, id| made(lib, id, None));
+        let album = trial.step("new album in the folder", new("LightCraft trial", false, folder.as_ref()), |lib, id| made(lib, id, folder.as_ref()));
+        let Some(album) = album else { return Ok(()) };
+        let holds = |lib: &dyn PhotoLibrary, n: usize| Ok(lib.album_assets(&album)?.len() == n);
+        let (n, one) = (ids.len(), ids.iter().take(1).cloned().collect::<Vec<_>>());
+        trial.step("photos into the album", Change::AddToAlbum { album: album.clone(), ids: ids.clone() }, |lib, _| holds(lib, n));
+        trial.step("the same photos again: still once each", Change::AddToAlbum { album: album.clone(), ids: ids.clone() }, |lib, _| holds(lib, n));
+        trial.step(
+            "one photo out of the album, and still in the library",
+            Change::RemoveFromAlbum { album: album.clone(), ids: one.clone() },
+            |lib, _| Ok(holds(lib, n.saturating_sub(1))? && one.iter().all(|id| the(lib, id).is_ok())),
+        );
+        let title = "LightCraft trial, renamed";
+        trial.step("another name for the album", Change::RenameAlbum { album: album.clone(), title: title.into() }, |lib, _| {
+            Ok(find(lib, &album)?.is_some_and(|a| a.title == title))
+        });
+        if let Some(folder) = &folder {
+            trial.step("another name for the folder", Change::RenameAlbum { album: folder.clone(), title: title.into() }, |lib, _| {
+                Ok(find(lib, folder)?.is_some_and(|a| a.title == title))
+            });
+            let refused = trial.organizer.change(&Change::DeleteAlbum { album: folder.clone() }).is_err();
+            trial.failed |= !refused;
+            trial.lines.push(format!("{} - a folder that holds an album is not deleted", if refused { "OK" } else { "FAILED" }));
+        }
+        let count = trial.lib.asset_ids()?.len();
+        for gone in std::iter::once(&album).chain(&folder) {
+            let what = if *gone == album { "album deleted, its photos stay" } else { "empty folder deleted" };
+            trial.step(what, Change::DeleteAlbum { album: gone.clone() }, |lib, _| Ok(find(lib, gone)?.is_none() && lib.asset_ids()?.len() == count));
+        }
+        Ok(())
+    }
+
+    /// Delete one photo, twice: the user says no the first time, and yes the second.
+    fn delete(trial: &mut Trial, all: &[Asset]) {
+        let Some(photo) = all.iter().find(|a| a.file_name == TO_DELETE && !a.hidden) else {
+            trial.failed = true;
+            return trial.lines.push(format!("FAILED - {TO_DELETE} is not there: recover it in Photos > Recently Deleted"));
+        };
+        let change = Change::Delete { ids: vec![photo.id.clone()] };
+        let start = Instant::now();
+        let said = trial.organizer.change(&change);
+        let there = the(trial.lib, &photo.id).is_ok();
+        let time = start.elapsed().as_secs_f32();
+        if said == Err(EditError::Declined) && there {
+            trial.lines.push(format!("OK - deleting: you said no, and the photo is still there ({time:.1} s)"));
+        } else {
+            trial.failed = true;
+            trial.lines.push(format!("FAILED - deleting, expected your no: {said:?}, still there: {there} ({time:.1} s)"));
+        }
+        if there {
+            trial.step("deleting: you said yes, and the photo is gone", change, |lib, _| Ok(the(lib, &photo.id).is_err()));
         }
     }
 

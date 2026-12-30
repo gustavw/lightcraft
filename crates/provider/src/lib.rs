@@ -153,7 +153,7 @@ pub struct EditState {
     pub edited: Edited,
 }
 
-/// Why an edit was not saved, read or reverted. After all but [`Self::Unknown`], the photo is as it was.
+/// Why an edit was not saved, read or reverted, or another [`Change`] not made. After all but [`Self::Unknown`], the photo is as it was.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EditError {
     NotFound,
@@ -203,6 +203,104 @@ pub trait Editor {
     fn revert(&self, id: &str, on: &str, cancel: &AtomicBool) -> Result<(), EditError>;
 }
 
+/// A kind of [`Change`] a provider may offer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ability {
+    Rating,
+    Favourite,
+    Caption,
+    Keywords,
+    Albums,
+    Folders,
+    Delete,
+}
+
+/// A change to what a provider keeps about its photos, or to its albums.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Change {
+    /// 0 (unrated) to 5.
+    Rating {
+        ids: Vec<String>,
+        stars: u8,
+    },
+    Favourite {
+        ids: Vec<String>,
+        on: bool,
+    },
+    /// Empty: none.
+    Caption {
+        ids: Vec<String>,
+        text: String,
+    },
+    Keywords {
+        ids: Vec<String>,
+        add: Vec<String>,
+        remove: Vec<String>,
+    },
+    NewAlbum {
+        title: String,
+        folder: bool,
+        /// The folder to make it in; `None`: the top level.
+        parent: Option<String>,
+    },
+    /// An album or a folder, here and below.
+    RenameAlbum {
+        album: String,
+        title: String,
+    },
+    /// Its photos stay. Refused for a folder that holds something.
+    DeleteAlbum {
+        album: String,
+    },
+    AddToAlbum {
+        album: String,
+        ids: Vec<String>,
+    },
+    RemoveFromAlbum {
+        album: String,
+        ids: Vec<String>,
+    },
+    /// The photos themselves, to where the provider keeps what was deleted lately.
+    Delete {
+        ids: Vec<String>,
+    },
+}
+
+impl Change {
+    /// The photos it is for.
+    pub fn ids(&self) -> &[String] {
+        match self {
+            Self::Rating { ids, .. }
+            | Self::Favourite { ids, .. }
+            | Self::Caption { ids, .. }
+            | Self::Keywords { ids, .. }
+            | Self::AddToAlbum { ids, .. }
+            | Self::RemoveFromAlbum { ids, .. }
+            | Self::Delete { ids } => ids,
+            Self::NewAlbum { .. } | Self::RenameAlbum { .. } | Self::DeleteAlbum { .. } => &[],
+        }
+    }
+
+    /// The album or folder it changes.
+    pub fn album(&self) -> Option<&str> {
+        match self {
+            Self::RenameAlbum { album, .. } | Self::DeleteAlbum { album } => Some(album),
+            Self::AddToAlbum { album, .. } | Self::RemoveFromAlbum { album, .. } => Some(album),
+            Self::NewAlbum { parent, .. } => parent.as_deref(),
+            _ => None,
+        }
+    }
+}
+
+/// A provider's ability to change what it keeps about photos, and its albums. Calls may wait for the
+/// network and for the person to allow the change.
+pub trait Organizer {
+    fn abilities(&self) -> &[Ability];
+    /// Makes the whole change or none of it. The identifier of an album it made. The caller sees the
+    /// result as it sees any change ([`PhotoLibrary::changes_since`]).
+    fn change(&self, change: &Change) -> Result<Option<String>, EditError>;
+}
+
 /// A program or service that keeps photos.
 pub trait Provider: Send + Sync {
     fn info(&self) -> Info;
@@ -248,6 +346,10 @@ pub trait PhotoLibrary: Send + Sync {
     fn fetch_original(&self, id: &str, to: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<(), FetchError>;
     /// Keeping edits, when the provider can.
     fn editor(&self) -> Option<&dyn Editor> {
+        None
+    }
+    /// Changing ratings, albums and the like, when the provider can.
+    fn organizer(&self) -> Option<&dyn Organizer> {
         None
     }
 }
