@@ -2,7 +2,8 @@
 
 - **Status:** draft 2, 2026-12-30. Replaces the original specification.
 - **Branch:** `apple_photos`
-- **Next step:** Phase 0 (section 10). No implementation before Phase 0 is approved.
+- **Design:** [docs/apple-photos-integration.md](docs/apple-photos-integration.md) (Phase 0, awaiting approval)
+- **Next step:** Phase 1 (section 10), after the design is approved.
 
 MUST, SHOULD and MAY are used as in RFC 2119. `AGENTS.md` applies to all work. Section 3 takes precedence over every
 functional requirement.
@@ -213,6 +214,8 @@ PhotoKit     System Photo Library ── iCloud Photos (handled by Apple)
 - **Threads:** PhotoKit calls, downloads and renders never block the UI. Long work uses the activity stack.
 
 ### 6.1 Questions Phase 0 must answer
+
+The design document answers 1 and 2: a separate companion library that holds records only. 3 to 5 need live tests.
 
 1. How are assets with no local file shown in the grid without a new `Source` variant or persistent catalog records?
 2. How can culling, ratings and develop settings work on such photos without entering LightCraft's own catalog?

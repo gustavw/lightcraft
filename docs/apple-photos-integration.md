@@ -1,0 +1,181 @@
+# Apple Photos integration: design (Phase 0)
+
+- **Status:** proposal, 2026-12-30, awaiting approval. No implementation exists.
+- **Specification:** [APPLE_PHOTOS_SPEC.md](../APPLE_PHOTOS_SPEC.md). Section numbers below refer to it.
+- **Evidence labels:** *tested* = run on this Mac; *read* = seen in code, SDK headers or Apple's documentation;
+  *open* = needs a live test in the test account.
+
+## 1. Main decision: a companion library
+
+Apple Photos gets a LightCraft library of its own, separate from the user's normal library. LightCraft can already have
+several libraries and switch between them. The companion library holds **records only**: identifiers, metadata, develop
+settings and small stand-in pictures. Originals stay in Apple Photos and pass through a bounded cache.
+
+```text
+Apple Photos (truth)
+   │ PhotoKit
+crates/photokit            safe API and test guard
+   │ PhotosLibrary trait ──────────── stand-in library for tests
+engine::apple_photos_live  sync, cache, save, manage
+   │
+Companion library          ordinary LightCraft catalog, unchanged format
+   ├── applephotos.json    asset identifiers, sync state, change token (own versioned file)
+   ├── Smart Previews/     stand-in pictures from PhotoKit
+   └── cache/<asset>/      originals, bounded
+```
+
+One record per asset is an ordinary `Photo` with `Source::File`, whose path is where the cache *would* put the original.
+When the file is absent, LightCraft treats the photo as offline and uses its smart preview, as for an unplugged drive.
+
+### Why this answers questions 1 and 2 of section 6.1
+
+| Claim | Evidence |
+|---|---|
+| Records whose original was never on disk can be added, listed, rated and edited | *Tested* with a temporary program |
+| A picture we supply shows as the grid thumbnail | *Tested*: written as a smart preview, record marked as an image |
+| When the original arrives, `photo.reload` turns the record into a raw, and keeps rating and settings | *Tested* with a DC-S1RM2 file; it then exported at 7232 x 5424 |
+| A photo can be edited while its original is absent, and renders from the original later | *Tested* with a DC-S1RM2 file |
+| 100,000 records are practical | *Tested*: added in 0.1 s, library reopened in 0.7 s, 320 MB on disk. The records were minimal and had no thumbnails |
+| No catalog format change or new `Source` variant | *Read* and *tested*: only existing fields and operations were used |
+
+### Alternatives rejected
+
+| Alternative | Reason |
+|---|---|
+| New `Source` variant (reference branch) | Changes the catalog format and touches many files |
+| Records in the user's normal library | Mixes two sources of truth. A fault could affect the user's own catalog |
+| A grid of our own, with no catalog | Would rebuild culling, filters, ratings and develop state |
+
+### What it costs
+
+- Apple Photos and the normal library are not shown together. The user switches, as between any two libraries.
+- LightCraft keeps a local index of the library. It is not an import: no originals are stored, and it can be rebuilt,
+  except for picks, rejects, labels and unsaved edits. The spec's "no second master library" still holds.
+- File-based commands make no sense here and must be refused (section 3).
+
+## 2. How each part works
+
+**Sync.** The first run lists all assets and adds records in batches. Later runs use the persistent change token, and
+fall back to a full comparison when it has expired. Photos wins for the fields it owns.
+
+**Thumbnails.** Stand-ins are made for what is on screen, plus a margin ahead. They are keyed by asset and modification
+time through the record's `content_hash`, so a changed asset gets a new one. Their disk use needs a limit.
+
+**Develop.** Opening Edit fetches the original into the cache, then reloads the record. Develop controls stay disabled
+until then, because the stand-in is an already developed picture and white balance means something else on it.
+
+**Save.** Check the asset's edit state, require the cached original, render full size, write JPEG or HEIC, attach the
+settings, commit, and read back. The original must be present: LightCraft otherwise exports from the smart preview at
+full pixel size without failing (*tested*), which would replace the photo with an upscaled copy.
+
+**Adjustment data.** A versioned JSON document, compressed. A plain edit is about 3 KB, or 1 KB compressed (*tested*).
+Apple documents no size limit (*read*). Photos stores one adjustment per asset, so saving replaces another app's.
+
+**Cache.** Least recently used, 10 GB by default. That is about 150 S1R II files. Photos with unsaved settings keep
+their *settings* in the companion library, so evicting an original never loses work.
+
+**Culling.** Existing focus, clipping and similarity functions apply. Similarity already uses a compact signature per
+photo, so the wider search in FR-07 needs new grouping logic, not a new model.
+
+**Batches.** Apple documents one confirmation per change request on iOS (*read*). Edits and deletions are therefore
+grouped into one request where possible.
+
+## 3. Commands in the companion library
+
+One check at the command entry point (`Session::execute`) looks at whether the open library is a companion library.
+
+| Commands | Behaviour |
+|---|---|
+| View, filter, sort, compare, cull, develop, presets, copy and paste settings, export | Unchanged |
+| Stars, caption, keywords | Also written to Apple Photos |
+| Delete | Replaced by deletion in Apple Photos, with its confirmation |
+| Albums | Mapped to Apple Photos albums |
+| Import, move, rename, relink, Trash, sidecar writes, folder tools, missing photos | Refused, with a reason |
+
+New commands not on a list are refused until classified, so an upstream update cannot add an unsafe one unnoticed.
+A test lists every registered command and fails when one is unclassified.
+
+## 4. Safety guard
+
+As in section 3.3. The guard lives in `crates/photokit`, whose `Library` value can only be created by passing it, so
+no caller can reach PhotoKit without it. Checks 1 to 3 run before PhotoKit is touched.
+
+PhotoKit's documentation offers no way to identify the open library or to see whether iCloud Photos is on (*read*).
+Our substitute checks are therefore needed, and the iCloud check remains the user's confirmation.
+
+## 5. Reuse from the reference branch
+
+| Part | Lines there | Plan |
+|---|---|---|
+| `crates/photokit` | about 1,300 | Port. Add the guard, change observation, rating, albums, deletion and image requests |
+| `photos_save`, `photos_restore` | about 550 | Rewrite around their approach; the record model differs |
+| `photos_sync` | about 400 | Reuse the conflict rules and their test cases |
+| Packaging keys | 10 | Port |
+| The SQLite reader and what builds on it | - | Not used |
+
+`objc2-photos` 0.3.2 covers most calls. The macOS 27 additions need selectors, each checked before use.
+
+## 6. Expected footprint
+
+Limit: 15 existing source files and 150 lines (section 5.1).
+
+| Files | Change |
+|---|---|
+| `crates/engine/src/lib.rs`, `cmd.rs` | Module, command list, companion check |
+| `crates/ui-egui/src/lib.rs`, `app.rs`, `panels/left.rs`, `panels/activity.rs` or `detail.rs` | Module, polling, one sidebar hook, fetch state |
+| `crates/ui-egui/src/menus/ui_commands.rs`, `menubar.rs`, `run.rs` | Menu entries |
+| `xtask/src/layers.rs`, `roots.rs` | Register the new crate |
+| Manifests, `Info.plist.in`, `entitlements.plist`, `AGENTS.md` | Configuration, a few lines each |
+
+Estimate: 11 source files and 80 to 120 lines. Main uncertainty: the UI may need more hooks than listed.
+
+## 7. Open questions for the test account
+
+| # | Question | Needed for | If the answer is bad |
+|---|---|---|---|
+| 1 | Do rating, caption and keyword calls work by selector? | Phase 4 | Keep them local to LightCraft |
+| 2 | Does the raw choice for RAW+JPEG pairs work for reading and saving? | Phase 3 | Read the raw resource directly, and test saving |
+| 3 | How large can adjustment data be? | Phase 3 | Refuse to save larger edits, with a message |
+| 4 | When does macOS ask for confirmation, and once per batch? | Phases 3 and 4 | Adjust batches and texts |
+| 5 | Is HEIC accepted as rendered output for a raw original? | Phase 3 | Use JPEG, which Apple documents |
+| 6 | Do identifiers survive a restart and a library repair? | Phase 2 | Match on date, name and size, and ask the user |
+| 7 | How fast does PhotoKit list assets and supply thumbnails? | Phase 2 | Larger margin ahead, smaller stand-ins |
+
+Settings are complete on their own (*read*): object and prompt masks hold their segmentation inside the settings, and
+subject and sky masks are computed again. The first kind can make adjustment data large, which makes question 3 matter.
+
+## 8. Risks
+
+| Risk | Likelihood | Response |
+|---|---|---|
+| The UI assumes missing originals are a problem, and shows warnings on most photos | High | Test early in Phase 2; one hook to turn these off in a companion library |
+| Upstream changes smart previews or `photo.reload` | Medium | Our tests cover the behaviours in section 1, so a merge shows it at once |
+| Background work (faces, preview building, focus scan) reads every original and triggers downloads | Medium | Files appear only through our cache, so these fail instead of downloading; switch them off to avoid noise |
+| Upstream merges another PhotoKit crate (#7368) | Medium | The trait keeps our side independent |
+
+## 9. Effort
+
+New code, including tests. These are estimates, not measurements.
+
+| Phase | Lines | User's part |
+|---|---|---|
+| 1. Safety and stand-in library | 1,500 to 2,000 | Create the account, run the guard test |
+| 2. Browse | 2,000 to 3,000 | One test session |
+| 3. Develop and save | 1,500 to 2,500 | One or two test sessions |
+| 4. Manage | 1,500 to 2,500 | One test session |
+| 5. Cull | 800 to 1,200 | One test session |
+| 6. Finish | 500 to 800 | Final acceptance |
+
+About 8,000 to 12,000 lines in total, less than first assumed because the grid, culling, develop state and offline handling
+are reused as they are.
+
+## 10. Phase 1 plan
+
+1. `crates/photokit`: guard, authorization and asset count only. Nothing that writes.
+2. The `PhotosLibrary` trait and the stand-in library, including simulated cloud states.
+3. A test application with its own name, bundle identifier and data folder.
+4. A setup step that registers the empty test library and creates the marker album.
+5. Tests that the guard refuses: wrong account, wrong bundle, missing or altered setup file, missing marker.
+6. The user runs the application once in the test account, and once in the normal account, where it must refuse.
+
+Step 6 in the normal account runs only after the automated tests show that refusal happens before any PhotoKit call.
