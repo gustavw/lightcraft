@@ -295,6 +295,14 @@ impl<P: PhotosLibrary> Library<P> {
         &self.setup
     }
 
+    /// Checks 3 to 5 again, for a library that stays open.
+    pub fn recheck(&self) -> Result<(), Refusal> {
+        if read_setup(&self.account)?.as_ref() != Some(&self.setup) {
+            return Err(Refusal::Setup("the setup changed while the library was open".into()));
+        }
+        check_library(&self.photos, &self.setup)
+    }
+
     pub fn photos(&self) -> &impl PhotosLibrary {
         &self.photos
     }
@@ -316,11 +324,10 @@ impl<P: PhotosLibrary> Library<P> {
 
     /// Checks 2 to 6 again, right before writing to `ids`.
     pub fn clear_write<'a>(&self, host: &impl Host, ids: &[&'a str]) -> Result<WritePass<'a>, Refusal> {
-        let account = check_process(host)?;
-        if account != self.account || read_setup(&account)?.as_ref() != Some(&self.setup) {
-            return Err(Refusal::Setup("the setup changed while the library was open".into()));
+        if check_process(host)? != self.account {
+            return Err(Refusal::WrongAccount);
         }
-        check_library(&self.photos, &self.setup)?;
+        self.recheck()?;
         match ids.iter().find(|id| !self.setup.assets.contains(**id)) {
             Some(id) => Err(Refusal::UnknownAsset((*id).to_owned())),
             None => Ok(WritePass { ids: ids.to_vec() }),

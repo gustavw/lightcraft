@@ -134,8 +134,14 @@ impl PhotosLibrary for StandIn {
     fn assets(&self, start: usize, limit: usize) -> Vec<Asset> {
         self.items.iter().rev().skip(start).take(limit).map(|i| i.asset.clone()).collect()
     }
+    fn asset_ids(&self) -> Vec<String> {
+        self.items.iter().rev().map(|i| i.asset.id.clone()).collect()
+    }
+    fn favourites(&self) -> Vec<String> {
+        self.items.iter().filter(|i| i.asset.favourite && !i.asset.hidden).map(|i| i.asset.id.clone()).collect()
+    }
     fn assets_by_id(&self, ids: &[String]) -> Vec<Asset> {
-        self.items.iter().filter(|i| ids.contains(&i.asset.id)).map(|i| i.asset.clone()).collect()
+        self.items.iter().rev().filter(|i| ids.contains(&i.asset.id)).map(|i| i.asset.clone()).collect()
     }
     fn album_assets(&self, album: &str) -> Vec<String> {
         self.members.iter().find(|(a, _)| a == album).map(|(_, m)| m.clone()).unwrap_or_default()

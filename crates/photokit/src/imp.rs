@@ -27,10 +27,10 @@ use objc2_foundation::{
     NSString, ns_string,
 };
 use objc2_photos::{
-    PHAccessLevel, PHAsset, PHAssetCollection, PHAssetCollectionChangeRequest, PHAssetMediaType, PHAssetResource, PHAssetResourceType,
-    PHAuthorizationStatus, PHCollection, PHCollectionList, PHFetchOptions, PHFetchResult, PHImageContentMode, PHImageErrorKey, PHImageManager,
-    PHImageRequestOptions, PHImageRequestOptionsDeliveryMode, PHImageRequestOptionsResizeMode, PHObject, PHObjectType, PHPersistentChange,
-    PHPersistentChangeToken, PHPhotoLibrary,
+    PHAccessLevel, PHAsset, PHAssetCollection, PHAssetCollectionChangeRequest, PHAssetCollectionSubtype, PHAssetCollectionType, PHAssetMediaType,
+    PHAssetResource, PHAssetResourceType, PHAuthorizationStatus, PHCollection, PHCollectionList, PHFetchOptions, PHFetchResult, PHImageContentMode,
+    PHImageErrorKey, PHImageManager, PHImageRequestOptions, PHImageRequestOptionsDeliveryMode, PHImageRequestOptionsResizeMode, PHObject,
+    PHObjectType, PHPersistentChange, PHPersistentChangeToken, PHPhotoLibrary,
 };
 
 use crate::guard::{Account, Host};
@@ -318,6 +318,26 @@ impl PhotosLibrary for PhotoKit {
 
     fn assets(&self, start: usize, limit: usize) -> Vec<Asset> {
         autoreleasepool(|_| each(&all_assets(), start, limit).iter().map(|a| describe(a)).collect())
+    }
+
+    fn asset_ids(&self) -> Vec<String> {
+        autoreleasepool(|_| each(&all_assets(), 0, usize::MAX).iter().map(|a| local_id(a)).collect())
+    }
+
+    fn favourites(&self) -> Vec<String> {
+        // SAFETY: class methods taking declared enum values or a collection, and optional options.
+        // Without options, hidden assets are left out.
+        let found = unsafe {
+            PHAssetCollection::fetchAssetCollectionsWithType_subtype_options(
+                PHAssetCollectionType::SmartAlbum,
+                PHAssetCollectionSubtype::SmartAlbumFavorites,
+                None,
+            )
+        };
+        let Some(album) = each(&found, 0, 1).into_iter().next() else { return Vec::new() };
+        // SAFETY: as above.
+        let assets = unsafe { PHAsset::fetchAssetsInAssetCollection_options(&album, None) };
+        each(&assets, 0, usize::MAX).iter().map(|a| local_id(a)).collect()
     }
 
     fn assets_by_id(&self, ids: &[String]) -> Vec<Asset> {

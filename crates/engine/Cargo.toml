@@ -25,6 +25,8 @@ lightcraft-pipeline = { workspace = true }
 lightcraft-gpu = { workspace = true }
 # the memory the process may use (cgroup limits on Linux) for the budget
 lightcraft-sysmem = { workspace = true }
+# Apple Photos in place (apple_photos_live)
+lightcraft-photokit = { workspace = true }
 lightcraft-catalog = { workspace = true }
 web-time = { workspace = true }
 lightcraft-preview = { workspace = true }
@@ -75,6 +77,7 @@ denoise = ["dep:lightcraft-denoise", "lightcraft-denoise/runtime", "lightcraft-g
 rawnind-model = ["denoise", "lightcraft-denoise/rawnind-model", "lightcraft-denoise-core/rawnind-model"]
 
 [dev-dependencies]
+lightcraft-photokit = { workspace = true, features = ["standin"] }
 # Construct RAW errors using the same TIFF package as craft-raw.
 # tests record why they skip (`cargo xtask ci` lists the skips)
 lightcraft-testkit = { workspace = true }

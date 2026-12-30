@@ -5900,6 +5900,7 @@ dependencies = [
  "lightcraft-lensdb",
  "lightcraft-merge",
  "lightcraft-meta",
+ "lightcraft-photokit",
  "lightcraft-pipeline",
  "lightcraft-preview",
  "lightcraft-raster",

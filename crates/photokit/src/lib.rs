@@ -115,6 +115,10 @@ pub trait PhotosLibrary {
     fn asset_count(&self) -> usize;
     /// Up to `limit` assets from `start`, newest first, hidden ones too.
     fn assets(&self, start: usize, limit: usize) -> Vec<Asset>;
+    /// Every asset's identifier at one moment, newest first, hidden ones too.
+    fn asset_ids(&self) -> Vec<String>;
+    /// The favourites that aren't hidden.
+    fn favourites(&self) -> Vec<String>;
     /// The assets among `ids` that are still there.
     fn assets_by_id(&self, ids: &[String]) -> Vec<Asset>;
     /// User albums and folders; a folder comes before what it holds.
