@@ -209,6 +209,7 @@ Choices made while building:
 - The cache holds 10 GB unless `applePhotos.clearOriginals {limit}` says otherwise. The least recently used go first.
 - Camera, lens and exposure are saved in the catalog, so they stay when the file is evicted.
 
-The user browsed the test library on 2026-12-30: photos, albums and new albums showed. Fetching originals has run on the
-stand-in library only. Not built: a mark for photos whose original is only in iCloud (FR-01), and an engine command that
+The user browsed the test library on 2026-12-30: photos, albums and new albums showed. Later that day
+the user fetched originals from the real Photos app in the test account, and reported that it and the Info panel work.
+Fetching an original that is only in iCloud has not been tried. Not built: a mark for photos whose original is only in iCloud (FR-01), and an engine command that
 reports the state to the CLI and MCP.
