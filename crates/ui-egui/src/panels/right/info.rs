@@ -90,7 +90,7 @@ pub(super) fn info(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
         camera_card(ui, &p, &body);
         recipe_card(app, ui, &p, &body);
         ui.add_space(space.gap.item);
-        if let Some(text) = crate::photos_live::original_note(app, &p) {
+        if let Some(text) = crate::linked_library::original_note(app, &p) {
             ui.label(egui::RichText::new(crate::i18n::tr(text)).font(body.clone()).color(t.text_label));
             ui.add_space(space.gap.stack);
         }
@@ -319,7 +319,7 @@ pub(super) fn info(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
         }
         // offline originals / smart previews
         // (cached answers, checked off the UI thread: unknown counts as online / no smart preview)
-        if !crate::photos_live::is_open(app)
+        if !crate::linked_library::is_open(app)
             && let lightcraft_catalog::Source::File { path } = &p.source
         {
             let avail = &app.session.media.availability;

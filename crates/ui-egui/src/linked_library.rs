@@ -1,6 +1,6 @@
 //! Apple Photos in the window (docs/apple-photos-integration.md): opens the companion library,
 //! runs the thread that follows Photos while it is open, and has it make the pictures that are on
-//! screen. The work itself is in [`lightcraft_engine::apple_photos_live`].
+//! screen. The work itself is in [`lightcraft_engine::linked`].
 
 use serde_json::Value;
 
@@ -77,11 +77,11 @@ const ALLOWED: &[&str] = &[
 ];
 
 /// Refuse command `id` while Apple Photos is open and it has no place there. The engine checks its own commands
-/// ([`lightcraft_engine::apple_photos_live::policy`]); the window's never reach it, and an export would write the
+/// ([`lightcraft_engine::linked::policy`]); the window's never reach it, and an export would write the
 /// small picture that stands in for the original.
 pub fn check(app: &LightcraftApp, id: &str) -> Result<(), String> {
     let allowed = || ALLOWED.iter().any(|a| if a.ends_with('.') { id.starts_with(a) } else { id == *a });
-    if !is_open(app) || lightcraft_engine::apple_photos_live::policy::allows(id) || allowed() {
+    if !is_open(app) || lightcraft_engine::linked::policy::allows(id) || allowed() {
         return Ok(());
     }
     Err(crate::i18n::tr("Not available for photos in Apple Photos yet. Nothing was changed.").into())
@@ -138,10 +138,10 @@ mod imp {
 
     use lightcraft_catalog::{Photo, PhotoId};
     use lightcraft_engine::activity::{Cancel, TaskGuard, Unit};
-    use lightcraft_engine::apple_photos_live::cache::{DEFAULT_LIMIT, Fetch, Fetched};
-    use lightcraft_engine::apple_photos_live::sync::State as Followed;
-    use lightcraft_engine::apple_photos_live::worker::{Event, Live, Wanted};
-    use lightcraft_engine::apple_photos_live::{asset_of, companion, default_dir, fetched_dir, fetched_path, photokit, stand_in_made, stand_in_path};
+    use lightcraft_engine::linked::cache::{DEFAULT_LIMIT, Fetch, Fetched};
+    use lightcraft_engine::linked::sync::State as Followed;
+    use lightcraft_engine::linked::worker::{Event, Live, Wanted};
+    use lightcraft_engine::linked::{asset_of, companion, default_dir, fetched_dir, fetched_path, photokit, stand_in_made, stand_in_path};
     use lightcraft_engine::smart;
     use serde_json::json;
 
@@ -209,7 +209,7 @@ mod imp {
 
     /// Whether this build and account may open Apple Photos (the guard's checks that need no PhotoKit).
     pub fn available(app: &LightcraftApp) -> bool {
-        let live = &app.photos_live;
+        let live = &app.linked_library;
         live.start.is_some() || *live.allowed.get_or_init(|| preflight().is_ok())
     }
 
@@ -225,7 +225,7 @@ mod imp {
     /// Whether the companion library is open.
     pub fn is_open(app: &LightcraftApp) -> bool {
         // (asked every frame: the answer is kept until another library opens)
-        match app.photos_live.library {
+        match app.linked_library.library {
             Some((library, companion)) if library == app.session.library_generation() => companion,
             _ => companion(&app.session).is_some(),
         }
@@ -233,11 +233,11 @@ mod imp {
 
     /// `photosLibrary.open`: open the companion library, made when it isn't there.
     pub fn open(app: &mut LightcraftApp) -> Result<Value, String> {
-        if app.photos_live.start.is_none() {
+        if app.linked_library.start.is_none() {
             preflight()?;
         }
         if is_open(app) {
-            app.photos_live.library = None; // follow again, after a refusal
+            app.linked_library.library = None; // follow again, after a refusal
             return Ok(Value::Null);
         }
         let dir = default_dir().ok_or("there is no Pictures folder to keep the library in")?;
@@ -278,13 +278,13 @@ mod imp {
 
     /// Hand the thread for originals its next job, one at a time.
     fn ask(app: &mut LightcraftApp, wanted: Vec<Wanted>, limit: u64) -> Result<(), String> {
-        if app.photos_live.originals.is_some() {
+        if app.linked_library.originals.is_some() {
             return Err("originals are already being fetched or cleared".into());
         }
         let library = companion(&app.session).ok_or("open Apple Photos first")?;
         let dir = fetched_dir(library);
         let probe = lightcraft_engine::cmd::reload::file_probe(&app.session).ok_or("files can't be read here")?;
-        let live = app.photos_live.live.as_ref().ok_or("Apple Photos is not being followed; choose Browse Apple Photos")?;
+        let live = app.linked_library.live.as_ref().ok_or("Apple Photos is not being followed; choose Browse Apple Photos")?;
         let cancel = Arc::new(AtomicBool::new(false));
         let fetches = !wanted.is_empty();
         if !live.fetch(Fetch { wanted, cancel: cancel.clone(), limit, dir, probe }) {
@@ -297,13 +297,13 @@ mod imp {
         } else {
             Job::Clear
         };
-        app.photos_live.originals = Some((job, cancel));
+        app.linked_library.originals = Some((job, cancel));
         Ok(())
     }
 
     /// Say how a job for originals went.
     fn fetched(app: &mut LightcraftApp, ctx: &egui::Context, done: &Fetched) {
-        let Some((job, _)) = app.photos_live.originals.take() else { return };
+        let Some((job, _)) = app.linked_library.originals.take() else { return };
         let size = crate::panels::notices::size_words(done.cached);
         if let Some((name, why)) = done.failed.first() {
             log::warn!("Apple Photos: originals not fetched: {:?}", done.failed);
@@ -322,9 +322,9 @@ mod imp {
     /// Every frame: start or stop following Photos with the library, and apply what came.
     pub fn tick(app: &mut LightcraftApp, ctx: &egui::Context) {
         let library = app.session.library_generation();
-        if app.photos_live.library.is_none_or(|(l, _)| l != library) {
+        if app.linked_library.library.is_none_or(|(l, _)| l != library) {
             let dir = companion(&app.session).map(std::path::Path::to_path_buf);
-            let live = &mut app.photos_live;
+            let live = &mut app.linked_library;
             live.stop();
             live.pictures.clear();
             live.places.borrow_mut().clear();
@@ -346,7 +346,7 @@ mod imp {
         retry(app);
         // a few events a frame: a large library arrives in many steps
         for _ in 0..8 {
-            let Some(event) = app.photos_live.live.as_ref().and_then(Live::poll) else { return };
+            let Some(event) = app.linked_library.live.as_ref().and_then(Live::poll) else { return };
             apply(app, ctx, event);
         }
         ctx.request_repaint();
@@ -355,7 +355,7 @@ mod imp {
     /// Forget pictures that failed a while ago; those on screen are then asked for again.
     fn retry(app: &mut LightcraftApp) {
         let mut again = Vec::new();
-        app.photos_live.pictures.retain(|_, (id, picture)| {
+        app.linked_library.pictures.retain(|_, (id, picture)| {
             let due = matches!(picture, Picture::Failed(at) if at.elapsed() >= RETRY);
             if due {
                 again.push(*id);
@@ -371,49 +371,49 @@ mod imp {
         let (token, stand_ins) = (Followed::load(dir).token, smart::dir(dir));
         let ctx = ctx.clone();
         let wake: Box<dyn Fn() + Send + Sync> = Box::new(move || ctx.request_repaint_of(egui::ViewportId::ROOT));
-        let started = match &app.photos_live.start {
+        let started = match &app.linked_library.start {
             Some(start) => start(token, stand_ins, wake),
             #[cfg(target_os = "macos")]
             None => Live::start(photokit::open, token, stand_ins, wake),
             #[cfg(not(target_os = "macos"))]
             None => return preflight(),
         };
-        app.photos_live.live = Some(started.map_err(|e| format!("Apple Photos: {e}"))?);
-        app.photos_live.syncing = Some(app.session.activity.start("photosLibrary", crate::i18n::tr("Reading Apple Photos"), Cancel::No));
+        app.linked_library.live = Some(started.map_err(|e| format!("Apple Photos: {e}"))?);
+        app.linked_library.syncing = Some(app.session.activity.start("photosLibrary", crate::i18n::tr("Reading Apple Photos"), Cancel::No));
         Ok(())
     }
 
     fn apply(app: &mut LightcraftApp, ctx: &egui::Context, event: Event) {
         match event {
             Event::Refused(why) => {
-                app.photos_live.stop();
+                app.linked_library.stop();
                 app.toast_error(ctx, crate::i18n::tr_format!("Apple Photos can't be shown: {why}", why = why.to_string()));
             }
             Event::Sync(batch) => {
                 if let Err(e) = app.session.apply_apple_photos(*batch) {
                     // the token was not kept: the next start finds what is missing
-                    app.photos_live.stop();
+                    app.linked_library.stop();
                     app.toast_error(ctx, e.to_string());
                 }
             }
-            Event::UpToDate => app.photos_live.syncing = None,
+            Event::UpToDate => app.linked_library.syncing = None,
             Event::Fetching { at, total } => {
-                if let Some((Job::Fetch(row), _)) = &app.photos_live.originals {
+                if let Some((Job::Fetch(row), _)) = &app.linked_library.originals {
                     row.progress((at * 100.0 / total.max(1) as f64) as u64, 100);
                 }
             }
             Event::Place(asset, here) => {
                 let place = here.map_or(Place::Unknown, |here| if here { Place::OnThisMac } else { Place::Cloud });
                 // (an answer that comes after the original did is out of date)
-                if let Some(known) = app.photos_live.places.borrow_mut().get_mut(&asset).filter(|p| **p == Place::Unknown) {
+                if let Some(known) = app.linked_library.places.borrow_mut().get_mut(&asset).filter(|p| **p == Place::Unknown) {
                     *known = place;
                 }
             }
             Event::Original(asset, info) => {
-                app.photos_live.places.borrow_mut().insert(asset.clone(), Place::Fetched);
+                app.linked_library.places.borrow_mut().insert(asset.clone(), Place::Fetched);
                 if let Err(e) = app.session.apply_apple_original(&asset, *info) {
                     // stop there: a count of what was fetched must not take this message's place
-                    if let Some((_, cancel)) = app.photos_live.originals.take() {
+                    if let Some((_, cancel)) = app.linked_library.originals.take() {
                         cancel.store(true, Ordering::Relaxed);
                     }
                     app.toast_error(ctx, e.to_string());
@@ -421,16 +421,16 @@ mod imp {
             }
             Event::Fetched(done) => {
                 // copies came, or went to make room: looked for again when shown
-                app.photos_live.places.borrow_mut().clear();
+                app.linked_library.places.borrow_mut().clear();
                 fetched(app, ctx, &done);
             }
             Event::StandIn(wanted, made) => {
-                let Some((id, picture)) = app.photos_live.pictures.get_mut(&wanted.file) else { return };
+                let Some((id, picture)) = app.linked_library.pictures.get_mut(&wanted.file) else { return };
                 let id = *id;
                 if app.session.catalog.photo(id).is_none() {
                     // hidden in Photos meanwhile: nothing of it is kept
                     let _ = std::fs::remove_file(&wanted.file);
-                    app.photos_live.pictures.remove(&wanted.file);
+                    app.linked_library.pictures.remove(&wanted.file);
                     return;
                 }
                 match made {
@@ -459,7 +459,7 @@ mod imp {
             return None;
         }
         let asset = asset_of(photo)?;
-        let mut places = app.photos_live.places.borrow_mut();
+        let mut places = app.linked_library.places.borrow_mut();
         if let Some(place) = places.get(&asset) {
             return Some(*place);
         }
@@ -467,7 +467,7 @@ mod imp {
             Place::Fetched
         } else {
             // (without the thread it is asked again once there is one)
-            app.photos_live.live.as_ref()?.locate(asset.clone());
+            app.linked_library.live.as_ref()?.locate(asset.clone());
             Place::Unknown
         };
         places.insert(asset, place);
@@ -492,12 +492,12 @@ mod imp {
     /// Whether photo `id` is an Apple Photos one whose picture is still to come: it is asked for,
     /// and there is nothing to render until it has.
     pub fn waits_for_picture(app: &mut LightcraftApp, id: PhotoId) -> bool {
-        if app.photos_live.live.is_none() {
+        if app.linked_library.live.is_none() {
             return false;
         }
         let Some(photo) = app.session.catalog.photo(id).filter(|p| !p.is_video()) else { return false };
         let (Some(asset), Some(file)) = (asset_of(photo), stand_in_path(&app.session, photo)) else { return false };
-        let live = &mut app.photos_live;
+        let live = &mut app.linked_library;
         let known = live.pictures.get(&file).map(|(_, p)| *p);
         let picture = known.unwrap_or_else(|| {
             let there = file.exists();
@@ -513,5 +513,5 @@ mod imp {
 }
 
 #[cfg(test)]
-#[path = "tests/photos_live.rs"]
+#[path = "tests/linked_library.rs"]
 mod tests;

@@ -524,8 +524,8 @@ pub(crate) fn overlay(app: &mut LightcraftApp, ui: &mut egui::Ui, th: &Thumb) ->
     {
         let tip = format!("{}\n{}", offline_headline(smart), crate::i18n::tr("Right-click → Locate Missing File… to find it again."));
         hard.extend(offline_mark(ui, th, &t, (Icon::Warning, t.photo_caution, &tip), copy, stack_rect));
-    } else if crate::photos_live::only_in_cloud(app, photo) {
-        let look = (Icon::Cloud, t.photo_text, crate::i18n::tr(crate::photos_live::IN_CLOUD));
+    } else if crate::linked_library::only_in_cloud(app, photo) {
+        let look = (Icon::Cloud, t.photo_text, crate::i18n::tr(crate::linked_library::IN_CLOUD));
         hard.extend(offline_mark(ui, th, &t, look, copy, stack_rect));
     }
     if let Some(why) = &photo.preview_only {
@@ -576,7 +576,7 @@ fn failure_mark(app: &LightcraftApp, ui: &mut egui::Ui, th: &Thumb, t: &Tokens, 
 /// Whether the photo's original is offline (a cached answer, checked off the UI thread; unknown counts as
 /// online) and, when it is, whether a smart preview stands in for it.
 pub(crate) fn offline_original(app: &LightcraftApp, photo: &Photo) -> Option<bool> {
-    if crate::photos_live::is_open(app) {
+    if crate::linked_library::is_open(app) {
         return None;
     }
     let lightcraft_catalog::Source::File { path } = &photo.source else { return None };

@@ -25,7 +25,7 @@ lightcraft-pipeline = { workspace = true }
 lightcraft-gpu = { workspace = true }
 # the memory the process may use (cgroup limits on Linux) for the budget
 lightcraft-sysmem = { workspace = true }
-# Apple Photos in place (apple_photos_live)
+# Apple Photos in place (linked)
 lightcraft-photokit = { workspace = true }
 lightcraft-catalog = { workspace = true }
 web-time = { workspace = true }

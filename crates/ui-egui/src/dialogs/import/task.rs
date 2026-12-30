@@ -327,7 +327,7 @@ impl ImportRun {
 /// Start importing the dialog's checked files (the dialog's OK / `ui.dialog.confirm`). Refused while another
 /// import runs: replacing `app.import` would stop its worker.
 pub fn start(app: &mut LightcraftApp, d: &ImportDialog) -> Result<Value, String> {
-    crate::photos_live::check(app, "library.import")?;
+    crate::linked_library::check(app, "library.import")?;
     busy_synchronizing(app)?;
     // a Lightroom catalog import owns the catalog until it ends (its photos may share a file's content), as for a drop
     if app.lightroom.is_some() {
@@ -413,7 +413,7 @@ pub fn start(app: &mut LightcraftApp, d: &ImportDialog) -> Result<Value, String>
 
 /// Start importing `paths` (files or folders) in the background, e.g. dropped on the window.
 pub fn start_paths(app: &mut LightcraftApp, paths: Vec<String>) -> Result<Value, String> {
-    crate::photos_live::check(app, "library.import")?;
+    crate::linked_library::check(app, "library.import")?;
     busy_synchronizing(app)?;
     if running(app) {
         return Err(crate::i18n::tr("An import is running").to_string());

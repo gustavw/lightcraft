@@ -21,7 +21,6 @@ pub mod agent_settings;
 pub mod aidefringe;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod apple_photos;
-pub mod apple_photos_live;
 pub mod availability;
 pub mod camera_detail;
 pub(crate) mod camera_preview;
@@ -65,6 +64,7 @@ pub mod lightroom_catalog;
 pub mod lightroom_folder;
 pub mod lightroom_job;
 mod lightroom_sqlite;
+pub mod linked;
 pub mod locations;
 pub mod logging;
 pub mod look_profiles;
@@ -1196,7 +1196,7 @@ impl Session {
 
     fn run_command(&mut self, id: &str, journal: Option<&Value>, f: impl FnOnce(&mut Session) -> Result<Value>) -> Result<Value> {
         if self.depth == 0 {
-            apple_photos_live::policy::check(self, id)?;
+            linked::policy::check(self, id)?;
         }
         let sequence = |s: &Session| s.library.as_ref().map(|lib| lib.journal().seq());
         let before = sequence(self);

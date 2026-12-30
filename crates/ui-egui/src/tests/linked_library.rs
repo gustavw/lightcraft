@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use lightcraft_engine::Session;
-use lightcraft_engine::apple_photos_live::LIBRARY_NAME;
-use lightcraft_engine::apple_photos_live::worker::Live;
+use lightcraft_engine::linked::LIBRARY_NAME;
+use lightcraft_engine::linked::worker::Live;
 use lightcraft_photokit::Library;
 use lightcraft_photokit::standin::{Cloud, Shared, TestAccount};
 use serde_json::json;
@@ -29,7 +29,7 @@ fn picture() -> Vec<u8> {
 
 /// The app on a new companion library, whose Photos hold three photos: the last has no picture.
 fn app(name: &str) -> (Dir, Shared, Headless) {
-    let dir = std::env::temp_dir().join(format!("lc-ui-photos-live-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("lc-ui-linked-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let host = TestAccount(dir.clone());
@@ -45,7 +45,7 @@ fn app(name: &str) -> (Dir, Shared, Headless) {
     session.open_library(dir.join("own"), false).unwrap();
     let mut app = LightcraftApp::new(session, Services::default());
     let library = photos.clone();
-    app.photos_live.start = Some(Box::new(move |token, stand_ins, wake| {
+    app.linked_library.start = Some(Box::new(move |token, stand_ins, wake| {
         let (host, library) = (host.clone(), library.clone());
         Live::start(move || Library::open(&host, || library), token, stand_ins, wake)
     }));
@@ -80,7 +80,7 @@ fn the_grid_shows_the_pictures_photos_gives() {
     let own = _dir.0.join("own");
     h.app.run("app.openLibrary", json!({"path": own.to_string_lossy()})).unwrap();
     h.step();
-    assert!(!crate::photos_live::is_open(&h.app) && h.app.session.catalog.is_empty());
+    assert!(!crate::linked_library::is_open(&h.app) && h.app.session.catalog.is_empty());
 }
 
 #[test]
@@ -110,21 +110,21 @@ fn fetched_originals_give_their_metadata_and_can_be_cleared() {
     let note = |h: &mut Headless| h.app.session.execute("photo.allMetadata", &json!({"id": good})).unwrap()["note"].clone();
     assert!(note(&mut h).is_string());
 
-    h.app.run(crate::photos_live::FETCH, json!({"ids": [good, offline]})).unwrap();
-    assert!(h.app.run(crate::photos_live::CLEAR, json!({})).is_err(), "one job at a time");
+    h.app.run(crate::linked_library::FETCH, json!({"ids": [good, offline]})).unwrap();
+    assert!(h.app.run(crate::linked_library::CLEAR, json!({})).is_err(), "one job at a time");
     assert!(h.step_until(wait, |h| h.app.ui.toast.is_some()));
     assert!(toast(&h).contains("b.RW2") && toast(&h).contains("offline"), "{}", toast(&h));
     assert!(note(&mut h).is_null(), "read from the fetched file");
 
     h.app.ui.toast = None;
-    h.app.run(crate::photos_live::CLEAR, json!({})).unwrap();
+    h.app.run(crate::linked_library::CLEAR, json!({})).unwrap();
     assert!(h.step_until(wait, |h| h.app.ui.toast.is_some()));
     assert!(note(&mut h).is_string(), "gone again");
 
     let own = dir.0.join("own");
     h.app.run("app.openLibrary", json!({"path": own.to_string_lossy()})).unwrap();
     h.step();
-    assert!(h.app.run(crate::photos_live::FETCH, json!({})).is_err(), "only for Apple Photos");
+    assert!(h.app.run(crate::linked_library::FETCH, json!({})).is_err(), "only for Apple Photos");
 }
 
 #[test]
@@ -147,7 +147,7 @@ fn the_info_panel_follows_a_fetch() {
     let says = |h: &Headless, what: &str| h.painted_text().iter().any(|t| t.contains(what));
     assert!(says(&h, "Dimensions") && !says(&h, "DC-S9"));
 
-    h.app.run(crate::photos_live::FETCH, json!({})).unwrap();
+    h.app.run(crate::linked_library::FETCH, json!({})).unwrap();
     assert!(h.step_until(wait, |h| says(h, "DC-S9")), "the camera shows without choosing the photo again");
     assert!(says(&h, "26") && !says(&h, "0 B"), "{:?}", h.painted_text());
 }
@@ -166,14 +166,14 @@ fn an_original_only_in_icloud_is_marked_until_it_is_fetched() {
     h.app.ui.right = crate::state::RightPanel::Info;
     let marked = |h: &Headless| h.app.widgets.iter().filter(|(w, _)| w.contains("offline")).map(|(w, _)| w.clone()).collect::<Vec<_>>();
     let says = |h: &Headless, what: &str| h.painted_text().iter().any(|t| t == what);
-    assert!(h.step_until(wait, |h| says(h, crate::photos_live::IN_CLOUD)), "{:?}", h.painted_text());
+    assert!(h.step_until(wait, |h| says(h, crate::linked_library::IN_CLOUD)), "{:?}", h.painted_text());
     h.step();
     assert!(!marked(&h).is_empty() && marked(&h).iter().all(|w| w.ends_with(&format!(":{id}"))), "that photo only: {:?}", marked(&h));
 
-    h.app.run(crate::photos_live::FETCH, json!({})).unwrap();
+    h.app.run(crate::linked_library::FETCH, json!({})).unwrap();
     assert!(h.step_until(wait, |h| says(h, "Original fetched from Apple Photos") && marked(h).is_empty()), "{:?}", marked(&h));
     assert!(h.step_until(wait, |h| h.app.ui.toast.is_some()), "the fetch has ended");
-    h.app.run(crate::photos_live::CLEAR, json!({})).unwrap();
+    h.app.run(crate::linked_library::CLEAR, json!({})).unwrap();
     assert!(h.step_until(wait, |h| !marked(h).is_empty()), "the copy is gone, so it is marked again");
 }
 
@@ -232,9 +232,9 @@ fn a_fetched_original_that_cannot_be_read_is_not_said_to_be_in_icloud() {
     let wait = Duration::from_secs(20);
     assert!(h.step_until(wait, |h| h.app.session.catalog.photos().count() == 3));
     let photo = h.app.session.catalog.photos().find(|p| p.file_name == "b.RW2").unwrap().clone();
-    assert!(h.step_until(wait, |h| crate::photos_live::only_in_cloud(&h.app, &photo)));
-    h.app.run(crate::photos_live::FETCH, json!({"ids": [photo.id.0]})).unwrap();
+    assert!(h.step_until(wait, |h| crate::linked_library::only_in_cloud(&h.app, &photo)));
+    h.app.run(crate::linked_library::FETCH, json!({"ids": [photo.id.0]})).unwrap();
     assert!(h.step_until(wait, |h| h.app.ui.toast.is_some()));
     assert!(h.app.ui.toast.as_ref().unwrap().0.contains("b.RW2"));
-    assert_eq!(crate::photos_live::original_note(&h.app, &photo), Some("Original fetched from Apple Photos"));
+    assert_eq!(crate::linked_library::original_note(&h.app, &photo), Some("Original fetched from Apple Photos"));
 }

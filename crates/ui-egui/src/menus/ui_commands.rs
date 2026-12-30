@@ -277,9 +277,9 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ("view.theme", "Theme", None, ""),
     ("dialog.allMetadata", "All Metadata…", None, "Photo>Metadata"),
     // {ids?}: copy the selected photos' originals out of Apple Photos, to read their metadata
-    (crate::photos_live::FETCH, "Fetch Originals", None, "Photo>Metadata"),
+    (crate::linked_library::FETCH, "Fetch Originals", None, "Photo>Metadata"),
     // {limit?}: delete the copies; with `limit`, only bring them within that many bytes, now and from here on
-    (crate::photos_live::CLEAR, "Clear Fetched Originals", None, "File"),
+    (crate::linked_library::CLEAR, "Clear Fetched Originals", None, "File"),
     ("dialog.faceModel", "Add Face Model…", None, ""),
     ("dialog.newSmartAlbum", "New Smart Album from Filter…", Some("Cmd+Alt+N"), "File"),
     ("dialog.createPreset", "Create Preset…", Some("Cmd+Shift+P"), "Photo"),
@@ -335,7 +335,7 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ("app.settings", "Settings…", Some("Cmd+,"), "Edit"),
     ("app.newLibrary", "New Library…", None, "File"),
     ("app.openLibrary", "Open Library…", Some("Cmd+O"), "File"),
-    (crate::photos_live::OPEN, "Browse Apple Photos", None, "File"),
+    (crate::linked_library::OPEN, "Browse Apple Photos", None, "File"),
     ("app.recentLibraries", "Recent Libraries", None, ""),
     ("app.clearRecentLibraries", "Clear Recent Libraries", None, ""),
     // Settings ▸ Display

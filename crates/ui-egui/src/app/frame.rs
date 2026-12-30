@@ -167,7 +167,7 @@ impl LightcraftApp {
         }
         panels::library_problem::import_waiting(self, ctx);
         lightroom_import::tick(self, ctx);
-        crate::photos_live::tick(self, ctx);
+        crate::linked_library::tick(self, ctx);
         recheck::tick(self);
         tasks::poll(self, ctx);
         // Apply the previous lens lookup batch before scheduling the next one.
