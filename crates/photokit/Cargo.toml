@@ -1,0 +1,43 @@
+[package]
+name = "lightcraft-photokit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "LightCraft photokit (L0): the System Photo Library through Apple's PhotoKit, behind a guard that only lets the test build reach the registered test library. One of the crates allowed `unsafe` (Objective-C calls)."
+
+# The workspace lints deny `unsafe_code`; only the `imp` module allows it (AGENTS.md).
+[lints]
+workspace = true
+
+[features]
+# An in-memory library with simulated iCloud states, for the tests of the crates above.
+standin = []
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# objc2-photos and block2 are used under MIT, as objc2-app-kit already is.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = { workspace = true }
+libc = { workspace = true }
+objc2 = { workspace = true }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSError", "NSObject", "NSString"] }
+objc2-photos = { version = "0.3", default-features = false, features = [
+    "std",
+    "block2",
+    "dispatch2",
+    "PHAsset",
+    "PHAssetCollectionChangeRequest",
+    "PHAssetResource",
+    "PHChangeRequest",
+    "PHCollection",
+    "PHFetchOptions",
+    "PHFetchResult",
+    "PHObject",
+    "PHPhotoLibrary",
+    "PhotosTypes",
+] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDate", "NSRunLoop"] }

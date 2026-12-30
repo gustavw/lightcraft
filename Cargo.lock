@@ -6066,6 +6066,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "lightcraft-photokit"
+version = "0.24.0"
+dependencies = [
+ "block2 0.6.2",
+ "libc",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "objc2-photos",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lightcraft-pipeline"
 version = "0.24.0"
 dependencies = [
@@ -7251,6 +7264,19 @@ dependencies = [
  "dispatch2",
  "objc2 0.6.5",
  "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+]
+
+[[package]]
+name = "objc2-photos"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d6ea9a706f18e32cf8a0723e99855af4f135282891e07259301bae9135ae3872"
+dependencies = [
+ "bitflags 2.13.2",
+ "block2 0.6.2",
+ "dispatch2",
+ "objc2 0.6.5",
  "objc2-foundation 0.3.2",
 ]
 

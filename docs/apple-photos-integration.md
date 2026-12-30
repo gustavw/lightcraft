@@ -1,6 +1,7 @@
 # Apple Photos integration: design (Phase 0)
 
-- **Status:** proposal, 2026-12-30, awaiting approval. No implementation exists.
+- **Status:** approved 2026-12-30. Phase 1 is built (`crates/photokit`, `tools/photos-test-app.sh`) and passes its automated
+  tests; its two runs by the user (section 10, step 6) remain.
 - **Specification:** [APPLE_PHOTOS_SPEC.md](../APPLE_PHOTOS_SPEC.md). Section numbers below refer to it.
 - **Evidence labels:** *tested* = run on this Mac; *read* = seen in code, SDK headers or Apple's documentation;
   *open* = needs a live test in the test account.

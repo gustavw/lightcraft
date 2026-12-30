@@ -1,0 +1,331 @@
+//! The guard of APPLE_PHOTOS_SPEC.md 3.3: checks that stand between this code and PhotoKit.
+//!
+//! 1. the process is the test build, on macOS 27 or later;
+//! 2. the account is the test account;
+//! 3. the account's setup file holds the user's confirmation that no Apple Account is signed in
+//!    and iCloud Photos is off (confirmed by a person: PhotoKit can't tell);
+//! 4. the library holds the marker album made at setup;
+//! 5. it holds no more assets than setup allowed;
+//! 6. before a write, every target is a registered test asset.
+//!
+//! 1 to 3 run before the PhotoKit side is created: it comes from a function the guard calls only
+//! once they pass. Everything that can't be checked refuses.
+
+use std::collections::BTreeSet;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{Access, PhotosLibrary};
+
+/// The bundle identifier of the test build.
+pub const TEST_BUNDLE: &str = "io.github.gustavw.lightcraft-photos-test";
+/// The name of the dedicated macOS account.
+pub const TEST_ACCOUNT: &str = "lightcrafttest";
+/// The most assets a test library may hold.
+pub const MAX_ASSETS: usize = 100;
+pub const MIN_MACOS: u32 = 27;
+const MARKER_PREFIX: &str = "LightCraft Test ";
+const SETUP_VERSION: u32 = 1;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Account {
+    pub uid: u32,
+    pub name: String,
+    pub home: PathBuf,
+}
+
+/// What the guard asks about the process. Nothing here may touch PhotoKit.
+pub trait Host {
+    fn macos_major(&self) -> Option<u32>;
+    fn bundle_id(&self) -> Option<String>;
+    /// Whether the bundle says why it wants Photos; macOS ends a process that asks without it.
+    fn has_usage_description(&self) -> bool;
+    /// The account the process runs as, from the system's records and not the environment.
+    fn account(&self) -> Option<Account>;
+}
+
+/// Why PhotoKit was not, or is no longer, reachable.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    NotTestBuild,
+    OldMacOs,
+    NoUsageDescription,
+    WrongAccount,
+    NotConfirmed,
+    /// The setup file is missing, damaged or of another account.
+    Setup(String),
+    AlreadySetUp,
+    Access(Access),
+    NoMarker,
+    TooManyAssets(usize),
+    /// Setup needs an empty library.
+    NotEmpty,
+    UnknownAsset(String),
+    /// Photos refused or failed.
+    Photos(String),
+}
+
+impl Refusal {
+    /// Whether the refusal came before the PhotoKit side was created.
+    pub fn before_photokit(&self) -> bool {
+        matches!(
+            self,
+            Self::NotTestBuild
+                | Self::OldMacOs
+                | Self::NoUsageDescription
+                | Self::WrongAccount
+                | Self::NotConfirmed
+                | Self::Setup(_)
+                | Self::AlreadySetUp
+        )
+    }
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotTestBuild => f.write_str("this is not the LightCraft Photos test build"),
+            Self::OldMacOs => write!(f, "macOS {MIN_MACOS} or later is needed"),
+            Self::NoUsageDescription => f.write_str("this build has no NSPhotoLibraryUsageDescription"),
+            Self::WrongAccount => write!(f, "this is not the test account “{TEST_ACCOUNT}”"),
+            Self::NotConfirmed => f.write_str("it was not confirmed that no Apple Account is signed in and iCloud Photos is off"),
+            Self::Setup(why) => write!(f, "the test library is not set up: {why}"),
+            Self::AlreadySetUp => f.write_str("a test library is already set up in this account"),
+            Self::Access(a) => write!(f, "full access to Photos is needed (now: {a:?})"),
+            Self::NoMarker => f.write_str("the open library is not the registered test library (marker album not found)"),
+            Self::TooManyAssets(n) => write!(f, "the library holds {n} items, more than a test library may"),
+            Self::NotEmpty => f.write_str("the library is not empty; setup needs a new one"),
+            Self::UnknownAsset(id) => write!(f, "not a registered test photo: {id}"),
+            Self::Photos(why) => write!(f, "Photos: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for Refusal {}
+
+/// The user's word that no Apple Account is signed in and iCloud Photos is off.
+#[derive(Clone, Copy, Debug)]
+pub struct Confirmed(());
+
+impl Confirmed {
+    pub fn by_user(answer: bool) -> Result<Self, Refusal> {
+        if answer { Ok(Self(())) } else { Err(Refusal::NotConfirmed) }
+    }
+}
+
+/// The setup file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Setup {
+    version: u32,
+    uid: u32,
+    /// When the user confirmed, in seconds since 1970.
+    confirmed: u64,
+    marker_title: String,
+    /// `None` between writing the file and making the album.
+    marker_id: Option<String>,
+    max_assets: usize,
+    /// Registered test assets by local identifier.
+    assets: BTreeSet<String>,
+}
+
+impl Setup {
+    pub fn marker_title(&self) -> &str {
+        &self.marker_title
+    }
+    pub fn assets(&self) -> usize {
+        self.assets.len()
+    }
+}
+
+/// Checks 1 and 2.
+fn check_process(host: &impl Host) -> Result<Account, Refusal> {
+    if host.bundle_id().as_deref() != Some(TEST_BUNDLE) {
+        return Err(Refusal::NotTestBuild);
+    }
+    let account = host.account().filter(|a| a.name == TEST_ACCOUNT && a.uid != 0).ok_or(Refusal::WrongAccount)?;
+    if host.macos_major().is_none_or(|v| v < MIN_MACOS) {
+        return Err(Refusal::OldMacOs);
+    }
+    if !host.has_usage_description() {
+        return Err(Refusal::NoUsageDescription);
+    }
+    Ok(account)
+}
+
+fn setup_file(account: &Account) -> PathBuf {
+    account.home.join("Library/Application Support").join(TEST_BUNDLE).join("guard.json")
+}
+
+/// The setup file, `None` when there is none.
+fn read_setup(account: &Account) -> Result<Option<Setup>, Refusal> {
+    let bad = |why: String| Refusal::Setup(why);
+    let bytes = match std::fs::read(setup_file(account)) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(bad(e.to_string())),
+    };
+    let setup: Setup = serde_json::from_slice(&bytes).map_err(|e| bad(format!("the setup file is damaged ({e})")))?;
+    if setup.version != SETUP_VERSION {
+        return Err(bad(format!("setup file version {} is not known", setup.version)));
+    }
+    if setup.uid != account.uid {
+        return Err(bad("the setup file belongs to another account".into()));
+    }
+    if setup.confirmed == 0 || setup.max_assets > MAX_ASSETS || !is_marker(&setup.marker_title) {
+        return Err(bad("the setup file is damaged".into()));
+    }
+    Ok(Some(setup))
+}
+
+fn write_setup(account: &Account, setup: &Setup) -> Result<(), Refusal> {
+    let write = |path: &Path| -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let part = path.with_extension("part");
+        std::fs::write(&part, serde_json::to_vec_pretty(setup)?)?;
+        std::fs::rename(&part, path)
+    };
+    write(&setup_file(account)).map_err(|e| Refusal::Setup(e.to_string()))
+}
+
+fn is_marker(title: &str) -> bool {
+    title.strip_prefix(MARKER_PREFIX).is_some_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn new_marker() -> Result<String, Refusal> {
+    let mut bytes = [0u8; 16];
+    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes)).map_err(|e| Refusal::Setup(e.to_string()))?;
+    Ok(bytes.iter().fold(MARKER_PREFIX.to_owned(), |s, b| s + &format!("{b:02x}")))
+}
+
+fn full_access(photos: &mut impl PhotosLibrary) -> Result<(), Refusal> {
+    match photos.request_access() {
+        Access::Authorized => Ok(()),
+        other => Err(Refusal::Access(other)),
+    }
+}
+
+/// Register the empty library that is open in the test account: checks 1 and 2, the user's
+/// confirmation, an empty library, then the marker album. The file is written before the album is
+/// made, so a setup that stopped half way is finished by running it again.
+pub fn set_up<P: PhotosLibrary>(host: &impl Host, photos: impl FnOnce() -> P, _confirmed: Confirmed) -> Result<Setup, Refusal> {
+    let account = check_process(host)?;
+    let mut setup = match read_setup(&account)? {
+        Some(s) if s.marker_id.is_some() => return Err(Refusal::AlreadySetUp),
+        Some(unfinished) => unfinished,
+        None => Setup {
+            version: SETUP_VERSION,
+            uid: account.uid,
+            confirmed: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()),
+            marker_title: new_marker()?,
+            marker_id: None,
+            max_assets: MAX_ASSETS,
+            assets: BTreeSet::new(),
+        },
+    };
+    let mut photos = photos();
+    full_access(&mut photos)?;
+    let albums = photos.albums();
+    let made = albums.iter().find(|a| a.title == setup.marker_title).map(|a| a.id.clone());
+    if photos.asset_count() != 0 || albums.len() != usize::from(made.is_some()) {
+        return Err(Refusal::NotEmpty);
+    }
+    write_setup(&account, &setup)?;
+    let id = match made {
+        Some(id) => id,
+        None => photos.create_album(&setup.marker_title).map_err(Refusal::Photos)?,
+    };
+    setup.marker_id = Some(id);
+    check_library(&photos, &setup)?;
+    write_setup(&account, &setup)?;
+    Ok(setup)
+}
+
+/// Checks 4 and 5.
+fn check_library(photos: &impl PhotosLibrary, setup: &Setup) -> Result<(), Refusal> {
+    let marker = setup.marker_id.as_deref().ok_or_else(|| Refusal::Setup("setup was not finished".into()))?;
+    if !photos.albums().iter().any(|a| a.id == marker && a.title == setup.marker_title) {
+        return Err(Refusal::NoMarker);
+    }
+    match photos.asset_count() {
+        n if n > setup.max_assets => Err(Refusal::TooManyAssets(n)),
+        _ => Ok(()),
+    }
+}
+
+/// The registered test library. Holding one means the guard has passed.
+pub struct Library<P> {
+    photos: P,
+    account: Account,
+    setup: Setup,
+}
+
+/// Proof that check 6 passed for these assets just now: write operations take it.
+#[derive(Debug)]
+pub struct WritePass<'a> {
+    ids: Vec<&'a str>,
+}
+
+impl WritePass<'_> {
+    pub fn ids(&self) -> &[&str] {
+        &self.ids
+    }
+}
+
+impl<P: PhotosLibrary> Library<P> {
+    /// Checks 1 to 5. `photos` is called only after 1 to 3 have passed.
+    pub fn open(host: &impl Host, photos: impl FnOnce() -> P) -> Result<Self, Refusal> {
+        let account = check_process(host)?;
+        let setup = read_setup(&account)?.ok_or_else(|| Refusal::Setup("run setup first".into()))?;
+        if setup.marker_id.is_none() {
+            return Err(Refusal::Setup("setup was not finished".into()));
+        }
+        let mut photos = photos();
+        full_access(&mut photos)?;
+        check_library(&photos, &setup)?;
+        Ok(Self { photos, account, setup })
+    }
+
+    pub fn setup(&self) -> &Setup {
+        &self.setup
+    }
+
+    pub fn photos(&self) -> &impl PhotosLibrary {
+        &self.photos
+    }
+
+    /// Register every asset now in the library as test assets. All of them must be files of the
+    /// test set; one that isn't refuses the whole registration.
+    pub fn register(&mut self, test_files: &BTreeSet<String>) -> Result<usize, Refusal> {
+        check_library(&self.photos, &self.setup)?;
+        let assets = self.photos.assets(0, self.setup.max_assets);
+        if let Some(a) = assets.iter().find(|a| !test_files.contains(&a.file_name)) {
+            return Err(Refusal::UnknownAsset(a.file_name.clone()));
+        }
+        let setup = Setup { assets: assets.into_iter().map(|a| a.id).collect(), ..self.setup.clone() };
+        write_setup(&self.account, &setup)?;
+        self.setup = setup;
+        Ok(self.setup.assets.len())
+    }
+
+    /// Checks 2 to 6 again, right before writing to `ids`.
+    pub fn clear_write<'a>(&self, host: &impl Host, ids: &[&'a str]) -> Result<WritePass<'a>, Refusal> {
+        let account = check_process(host)?;
+        if account != self.account || read_setup(&account)?.as_ref() != Some(&self.setup) {
+            return Err(Refusal::Setup("the setup changed while the library was open".into()));
+        }
+        check_library(&self.photos, &self.setup)?;
+        match ids.iter().find(|id| !self.setup.assets.contains(**id)) {
+            Some(id) => Err(Refusal::UnknownAsset((*id).to_owned())),
+            None => Ok(WritePass { ids: ids.to_vec() }),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
