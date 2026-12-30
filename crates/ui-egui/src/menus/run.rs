@@ -1204,6 +1204,8 @@ fn ui_commands_4(app: &mut LightcraftApp, _ctx: &egui::Context, id: &str, p: &Va
         }
         "app.openLibrary" => crate::panels::settings::open_library(app, p),
         crate::photos_live::OPEN => crate::photos_live::open(app),
+        crate::photos_live::FETCH => crate::photos_live::fetch(app, p),
+        crate::photos_live::CLEAR => crate::photos_live::clear(app, p),
         "app.newLibrary" => crate::panels::settings::new_library(app, p),
         "app.recentLibraries" => crate::panels::settings::recent_libraries(app, p),
         "app.clearRecentLibraries" => crate::panels::settings::recent_libraries(app, &json!({"clear": true})),

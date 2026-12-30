@@ -4,11 +4,14 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
+use super::cache::{Fetch, Fetched, trim};
 use super::photokit::{Changes, Library, PhotosLibrary, Refusal};
 use super::sync::{Batch, favourites};
+use crate::media::ProbeInfo;
 
 /// Assets in one step of a full listing: the first is on screen before the rest are read.
 const PAGE: usize = 500;
@@ -36,11 +39,18 @@ pub enum Event {
     UpToDate,
     /// A stand-in was made, or why not.
     StandIn(Wanted, Result<(), String>),
+    /// How far a fetch of originals is: `at` of `total`, with a fraction for the one under way.
+    Fetching { at: f64, total: usize },
+    /// An asset's original is in the cache, and what the file says about itself.
+    Original(String, Box<ProbeInfo>),
+    /// A fetch ended.
+    Fetched(Fetched),
 }
 
 /// The running thread. Dropping it ends the thread after what it is doing.
 pub struct Live {
     ask: Sender<Wanted>,
+    originals: Sender<Fetch>,
     events: Receiver<Event>,
 }
 
@@ -49,29 +59,40 @@ impl Live {
     /// `stand_ins` is the folder their pictures go in, kept within its limit.
     /// `open` runs on the new thread: it may wait for the user to allow access. `wake` is called
     /// after each event.
-    pub fn start<P: PhotosLibrary + 'static>(
+    pub fn start<P: PhotosLibrary + Send + Sync + 'static>(
         open: impl FnOnce() -> Result<Library<P>, Refusal> + Send + 'static,
         token: Vec<u8>,
         stand_ins: PathBuf,
-        wake: impl Fn() + Send + 'static,
+        wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Live> {
         let (ask, wanted) = channel();
+        let (originals, asked) = channel();
         let (tx, events) = channel();
-        std::thread::Builder::new().name("lc-apple-photos".into()).spawn(move || {
-            let send = |e| {
-                let sent = tx.send(e).is_ok();
-                wake();
-                sent
-            };
-            match open() {
-                Ok(library) => {
-                    trim(&stand_ins, STAND_INS_MAX);
-                    let _ = follow(&library, token, &wanted, &send);
+        let wake = Arc::new(wake);
+        let send = move |e| {
+            let sent = tx.send(e).is_ok();
+            wake();
+            sent
+        };
+        std::thread::Builder::new().name("lc-apple-photos".into()).spawn(move || match open() {
+            Ok(library) => {
+                trim(&stand_ins, STAND_INS_MAX, &HashSet::new());
+                let library = Arc::new(library);
+                let (fetching, told) = (library.clone(), send.clone());
+                let fetcher = std::thread::Builder::new().name("lc-apple-originals".into());
+                if let Err(e) = fetcher.spawn(move || super::cache::serve(&fetching, &asked, &told)) {
+                    log::error!("Apple Photos: originals can't be fetched: {e}");
                 }
-                Err(why) => drop(send(Event::Refused(why))),
+                let _ = follow(&library, token, &wanted, &send);
             }
+            Err(why) => drop(send(Event::Refused(why))),
         })?;
-        Ok(Live { ask, events })
+        Ok(Live { ask, originals, events })
+    }
+
+    /// Fetch originals. False when nothing can fetch them any more.
+    pub fn fetch(&self, fetch: Fetch) -> bool {
+        self.originals.send(fetch).is_ok()
     }
 
     /// Ask for a stand-in. The latest asked for is made first: it is what is on screen.
@@ -122,30 +143,6 @@ fn make(photos: &impl PhotosLibrary, wanted: Wanted) -> Event {
         write(&wanted.file, &bytes).map_err(|e| e.to_string())
     });
     Event::StandIn(wanted, made)
-}
-
-/// Bring `dir`'s stand-ins within `max` bytes, and drop what an interrupted write left.
-pub(super) fn trim(dir: &Path, max: u64) {
-    let entries = |d: &Path| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
-    let mut files = Vec::new();
-    for file in entries(dir).iter().filter(|d| d.is_dir()).flat_map(|d| entries(d)) {
-        if file.extension().is_some_and(|e| e == "part") {
-            let _ = std::fs::remove_file(&file);
-        } else if let Ok(m) = file.metadata() {
-            files.push((m.modified().ok(), m.len(), file));
-        }
-    }
-    files.sort_by_key(|f| f.0);
-    let mut total: u64 = files.iter().map(|f| f.1).sum();
-    for (_, size, file) in files {
-        if total <= max {
-            break;
-        }
-        // (one that can't be removed now is tried again at the next start)
-        if std::fs::remove_file(file).is_ok() {
-            total -= size;
-        }
-    }
 }
 
 fn write(file: &Path, bytes: &[u8]) -> std::io::Result<()> {

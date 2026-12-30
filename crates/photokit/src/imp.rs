@@ -5,16 +5,19 @@
 //! objects retained while they are used, and index fetch results only below their `count`.
 //!
 //! Ported in part from vmax77/lightcraft `feat/apple-photos-metadata` (`crates/photokit`,
-//! MIT OR Apache-2.0): authorization, fetch results, albums and asset metadata.
+//! MIT OR Apache-2.0): authorization, fetch results, albums, asset metadata and downloads.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::ffi::{CStr, OsStr};
+use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::ptr::NonNull;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use objc2::rc::{Retained, autoreleasepool};
@@ -28,16 +31,19 @@ use objc2_foundation::{
 };
 use objc2_photos::{
     PHAccessLevel, PHAsset, PHAssetCollection, PHAssetCollectionChangeRequest, PHAssetCollectionSubtype, PHAssetCollectionType, PHAssetMediaType,
-    PHAssetResource, PHAssetResourceType, PHAuthorizationStatus, PHCollection, PHCollectionList, PHFetchOptions, PHFetchResult, PHImageContentMode,
-    PHImageErrorKey, PHImageManager, PHImageRequestOptions, PHImageRequestOptionsDeliveryMode, PHImageRequestOptionsResizeMode, PHObject,
-    PHObjectType, PHPersistentChange, PHPersistentChangeToken, PHPhotoLibrary,
+    PHAssetResource, PHAssetResourceManager, PHAssetResourceRequestOptions, PHAssetResourceType, PHAuthorizationStatus, PHCollection,
+    PHCollectionList, PHFetchOptions, PHFetchResult, PHImageContentMode, PHImageErrorKey, PHImageManager, PHImageRequestOptions,
+    PHImageRequestOptionsDeliveryMode, PHImageRequestOptionsResizeMode, PHObject, PHObjectType, PHPersistentChange, PHPersistentChangeToken,
+    PHPhotoLibrary,
 };
 
 use crate::guard::{Account, Host};
-use crate::{Access, Album, Asset, Changes, PhotosLibrary, PictureError};
+use crate::{Access, Album, Asset, Changes, FetchError, PhotosLibrary, PictureError, pair};
 
 /// How long to wait for the user to answer the permission prompt.
 const PROMPT_WAIT: Duration = Duration::from_secs(600);
+/// How long a download may be silent.
+const FETCH_IDLE: Duration = Duration::from_secs(120);
 /// Most albums and folders listed.
 const MAX_ALBUMS: usize = 100_000;
 /// Deepest folder nesting followed.
@@ -145,24 +151,95 @@ fn assets_named(ids: &[String]) -> Vec<Retained<PHAsset>> {
     each(&found, 0, usize::MAX)
 }
 
-/// File names of the asset's originals: the main one, and the raw one of a RAW+JPEG pair, which
-/// Photos keeps as an alternate resource.
-fn original_names(asset: &PHAsset) -> (String, Option<String>) {
+type Resource = Retained<PHAssetResource>;
+
+fn resource_name(r: &Resource) -> String {
+    // SAFETY: a getter without arguments returning a non-null NSString.
+    unsafe { r.originalFilename() }.to_string()
+}
+
+/// The asset's originals: the main one, and the raw one of a RAW+JPEG pair, which Photos keeps as
+/// an alternate resource.
+fn originals(asset: &PHAsset) -> (Option<Resource>, Option<Resource>) {
     // SAFETY: a class method taking an asset and returning an array of resources.
     let resources = unsafe { PHAssetResource::assetResourcesForAsset(asset) };
     let (mut main, mut alternate) = (None, None);
     for r in resources.iter() {
-        // SAFETY: getters without arguments, an integer enum and a non-null NSString.
-        let (kind, name) = unsafe { (r.r#type(), r.originalFilename()) };
+        // SAFETY: a getter without arguments returning an integer enum.
+        let kind = unsafe { r.r#type() };
         if kind == PHAssetResourceType::Photo || kind == PHAssetResourceType::Video {
-            main.get_or_insert(name.to_string());
+            main.get_or_insert(r);
         } else if kind == PHAssetResourceType::AlternatePhoto {
-            alternate = Some(name.to_string());
+            alternate = Some(r);
         }
     }
     match (main, alternate) {
-        (Some(main), alternate) => (main, alternate),
-        (None, only) => (only.unwrap_or_default(), None),
+        (Some(main), Some(alternate)) => {
+            let (main, raw) = pair(main, alternate, resource_name);
+            (Some(main), Some(raw))
+        }
+        (main, alternate) => (main.or(alternate), None),
+    }
+}
+
+/// What the handlers of a download pass to the waiting thread.
+enum Part {
+    Data(Vec<u8>),
+    Progress(f64),
+    /// The request ended: `None` when it succeeded.
+    Done(Option<String>),
+}
+
+fn download(resource: &PHAssetResource, out: &mut dyn Write, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<u64, FetchError> {
+    let (tx, rx) = mpsc::channel();
+    let (on_data, on_progress, on_done) = (tx.clone(), tx.clone(), tx);
+    let data = RcBlock::new(move |chunk: NonNull<NSData>| {
+        // SAFETY: PhotoKit passes a valid NSData that lives for the call; it is copied at once.
+        let _ = on_data.send(Part::Data(unsafe { chunk.as_ref() }.to_vec()));
+    });
+    let done = RcBlock::new(move |error: *mut NSError| {
+        // SAFETY: nil on success, else a valid NSError that lives for the call.
+        let _ = on_done.send(Part::Done(unsafe { error.as_ref() }.map(reason)));
+    });
+    let progressed = RcBlock::new(move |fraction: f64| {
+        let _ = on_progress.send(Part::Progress(fraction));
+    });
+    // SAFETY: `new` makes default options; the setters take a bool and a block of the declared
+    // type, which the options copy. The shared manager copies the handlers, which have the declared
+    // signatures and only send owned values on a channel.
+    let (manager, request) = unsafe {
+        let options = PHAssetResourceRequestOptions::new();
+        options.setNetworkAccessAllowed(true);
+        options.setProgressHandler(RcBlock::as_ptr(&progressed));
+        let manager = PHAssetResourceManager::defaultManager();
+        let request = manager.requestDataForAssetResource_options_dataReceivedHandler_completionHandler(resource, Some(&options), &data, &done);
+        (manager, request)
+    };
+    // SAFETY: cancels the request made above, by the id PhotoKit gave it.
+    let stop = |why| unsafe {
+        manager.cancelDataRequest(request);
+        Err(why)
+    };
+    let mut written = 0;
+    let mut heard = Instant::now();
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return stop(FetchError::Cancelled);
+        }
+        match rx.recv_timeout(Duration::from_millis(200)) {
+            Ok(Part::Data(bytes)) => {
+                if let Err(e) = out.write_all(&bytes) {
+                    return stop(FetchError::Write(e.to_string()));
+                }
+                written += bytes.len() as u64;
+            }
+            Ok(Part::Progress(fraction)) => progress(fraction.clamp(0.0, 1.0)),
+            Ok(Part::Done(None)) => return Ok(written),
+            Ok(Part::Done(Some(why))) => return Err(FetchError::Failed(why)),
+            Err(RecvTimeoutError::Timeout) if heard.elapsed() < FETCH_IDLE => continue,
+            Err(_) => return stop(FetchError::Interrupted),
+        }
+        heard = Instant::now();
     }
 }
 
@@ -194,7 +271,8 @@ fn classification(asset: &PHAsset, out: &mut Asset) {
 }
 
 fn describe(asset: &PHAsset) -> Asset {
-    let (file_name, raw_name) = original_names(asset);
+    let (main, raw) = originals(asset);
+    let (file_name, raw_name) = (main.as_ref().map(resource_name).unwrap_or_default(), raw.as_ref().map(resource_name));
     let seconds = |d: Option<Retained<NSDate>>| d.map(|d| d.timeIntervalSince1970()).filter(|s| s.is_finite());
     // SAFETY: getters without arguments returning the types the header declares; the bindings
     // check the optional ones for nil.
@@ -421,6 +499,15 @@ impl PhotosLibrary for PhotoKit {
                 );
             }
             rx.try_recv().unwrap_or_else(|_| Err("no answer".to_owned())).map_err(PictureError::Failed)
+        })
+    }
+
+    fn fetch_original(&self, id: &str, out: &mut dyn Write, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<u64, FetchError> {
+        autoreleasepool(|_| {
+            let asset = assets_named(&[id.to_owned()]).into_iter().next().ok_or(FetchError::NotFound)?;
+            let (main, raw) = originals(&asset);
+            let resource = raw.or(main).ok_or_else(|| FetchError::Failed("it has none".into()))?;
+            download(&resource, out, cancel, progress)
         })
     }
 

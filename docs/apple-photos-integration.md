@@ -201,5 +201,14 @@ Choices made while building:
 - Camera, lens and exposure are empty until the original has been read. PhotoKit does not give them.
 - Stand-in pictures are 1,440 pixels on the long edge and take at most 2 GB.
 
-Not built yet, and needed before Phase 2 is done: the cache for originals (FR-09), and a mark for photos whose original is
-only in iCloud (FR-01). No PhotoKit call added in this phase has run against a real library yet.
+- Originals are fetched when asked for (Photo > Metadata > Fetch Originals), on a thread of their own, into
+  `Fetched Originals` in the library's folder. That is not where the records point, so a photo keeps the look it has in
+  Photos after its original has come.
+- A fetched original is kept by asset, not by modification date: Photos never changes an original, and a new rating must
+  not cost the download again.
+- The cache holds 10 GB unless `applePhotos.clearOriginals {limit}` says otherwise. The least recently used go first.
+- Camera, lens and exposure are saved in the catalog, so they stay when the file is evicted.
+
+The user browsed the test library on 2026-12-30: photos, albums and new albums showed. Fetching originals has run on the
+stand-in library only. Not built: a mark for photos whose original is only in iCloud (FR-01), and an engine command that
+reports the state to the CLI and MCP.

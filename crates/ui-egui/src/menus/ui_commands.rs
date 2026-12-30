@@ -276,6 +276,10 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // {theme: charcoal | midnight | silver | paper}: pick a theme and fix the mode to its family.
     ("view.theme", "Theme", None, ""),
     ("dialog.allMetadata", "All Metadata…", None, "Photo>Metadata"),
+    // {ids?}: copy the selected photos' originals out of Apple Photos, to read their metadata
+    (crate::photos_live::FETCH, "Fetch Originals", None, "Photo>Metadata"),
+    // {limit?}: delete the copies; with `limit`, only bring them within that many bytes, now and from here on
+    (crate::photos_live::CLEAR, "Clear Fetched Originals", None, "File"),
     ("dialog.faceModel", "Add Face Model…", None, ""),
     ("dialog.newSmartAlbum", "New Smart Album from Filter…", Some("Cmd+Alt+N"), "File"),
     ("dialog.createPreset", "Create Preset…", Some("Cmd+Shift+P"), "Photo"),

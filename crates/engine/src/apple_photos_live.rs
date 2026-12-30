@@ -12,6 +12,8 @@
 //! * [`worker`] owns the photo library on a thread of its own: no PhotoKit call runs on the UI's.
 //! * [`policy`] lets only commands through that make sense here.
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod cache;
 pub mod policy;
 pub mod sync;
 #[cfg(not(target_arch = "wasm32"))]
@@ -32,6 +34,9 @@ pub const LIBRARY_NAME: &str = "LightCraft Apple Photos";
 pub const STATE_FILE: &str = "applephotos.json";
 /// Where originals would be, in the library's folder.
 const ORIGINALS: &str = "Apple Photos Originals";
+/// Where fetched originals are, in the library's folder. Not where the records point: a record
+/// whose file appeared would be shown from it, and not as Photos shows it.
+const FETCHED: &str = "Fetched Originals";
 
 /// Where the companion library goes: beside the default library.
 pub fn default_dir() -> Option<PathBuf> {
@@ -75,11 +80,31 @@ fn decode(name: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// Where the cache would put the original `file_name` of asset `id`.
+/// `name`, which comes from Photos, as one plain file name.
+fn plain_name(name: &str) -> String {
+    let plain: String = name.chars().map(|c| if matches!(c, '/' | '\\' | ':' | '\0') { '_' } else { c }).collect();
+    if plain.trim_matches('.').is_empty() { "original".to_owned() } else { plain }
+}
+
+/// The folder of the fetched originals.
+pub fn fetched_dir(library: &Path) -> PathBuf {
+    library.join(FETCHED)
+}
+
+/// Where the fetched original of `photo` is, or goes.
+pub fn fetched_path(library: &Path, photo: &Photo) -> Option<PathBuf> {
+    Some(fetched_dir(library).join(encode(&asset_of(photo)?)).join(plain_name(&photo.file_name)))
+}
+
+/// The file to read `photo`'s own data from: its fetched original, when there is one.
+pub(crate) fn readable(s: &Session, photo: &Photo) -> Option<String> {
+    let file = fetched_path(companion(s)?, photo)?;
+    file.exists().then(|| file.to_string_lossy().into_owned())
+}
+
+/// The path of the record of asset `id`, whose original is `file_name`.
 fn original_path(library: &Path, id: &str, file_name: &str) -> PathBuf {
-    // the name comes from Photos: it must stay one plain file name
-    let plain: String = file_name.chars().map(|c| if matches!(c, '/' | '\\' | ':' | '\0') { '_' } else { c }).collect();
-    let plain = if plain.trim_matches('.').is_empty() { "original".to_owned() } else { plain };
+    let plain = plain_name(file_name);
     let id = encode(id);
     let shard = id.get(..2).unwrap_or("00").to_owned();
     library.join(ORIGINALS).join(shard).join(id).join(plain)
@@ -95,7 +120,7 @@ pub fn asset_of(photo: &Photo) -> Option<String> {
 
 /// What to say instead of a file error when an Apple Photos photo's original is not here.
 pub(crate) fn unread_note(photo: &Photo) -> Option<String> {
-    asset_of(photo).map(|_| "The original is in Apple Photos and has not been fetched, so only what Photos says about it is shown.".into())
+    asset_of(photo).map(|_| "The original is in Apple Photos and has not been fetched. Use Photo > Metadata > Fetch Originals to read it.".into())
 }
 
 /// The stand-in file of `photo`, in the open companion library.

@@ -177,6 +177,7 @@ const LAYOUT: &[(&str, &[&str])] = &[
             "app.newLibrary",
             "app.openLibrary",
             crate::photos_live::OPEN,
+            crate::photos_live::CLEAR,
             "@Open Recent Library",
             "file.backupLibrary",
             "file.restoreLibrary",
@@ -422,6 +423,7 @@ const SUBMENUS: &[(&str, &str, &[&str])] = &[
         "Metadata",
         &[
             "dialog.allMetadata",
+            crate::photos_live::FETCH,
             "photo.copyMetadata",
             "photo.pasteMetadata",
             "@Metadata Preset",
@@ -497,6 +499,7 @@ fn host_supports(app: &LightcraftApp, id: &str) -> bool {
         "app.checkForUpdates" => !crate::channel::is_nightly(),
         "app.newLibrary" | "app.openLibrary" => app.services.picker.is_some() || app.services.pick_folder.is_some(),
         crate::photos_live::OPEN => crate::photos_live::available(app),
+        crate::photos_live::FETCH | crate::photos_live::CLEAR => crate::photos_live::is_open(app),
         "file.importLightroom" => app.services.picker.is_some() || app.services.pick_lightroom_catalog.is_some(),
         "file.backupLibrary" => app.services.backup_library.is_some(),
         "file.restoreLibrary" => app.services.restore_library.is_some(),

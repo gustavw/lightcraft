@@ -106,6 +106,44 @@ impl std::fmt::Display for PictureError {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FetchError {
+    NotFound,
+    /// The original is in iCloud and the Mac is offline (known in the stand-in library only).
+    Offline,
+    /// The connection broke or stalled.
+    Interrupted,
+    Cancelled,
+    /// PhotoKit's reason.
+    Failed(String),
+    /// What arrived could not be written.
+    Write(String),
+}
+
+impl std::fmt::Display for FetchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotFound => f.write_str("the photo is no longer in Apple Photos"),
+            Self::Offline => f.write_str("the original is in iCloud and this Mac is offline"),
+            Self::Interrupted => f.write_str("the download stopped before it was complete"),
+            Self::Cancelled => f.write_str("cancelled"),
+            Self::Failed(why) => write!(f, "Apple Photos could not give the original: {why}"),
+            Self::Write(why) => write!(f, "the original could not be saved: {why}"),
+        }
+    }
+}
+
+/// Which of an asset's originals is the main one and which the raw, for a RAW+JPEG pair: the file
+/// that is not a finished picture is the raw, whichever way round Photos lists them.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn pair<T>(main: T, alternate: T, name: impl Fn(&T) -> String) -> (T, T) {
+    let finished = |t: &T| {
+        let name = name(t).to_lowercase();
+        [".jpg", ".jpeg", ".heic", ".heif"].iter().any(|e| name.ends_with(e))
+    };
+    if finished(&alternate) && !finished(&main) { (alternate, main) } else { (main, alternate) }
+}
+
 /// The operations the rest of LightCraft uses. PhotoKit is one implementation, the stand-in
 /// library (`standin`) the other.
 pub trait PhotosLibrary {
@@ -133,6 +171,16 @@ pub trait PhotosLibrary {
     /// The asset as Photos shows it now, edits included, about `long_edge` pixels: an encoded
     /// image file. May wait for iCloud.
     fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, PictureError>;
+    /// Writes the asset's original to `out`, the raw of a RAW+JPEG pair, from iCloud when it isn't
+    /// on this Mac. `progress` is told the fraction so far. After an error, what was written is
+    /// incomplete. Returns the number of bytes.
+    fn fetch_original(
+        &self,
+        id: &str,
+        out: &mut dyn std::io::Write,
+        cancel: &std::sync::atomic::AtomicBool,
+        progress: &mut dyn FnMut(f64),
+    ) -> Result<u64, FetchError>;
     /// Makes an empty album and returns its identifier.
     fn create_album(&mut self, title: &str) -> Result<String, String>;
 }
@@ -153,4 +201,13 @@ pub fn preflight() -> Result<(), Refusal> {
 #[cfg(target_os = "macos")]
 pub fn set_up(confirmed: guard::Confirmed) -> Result<guard::Setup, Refusal> {
     guard::set_up(&imp::ThisProcess, imp::PhotoKit::new, confirmed)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_raw_of_a_pair_is_found_whichever_is_listed_first() {
+        let raw = |a: &'static str, b| super::pair(a, b, |n| n.to_string()).1;
+        assert_eq!([raw("P1.JPG", "P1.RW2"), raw("P1.RW2", "P1.JPG"), raw("I.HEIC", "I.DNG")], ["P1.RW2", "P1.RW2", "I.DNG"]);
+    }
 }

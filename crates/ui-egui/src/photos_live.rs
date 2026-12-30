@@ -8,6 +8,10 @@ use crate::LightcraftApp;
 
 /// The command that opens the companion library.
 pub const OPEN: &str = "app.applePhotos";
+/// The command that copies originals out of Apple Photos.
+pub const FETCH: &str = "applePhotos.fetchOriginals";
+/// The command that deletes those copies.
+pub const CLEAR: &str = "applePhotos.clearOriginals";
 
 #[cfg(target_arch = "wasm32")]
 #[derive(Default)]
@@ -26,6 +30,12 @@ mod imp {
     pub fn open(_: &mut LightcraftApp) -> Result<Value, String> {
         Err("Apple Photos is only available on macOS".into())
     }
+    pub fn fetch(app: &mut LightcraftApp, _: &Value) -> Result<Value, String> {
+        open(app)
+    }
+    pub fn clear(app: &mut LightcraftApp, _: &Value) -> Result<Value, String> {
+        open(app)
+    }
     pub fn tick(_: &mut LightcraftApp, _: &egui::Context) {}
     pub fn waits_for_picture(_: &mut LightcraftApp, _: lightcraft_catalog::PhotoId) -> bool {
         false
@@ -34,18 +44,21 @@ mod imp {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use imp::State;
-pub use imp::{available, is_open, open, tick, waits_for_picture};
+pub use imp::{available, clear, fetch, is_open, open, tick, waits_for_picture};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod imp {
     use std::collections::HashMap;
     use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     use lightcraft_catalog::PhotoId;
-    use lightcraft_engine::activity::{Cancel, TaskGuard};
+    use lightcraft_engine::activity::{Cancel, TaskGuard, Unit};
+    use lightcraft_engine::apple_photos_live::cache::{DEFAULT_LIMIT, Fetch, Fetched};
     use lightcraft_engine::apple_photos_live::sync::State as Followed;
     use lightcraft_engine::apple_photos_live::worker::{Event, Live, Wanted};
-    use lightcraft_engine::apple_photos_live::{asset_of, companion, default_dir, photokit, stand_in_made, stand_in_path};
+    use lightcraft_engine::apple_photos_live::{asset_of, companion, default_dir, fetched_dir, fetched_path, photokit, stand_in_made, stand_in_path};
     use lightcraft_engine::smart;
     use serde_json::json;
 
@@ -53,7 +66,7 @@ mod imp {
     use crate::render::Slot;
 
     /// Starts the thread, from a change token, with the stand-ins' folder and the call that wakes the window.
-    pub type Start = Box<dyn Fn(Vec<u8>, PathBuf, Box<dyn Fn() + Send>) -> std::io::Result<Live>>;
+    pub type Start = Box<dyn Fn(Vec<u8>, PathBuf, Box<dyn Fn() + Send + Sync>) -> std::io::Result<Live>>;
 
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Picture {
@@ -61,6 +74,11 @@ mod imp {
         Made,
         /// Not to be had now; the grid shows its ordinary mark.
         Failed,
+    }
+
+    enum Job {
+        Fetch(TaskGuard),
+        Clear,
     }
 
     #[derive(Default)]
@@ -75,7 +93,19 @@ mod imp {
         live: Option<Live>,
         /// The activity row, until the catalog follows Photos.
         syncing: Option<TaskGuard>,
+        /// What the thread for originals is doing, and what stops it.
+        originals: Option<(Job, Arc<AtomicBool>)>,
         pictures: HashMap<PathBuf, (PhotoId, Picture)>,
+    }
+
+    impl State {
+        /// Stop following Photos, and a fetch with it.
+        fn stop(&mut self) {
+            if let Some((_, cancel)) = self.originals.take() {
+                cancel.store(true, Ordering::Relaxed);
+            }
+            (self.live, self.syncing) = (None, None);
+        }
     }
 
     /// Whether this build and account may open Apple Photos (the guard's checks that need no PhotoKit).
@@ -115,13 +145,88 @@ mod imp {
         crate::panels::settings::open_library(app, &json!({"path": dir.to_string_lossy()}))
     }
 
+    /// `applePhotos.fetchOriginals {ids?}`: copy originals out of Photos, from iCloud where they are only there.
+    pub fn fetch(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        let library = companion(&app.session).ok_or("open Apple Photos first")?.to_path_buf();
+        let ids = app.session.targets(p).map_err(|e| e.to_string())?;
+        let photos = ids.iter().filter_map(|id| app.session.catalog.photo(*id));
+        let wanted: Vec<Wanted> = photos.filter_map(|p| Some(Wanted { asset: asset_of(p)?, file: fetched_path(&library, p)? })).collect();
+        if wanted.is_empty() {
+            return Err("select the photos whose originals to fetch".into());
+        }
+        let count = wanted.len();
+        let limit = Followed::load(&library).originals_limit.unwrap_or(DEFAULT_LIMIT);
+        ask(app, wanted, limit)?;
+        Ok(json!({"started": count}))
+    }
+
+    /// `applePhotos.clearOriginals {limit?}`: delete the copies. With `limit` (bytes) keep the latest used within it,
+    /// now and from here on. Nothing in Photos changes.
+    pub fn clear(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        let library = companion(&app.session).ok_or("open Apple Photos first")?.to_path_buf();
+        let limit = match p.get("limit") {
+            None | Some(Value::Null) => None,
+            Some(v) => Some(v.as_u64().ok_or("`limit` is a number of bytes")?),
+        };
+        ask(app, Vec::new(), limit.unwrap_or(0))?;
+        if limit.is_some() {
+            let mut state = Followed::load(&library);
+            state.originals_limit = limit;
+            state.save(&library).map_err(|e| e.to_string())?;
+        }
+        Ok(json!({"started": true}))
+    }
+
+    /// Hand the thread for originals its next job, one at a time.
+    fn ask(app: &mut LightcraftApp, wanted: Vec<Wanted>, limit: u64) -> Result<(), String> {
+        if app.photos_live.originals.is_some() {
+            return Err("originals are already being fetched or cleared".into());
+        }
+        let library = companion(&app.session).ok_or("open Apple Photos first")?;
+        let dir = fetched_dir(library);
+        let probe = lightcraft_engine::cmd::reload::file_probe(&app.session).ok_or("files can't be read here")?;
+        let live = app.photos_live.live.as_ref().ok_or("Apple Photos is not being followed; choose Browse Apple Photos")?;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let fetches = !wanted.is_empty();
+        if !live.fetch(Fetch { wanted, cancel: cancel.clone(), limit, dir, probe }) {
+            return Err("Apple Photos can't be reached; choose Browse Apple Photos to try again".into());
+        }
+        let job = if fetches {
+            let row = app.session.activity.start("appleOriginals", crate::i18n::tr("Fetching originals"), Cancel::Flag(cancel.clone()));
+            row.set_unit(Unit::Percent);
+            Job::Fetch(row)
+        } else {
+            Job::Clear
+        };
+        app.photos_live.originals = Some((job, cancel));
+        Ok(())
+    }
+
+    /// Say how a job for originals went.
+    fn fetched(app: &mut LightcraftApp, ctx: &egui::Context, done: &Fetched) {
+        let Some((job, _)) = app.photos_live.originals.take() else { return };
+        let size = crate::panels::notices::size_words(done.cached);
+        if let Some((name, why)) = done.failed.first() {
+            log::warn!("Apple Photos: originals not fetched: {:?}", done.failed);
+            let n = done.failed.len();
+            let text = crate::i18n::tr_format!("Originals not fetched: {n}. {name}: {why}", n = n, name = name, why = why);
+            app.toast_error(ctx, text);
+        } else if matches!(job, Job::Clear) {
+            app.toast(ctx, crate::i18n::tr_format!("Fetched originals now take {size}", size = size));
+        } else if done.cancelled {
+            app.toast(ctx, crate::i18n::tr_format!("Stopped. Originals fetched: {n}", n = done.fetched));
+        } else {
+            app.toast(ctx, crate::i18n::tr_format!("Originals fetched: {n}. They take {size}", n = done.fetched, size = size));
+        }
+    }
+
     /// Every frame: start or stop following Photos with the library, and apply what came.
     pub fn tick(app: &mut LightcraftApp, ctx: &egui::Context) {
         let library = app.session.library_generation();
         if app.photos_live.library.is_none_or(|(l, _)| l != library) {
             let dir = companion(&app.session).map(std::path::Path::to_path_buf);
             let live = &mut app.photos_live;
-            (live.live, live.syncing) = (None, None);
+            live.stop();
             live.pictures.clear();
             live.library = Some((library, dir.is_some()));
             if let Some(dir) = dir
@@ -141,7 +246,7 @@ mod imp {
     fn follow(app: &mut LightcraftApp, ctx: &egui::Context, dir: &std::path::Path) -> Result<(), String> {
         let (token, stand_ins) = (Followed::load(dir).token, smart::dir(dir));
         let ctx = ctx.clone();
-        let wake: Box<dyn Fn() + Send> = Box::new(move || ctx.request_repaint_of(egui::ViewportId::ROOT));
+        let wake: Box<dyn Fn() + Send + Sync> = Box::new(move || ctx.request_repaint_of(egui::ViewportId::ROOT));
         let started = match &app.photos_live.start {
             Some(start) => start(token, stand_ins, wake),
             #[cfg(target_os = "macos")]
@@ -157,17 +262,28 @@ mod imp {
     fn apply(app: &mut LightcraftApp, ctx: &egui::Context, event: Event) {
         match event {
             Event::Refused(why) => {
-                (app.photos_live.live, app.photos_live.syncing) = (None, None);
+                app.photos_live.stop();
                 app.toast_error(ctx, crate::i18n::tr_format!("Apple Photos can't be shown: {why}", why = why.to_string()));
             }
             Event::Sync(batch) => {
                 if let Err(e) = app.session.apply_apple_photos(*batch) {
                     // the token was not kept: the next start finds what is missing
-                    (app.photos_live.live, app.photos_live.syncing) = (None, None);
+                    app.photos_live.stop();
                     app.toast_error(ctx, e.to_string());
                 }
             }
             Event::UpToDate => app.photos_live.syncing = None,
+            Event::Fetching { at, total } => {
+                if let Some((Job::Fetch(row), _)) = &app.photos_live.originals {
+                    row.progress((at * 100.0 / total.max(1) as f64) as u64, 100);
+                }
+            }
+            Event::Original(asset, info) => {
+                if let Err(e) = app.session.apply_apple_original(&asset, *info) {
+                    app.toast_error(ctx, e.to_string());
+                }
+            }
+            Event::Fetched(done) => fetched(app, ctx, &done),
             Event::StandIn(wanted, made) => {
                 let Some((id, picture)) = app.photos_live.pictures.get_mut(&wanted.file) else { return };
                 let id = *id;

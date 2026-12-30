@@ -304,7 +304,98 @@ fn the_oldest_stand_ins_make_room_for_new_ones() {
         let at = std::time::SystemTime::now() - Duration::from_secs(age);
         std::fs::File::options().write(true).open(shard.join(name)).unwrap().set_modified(at).unwrap();
     }
-    super::worker::trim(&dir.0, 250);
+    let kept = [shard.join("mid.lcsp")].into();
+    assert_eq!(super::cache::trim(&dir.0, 250, &kept), 200, "bytes left");
     let left = |n: &str| shard.join(n).exists();
     assert_eq!([left("old.lcsp"), left("mid.lcsp"), left("new.lcsp"), left("half.part")], [false, true, true, false]);
+    super::cache::trim(&dir.0, 0, &kept);
+    assert_eq!([left("mid.lcsp"), left("new.lcsp")], [true, false], "one in use stays, whatever the limit");
+}
+
+fn fetch(s: &mut Session, live: &Live, assets: &[&str], limit: u64, cancel: bool) -> super::cache::Fetched {
+    let library = companion(s).unwrap().to_path_buf();
+    let wanted = assets.iter().map(|a| Wanted { asset: (*a).into(), file: fetched_path(&library, photo(s, a)).unwrap() }).collect();
+    let probe = crate::cmd::reload::file_probe(s).unwrap();
+    let cancel = std::sync::Arc::new(cancel.into());
+    assert!(live.fetch(super::cache::Fetch { wanted, cancel, limit, dir: fetched_dir(&library), probe }));
+    let mut answer = None;
+    until(s, live, |e| {
+        if let Event::Fetched(f) = e {
+            answer = Some(f.clone());
+        }
+        answer.is_some()
+    });
+    answer.unwrap()
+}
+
+#[test]
+fn an_original_is_fetched_whole_or_not_at_all() {
+    let dir = Dir::new("fetch");
+    let lib = photos(&dir);
+    let photo_file = png(60, 40);
+    let size = photo_file.len() as u64;
+    let [good, drops, offline, other] = lib.edit(|l| {
+        let clouds = [Cloud::Downloads, Cloud::DropsAfter(9), Cloud::Offline, Cloud::OnThisMac];
+        let ids = clouds.map(|c| l.add("P.png", &photo_file, c));
+        l.change_elsewhere(&ids[0], |a| a.caption = "Harbour".into());
+        ids
+    });
+    let mut s = Session::new().with_fs();
+    s.open_library(dir.library(), false).unwrap();
+    let live = start(&dir, &lib, Vec::new());
+    until(&mut s, &live, up_to_date);
+    let file = |s: &Session, a: &str| fetched_path(&dir.library(), photo(s, a)).unwrap();
+
+    let done = fetch(&mut s, &live, &[&good, &drops, &offline], 10 * size, false);
+    assert_eq!((done.fetched, done.failed.len(), done.cancelled, done.cached), (1, 2, false, size), "{done:?}");
+    assert_eq!(std::fs::read(file(&s, &good)).unwrap(), photo_file);
+    assert!([&drops, &offline].iter().all(|a| !file(&s, a).exists() && !file(&s, a).with_extension("part").exists()));
+    assert!(!Path::new(photo(&s, &good).library_file().unwrap()).exists(), "the record is still shown as Photos shows it");
+    assert_eq!(photo(&s, &good).meta.caption, "Harbour", "the caption stays Photos' own");
+    assert!(readable(&s, photo(&s, &good)).is_some() && readable(&s, photo(&s, &drops)).is_none());
+
+    assert!(fetch(&mut s, &live, &[&other], 10 * size, true).cancelled);
+    assert!(!file(&s, &other).exists());
+    // no room for both: the one used longest ago goes
+    let done = fetch(&mut s, &live, &[&other], size, false);
+    assert_eq!((done.fetched, done.cached, file(&s, &good).exists(), file(&s, &other).exists()), (1, size, false, true));
+    // cleared
+    assert_eq!(fetch(&mut s, &live, &[], 0, false).cached, 0);
+
+    // another library behind the open handle: nothing is read from it
+    lib.edit(|l| l.albums.clear());
+    let probe = crate::cmd::reload::file_probe(&s).unwrap();
+    let wanted = vec![Wanted { asset: good.clone(), file: file(&s, &good) }];
+    live.fetch(super::cache::Fetch { wanted, cancel: Default::default(), limit: size, dir: fetched_dir(&dir.library()), probe });
+    let mut failed = 0;
+    while failed == 0 {
+        match live.poll() {
+            Some(Event::Fetched(f)) => failed = f.failed.len(),
+            _ => std::thread::sleep(Duration::from_millis(2)),
+        }
+    }
+    assert!(!file(&s, &good).exists());
+}
+
+#[test]
+fn what_the_original_says_joins_what_photos_says() {
+    let dir = Dir::new("camera");
+    let lib = photos(&dir);
+    let id = lib.edit(|l| {
+        let id = l.add("P.RW2", b"", Cloud::OnThisMac);
+        l.change_elsewhere(&id, |a| (a.caption, a.location) = ("Harbour".into(), Some((59.3, 18.1))));
+        id
+    });
+    let mut s = dir.session();
+    sync(&dir, &mut s, &lib);
+    let mut info = crate::files::probe_bytes("P.png", &png(6, 4)).unwrap();
+    info.meta.camera = "Panasonic DC-S1RM2".into();
+    info.meta.caption = "from the file".into();
+    s.apply_apple_original(&id, info).unwrap();
+    lib.edit(|l| l.change_elsewhere(&id, |a| a.rating = 3));
+    sync(&dir, &mut s, &lib);
+    let p = photo(&s, &id);
+    assert_eq!((p.meta.camera.as_str(), p.meta.caption.as_str(), p.rating), ("Panasonic DC-S1RM2", "Harbour", 3));
+    assert_eq!(p.meta.gps, Some((59.3, 18.1)));
+    assert!(s.undo.is_empty());
 }

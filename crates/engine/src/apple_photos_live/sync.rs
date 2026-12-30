@@ -27,6 +27,9 @@ pub struct State {
     pub token: Vec<u8>,
     /// The catalog's album for each of Photos'.
     albums: BTreeMap<String, u64>,
+    /// The most bytes fetched originals may take; `None`: the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub originals_limit: Option<u64>,
 }
 
 impl State {
@@ -39,7 +42,7 @@ impl State {
             .unwrap_or(State { version: VERSION, ..State::default() })
     }
 
-    fn save(&self, dir: &Path) -> Result<()> {
+    pub fn save(&self, dir: &Path) -> Result<()> {
         let part = dir.join(format!("{STATE_FILE}.part"));
         let write = || -> std::io::Result<()> {
             std::fs::write(&part, serde_json::to_vec(self)?)?;
@@ -248,6 +251,19 @@ impl Session {
         }
         state.save(&library)?;
         Ok(done)
+    }
+
+    /// Take over what the original of `asset` says about itself, camera and exposure for example.
+    /// What Photos stores stays as Photos has it.
+    pub fn apply_apple_original(&mut self, asset: &str, info: crate::media::ProbeInfo) -> Result<()> {
+        let Some(p) = self.catalog.photos().find(|p| asset_of(p).as_deref() == Some(asset)) else { return Ok(()) };
+        let old = &p.meta;
+        let meta = Meta { gps: old.gps, caption: old.caption.clone(), keywords: old.keywords.clone(), ..info.meta };
+        if meta == *old {
+            return Ok(());
+        }
+        let op = Op::SetMeta { id: p.id, meta: Box::new(meta) };
+        self.apply_outside_history(vec![op])
     }
 
     /// Apply `ops` without an undo step, logged for saving like any change.

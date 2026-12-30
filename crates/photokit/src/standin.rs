@@ -1,12 +1,13 @@
 //! An in-memory photo library with simulated iCloud states (APPLE_PHOTOS_SPEC.md 3.5). It says how
 //! LightCraft behaves, never how iCloud does.
 
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::guard::{self, Account, Host};
-use crate::{Access, Album, Asset, Changes, PhotosLibrary, PictureError};
+use crate::{Access, Album, Asset, Changes, FetchError, PhotosLibrary, PictureError};
 
 /// Where an original is, and what happens when it is asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,14 +18,6 @@ pub enum Cloud {
     Offline,
     /// The connection drops after this many bytes.
     DropsAfter(usize),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum FetchError {
-    NotFound,
-    Offline,
-    Interrupted,
-    Cancelled,
 }
 
 #[derive(Clone, Debug)]
@@ -65,8 +58,8 @@ impl Default for StandIn {
     }
 }
 
-/// Bytes handed over at a time.
-const PART: usize = 4;
+/// How many parts an original arrives in.
+const PARTS: usize = 4;
 
 impl StandIn {
     /// A new asset, newer than those before it.
@@ -101,29 +94,6 @@ impl StandIn {
         self.members = albums.iter().map(|(a, m)| (a.id.clone(), m.clone())).collect();
         self.albums = albums.into_iter().map(|(a, _)| a).collect();
         self.history.push(Changes { albums: true, ..Changes::default() });
-    }
-
-    /// The original's bytes, `progress` told the fraction so far. Nothing partial is returned.
-    pub fn fetch_original(&self, id: &str, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<Vec<u8>, FetchError> {
-        let item = self.items.iter().find(|i| i.asset.id == id).ok_or(FetchError::NotFound)?;
-        let drops = match item.cloud {
-            Cloud::OnThisMac => return Ok(item.original.clone()),
-            Cloud::Offline => return Err(FetchError::Offline),
-            Cloud::Downloads => None,
-            Cloud::DropsAfter(n) => Some(n),
-        };
-        let mut got = Vec::with_capacity(item.original.len());
-        for part in item.original.chunks(PART) {
-            if cancel.load(Ordering::Relaxed) {
-                return Err(FetchError::Cancelled);
-            }
-            if drops.is_some_and(|n| got.len() >= n) {
-                return Err(FetchError::Interrupted);
-            }
-            got.extend_from_slice(part);
-            progress(got.len() as f64 / item.original.len() as f64);
-        }
-        Ok(got)
     }
 }
 
@@ -169,6 +139,27 @@ impl PhotosLibrary for StandIn {
     }
     fn albums(&self) -> Vec<Album> {
         self.albums.clone()
+    }
+    fn fetch_original(&self, id: &str, out: &mut dyn Write, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<u64, FetchError> {
+        let item = self.items.iter().find(|i| i.asset.id == id).ok_or(FetchError::NotFound)?;
+        let drops = match item.cloud {
+            Cloud::OnThisMac | Cloud::Downloads => usize::MAX,
+            Cloud::Offline => return Err(FetchError::Offline),
+            Cloud::DropsAfter(n) => n,
+        };
+        let mut got = 0;
+        for part in item.original.chunks(item.original.len().div_ceil(PARTS).max(1)) {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(FetchError::Cancelled);
+            }
+            if got >= drops {
+                return Err(FetchError::Interrupted);
+            }
+            out.write_all(part).map_err(|e| FetchError::Write(e.to_string()))?;
+            got += part.len();
+            progress(got as f64 / item.original.len() as f64);
+        }
+        Ok(got as u64)
     }
     fn create_album(&mut self, title: &str) -> Result<String, String> {
         if let Some(why) = &self.refuse_changes {
@@ -252,31 +243,10 @@ impl PhotosLibrary for Shared {
     fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, PictureError> {
         self.edit(|l| l.picture(id, long_edge))
     }
+    fn fetch_original(&self, id: &str, out: &mut dyn Write, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<u64, FetchError> {
+        self.edit(|l| l.fetch_original(id, out, cancel, progress))
+    }
     fn create_album(&mut self, title: &str) -> Result<String, String> {
         self.edit(|l| l.create_album(title))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_failed_or_stopped_download_returns_no_bytes() {
-        let mut lib = StandIn::default();
-        let ok = lib.add("a.RW2", b"0123456789", Cloud::Downloads);
-        let drops = lib.add("b.RW2", b"0123456789", Cloud::DropsAfter(4));
-        let offline = lib.add("c.RW2", b"0123456789", Cloud::Offline);
-        let go = AtomicBool::new(false);
-        let mut seen = Vec::new();
-        assert_eq!(lib.fetch_original(&ok, &go, &mut |p| seen.push(p)).as_deref(), Ok(&b"0123456789"[..]));
-        assert!(seen.is_sorted() && seen.last() == Some(&1.0), "{seen:?}");
-        assert_eq!(lib.fetch_original(&drops, &go, &mut |_| ()), Err(FetchError::Interrupted));
-        assert_eq!(lib.fetch_original(&offline, &go, &mut |_| ()), Err(FetchError::Offline));
-        let stop = AtomicBool::new(false);
-        let stopped = lib.fetch_original(&ok, &stop, &mut |_| stop.store(true, Ordering::Relaxed));
-        assert_eq!(stopped, Err(FetchError::Cancelled));
-        lib.delete_elsewhere(&ok);
-        assert_eq!(lib.fetch_original(&ok, &go, &mut |_| ()), Err(FetchError::NotFound));
     }
 }

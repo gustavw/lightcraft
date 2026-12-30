@@ -74,6 +74,8 @@ fn the_grid_shows_the_pictures_photos_gives() {
     });
     assert!(h.step_until(Duration::from_secs(20), |h| pictures(h) == 3), "{} pictures", pictures(&h));
 
+    assert!(h.app.ui.toast.is_none(), "nothing the window does by itself is refused aloud: {:?}", h.app.ui.toast);
+
     // back in the user's own library, nothing of this goes on
     let own = _dir.0.join("own");
     h.app.run("app.openLibrary", json!({"path": own.to_string_lossy()})).unwrap();
@@ -90,4 +92,37 @@ fn a_refusal_is_said_and_shows_nothing() {
     assert!(text.contains("Apple Photos"), "{text}");
     assert_eq!(h.app.session.catalog.photos().count(), 0);
     drop(dir);
+}
+
+#[test]
+fn fetched_originals_give_their_metadata_and_can_be_cleared() {
+    let (dir, photos, mut h) = app("fetch");
+    photos.edit(|l| {
+        l.items[0].original = picture();
+        l.items[1].original = picture();
+        l.items[1].cloud = Cloud::Offline;
+    });
+    let wait = Duration::from_secs(20);
+    assert!(h.step_until(wait, |h| h.app.session.catalog.photos().count() == 3));
+    let id = |h: &Headless, name: &str| h.app.session.catalog.photos().find(|p| p.file_name == name).unwrap().id.0;
+    let (good, offline) = (id(&h, "a.jpg"), id(&h, "b.RW2"));
+    let toast = |h: &Headless| h.app.ui.toast.as_ref().map(|t| t.0.clone()).unwrap_or_default();
+    let note = |h: &mut Headless| h.app.session.execute("photo.allMetadata", &json!({"id": good})).unwrap()["note"].clone();
+    assert!(note(&mut h).is_string());
+
+    h.app.run(crate::photos_live::FETCH, json!({"ids": [good, offline]})).unwrap();
+    assert!(h.app.run(crate::photos_live::CLEAR, json!({})).is_err(), "one job at a time");
+    assert!(h.step_until(wait, |h| h.app.ui.toast.is_some()));
+    assert!(toast(&h).contains("b.RW2") && toast(&h).contains("offline"), "{}", toast(&h));
+    assert!(note(&mut h).is_null(), "read from the fetched file");
+
+    h.app.ui.toast = None;
+    h.app.run(crate::photos_live::CLEAR, json!({})).unwrap();
+    assert!(h.step_until(wait, |h| h.app.ui.toast.is_some()));
+    assert!(note(&mut h).is_string(), "gone again");
+
+    let own = dir.0.join("own");
+    h.app.run("app.openLibrary", json!({"path": own.to_string_lossy()})).unwrap();
+    h.step();
+    assert!(h.app.run(crate::photos_live::FETCH, json!({})).is_err(), "only for Apple Photos");
 }

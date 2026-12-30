@@ -416,6 +416,8 @@ pub fn specs() -> Vec<CommandSpec> {
             let lightcraft_catalog::Source::File { path } = &ph.source else {
                 return Ok(json!({"catalog":catalog,"exif": [], "xmp": [], "note": "a generated demo photo has no file"}));
             };
+            let fetched = crate::apple_photos_live::readable(s, &ph);
+            let path = fetched.as_ref().unwrap_or(path);
             let bytes = match match &s.media.file_bytes {
                 Some(r) => r(path),
                 None => std::fs::read(path).map_err(|e| format!("{path}: {e}")),

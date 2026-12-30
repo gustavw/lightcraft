@@ -13,6 +13,7 @@ const ALLOWED: &[&str] = &[
     "activity.cancel",
     "activity.list",
     "app.gpu",
+    "app.hotPixelLimit",
     "app.memoryBudget",
     "edit.redo",
     "edit.undo",
@@ -40,6 +41,8 @@ const ALLOWED: &[&str] = &[
     "library.source",
     "library.toggleFilters",
     "library.up",
+    // (the window asks every few seconds, and says so when it is refused; saving what it finds stays refused)
+    "metadata.pumpLocations",
     "photo.clearLabel",
     "photo.cycleFlag",
     "photo.decreaseFlag",
