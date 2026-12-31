@@ -865,7 +865,10 @@ fn a_photo_that_cannot_be_changed_does_not_hold_up_the_others() {
         let album = Album { id: "Z".into(), title: "Kept".into(), ..Album::default() };
         l.set_albums(vec![(album, ids[..1].to_vec())]);
     });
-    settle(&mut s, &live);
+    // (the first time it may only have caught up with what was before)
+    while s.catalog.albums().all(|a| a.name != "Kept") {
+        settle(&mut s, &live);
+    }
     lib.edit(|l| l.refuses = Some(EditError::Declined));
     let kept = s.catalog.albums().find(|a| a.name == "Kept").unwrap().id.0;
     s.execute("album.delete", &json!({"id": kept})).unwrap();
@@ -1130,40 +1133,77 @@ fn nothing_shared_or_chosen_by_the_provider_can_be_changed() {
 #[test]
 #[ignore = "a measurement"]
 fn a_large_library() {
+    let count = std::env::var("PHOTOS").ok().and_then(|n| n.parse().ok()).unwrap_or(100_000);
     let dir = Dir::new("large");
     let lib = Shared::default();
     lib.edit(|l| {
-        let ids: Vec<String> = (0..100_000).map(|n| l.add(&format!("P{n}.HEIC"), b"", Cloud::Here)).collect();
+        let ids: Vec<String> = (0..count).map(|n| l.add(&format!("P{n}.HEIC"), b"", Cloud::Here)).collect();
         let albums = ids.chunks(200).enumerate();
         l.set_albums(albums.map(|(n, ids)| (Album { id: format!("A{n}"), title: format!("Album {n}"), ..Album::default() }, ids.to_vec())).collect());
         l.history.clear();
     });
+    let ids: Vec<String> = lib.edit(|l| l.items.iter().take(1_000).map(|i| i.asset.id.clone()).collect());
     let mut s = Session::new().with_fs();
     s.open_library(dir.library(), false).unwrap();
     let begin = Instant::now();
     let live = start(&dir, &lib, Vec::new());
-    let (mut longest, mut first, mut steps) = (Duration::ZERO, None, 0);
+    let (mut longest, mut first, mut steps, mut here) = (Duration::ZERO, None, 0, Duration::ZERO);
+    let told = |what: &str, at: Instant| println!("{what}: {:.1} ms", at.elapsed().as_secs_f64() * 1e3);
     loop {
         match live.poll() {
             Some(Event::Opened(can)) => s.start_linked_changes(can),
             Some(Event::Sync(batch)) => {
                 let at = Instant::now();
                 s.apply_linked(*batch).unwrap();
-                (longest, steps) = (longest.max(at.elapsed()), steps + 1);
+                let took = at.elapsed();
+                (longest, steps, here) = (longest.max(took), steps + 1, here + took);
                 first.get_or_insert_with(|| begin.elapsed());
             }
             Some(Event::UpToDate) => break,
             _ => std::thread::sleep(Duration::from_millis(1)),
         }
     }
-    println!("listed in {:?}, first photos after {:?}, {steps} steps, longest {longest:?}", begin.elapsed(), first.unwrap());
-    let ids = [lib.edit(|l| l.items[5].asset.id.clone())];
+    println!("{count} photos listed in {:?}, first after {:?}; {steps} steps, {here:?} in all, longest {longest:?}", begin.elapsed(), first.unwrap());
+    let albums_read = |lib: &Shared| lib.edit(|l| std::mem::take(&mut l.albums_read));
+    albums_read(&lib);
+    for (what, some) in [("one photo", &ids[..1]), ("1,000 photos", &ids[..])] {
+        let some = numbers(&s, some);
+        let at = Instant::now();
+        s.execute("photo.rate", &json!({"ids": some, "rating": 4})).unwrap();
+        told(&format!("rate {what}"), at);
+        let at = Instant::now();
+        assert!(settle(&mut s, &live).is_empty());
+        told(&format!("  sent and followed, {} albums read", albums_read(&lib)), at);
+    }
+    let info = |s: &Session| crate::media::ProbeInfo { meta: photo(s, &ids[0]).meta.clone(), ..crate::media::ProbeInfo::default() };
+    let info = info(&s);
     let at = Instant::now();
-    s.execute("photo.rate", &json!({"ids": numbers(&s, &ids), "rating": 4})).unwrap();
-    println!("a rating: {:?}", at.elapsed());
+    for id in &ids[..100] {
+        s.apply_linked_original(id, info.clone()).unwrap();
+    }
+    told("take over what 100 originals say", at);
+    for n in 0..100 {
+        s.execute("photo.setMeta", &json!({"ids": numbers(&s, &ids[n..=n]), "caption": format!("{n}")})).unwrap();
+    }
     let at = Instant::now();
+    assert!(settle(&mut s, &live).is_empty());
+    told(&format!("100 captions sent and followed, {} albums read", albums_read(&lib)), at);
+    let at = Instant::now();
+    let noted = changes(&mut s);
+    told("list what can be put back", at);
+    let at = Instant::now();
+    let all: Vec<_> = noted.iter().map(|c| c["id"].clone()).collect();
+    s.execute("linkedLibrary.putBack", &json!({"ids": all})).unwrap();
+    let at = Instant::now();
+    s.execute("photo.pick", &json!({"ids": numbers(&s, &ids[..1])})).unwrap();
+    told("a flag, which is not sent", at);
+    told(&format!("put back {} changes", all.len()), at);
     settle(&mut s, &live);
-    println!("sent and read back: {:?}", at.elapsed());
+    s.close_library().unwrap();
+    drop((s, live));
+    let at = Instant::now();
+    let (_s, _live) = restarted(&dir, &lib);
+    told("open again and follow", at);
 }
 
 fn changes(s: &mut Session) -> Vec<serde_json::Value> {
@@ -1356,19 +1396,25 @@ fn undo_never_takes_back_a_rating_or_time_given_elsewhere() {
 fn times_read_in_another_time_zone_are_read_again_before_any_is_changed() {
     let dir = Dir::new("zone");
     let (lib, ids, mut s, live) = changing(&dir);
+    assert!(!s.follow_linked(&lib.info()).unwrap().is_empty(), "the same zone");
+    s.close_library().unwrap();
+    drop((s, live));
     let file = dir.library().join(STATE_FILE);
     let mut state: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    assert!(!State::note(&dir.library(), &lib.info()).unwrap().token.is_empty(), "the same zone");
     state["zone"] = json!("Elsewhere/Else");
     std::fs::write(&file, state.to_string()).unwrap();
+
+    let mut s = Session::new().with_fs();
+    s.open_library(dir.library(), false).unwrap();
+    let token = s.follow_linked(&lib.info()).unwrap();
+    assert!(token.is_empty(), "everything is listed again");
+    s.start_linked_changes(super::send::Can::of(&lib));
     let shift = |s: &mut Session| s.execute("photo.setCaptureTime", &json!({"ids": numbers(s, &ids[..1]), "shift": 3600}));
     let was = lib.edit(|l| l.items[0].asset.created);
-    assert!(shift(&mut s).is_err());
+    let why = shift(&mut s).unwrap_err().to_string();
+    assert!(why.contains("time zone"), "{why}");
     assert_eq!((s.linked_waiting(), lib.edit(|l| l.items[0].asset.created)), (0, was));
-    drop(live);
 
-    let token = State::note(&dir.library(), &lib.info()).unwrap().token;
-    assert!(token.is_empty(), "everything is listed again");
     let live = start(&dir, &lib, token);
     settle(&mut s, &live);
     shift(&mut s).unwrap();
@@ -1459,4 +1505,128 @@ fn an_album_brought_back_is_not_offered_to_be_emptied() {
     s.execute("album.addPhotos", &json!({"id": id, "ids": numbers(&s, &ids[2..3])})).unwrap();
     assert!(settle(&mut s, &live).is_empty());
     assert_eq!(changes(&mut s)[0]["values"], "−1");
+}
+
+#[test]
+fn a_row_of_changes_reads_the_albums_once() {
+    let dir = Dir::new("albums-once");
+    let (lib, ids, mut s, live) = changing(&dir);
+    lib.edit(|l| {
+        let album = |n: usize| (Album { id: format!("A{n}"), title: format!("Album {n}"), ..Album::default() }, ids.clone());
+        l.set_albums((0..10).map(album).collect());
+    });
+    settle(&mut s, &live);
+    lib.edit(|l| l.albums_read = 0);
+    for rating in [1, 2, 3, 4, 5, 1, 2, 3, 4, 5] {
+        s.execute("photo.rate", &json!({"ids": numbers(&s, &ids[..1]), "rating": rating})).unwrap();
+    }
+    assert!(settle(&mut s, &live).is_empty());
+    let read = lib.edit(|l| l.albums_read);
+    assert!(read < 5 * 10, "the ten albums were read {read} times for ten ratings");
+    // what the albums hold is not told late for good: a new favourite is no change of an album
+    lib.edit(|l| l.change_elsewhere(&ids[1], |a| a.favourite = true));
+    settle(&mut s, &live);
+    let favourites = s.linked_favourites().unwrap();
+    assert_eq!(s.catalog.album(favourites).unwrap().photos, [photo(&s, &ids[1]).id]);
+}
+
+#[test]
+fn a_start_before_the_albums_were_read_finds_what_they_are_owed() {
+    let dir = Dir::new("albums-owed");
+    let (lib, ids, mut s, live) = changing(&dir);
+    lib.edit(|l| l.change_elsewhere(&ids[1], |a| (a.favourite, a.rating) = (true, 5)));
+    // the photo has come, and its album not yet
+    until(&mut s, &live, |e| matches!(e, Event::Sync(b) if !b.assets.is_empty()));
+    assert_eq!(photo(&s, &ids[1]).rating, 5);
+    s.close_library().unwrap();
+    drop((s, live));
+    let (s, _live) = restarted(&dir, &lib);
+    assert_eq!(s.catalog.album(s.linked_favourites().unwrap()).unwrap().photos.len(), 1);
+}
+
+#[test]
+fn a_picture_that_is_slow_to_come_does_not_hold_up_the_others() {
+    let dir = Dir::new("slow-picture");
+    let (lib, ids, _s, _) = changing(&dir);
+    let (release, slow) = std::sync::mpsc::channel::<()>();
+    let live = Live::start(Arc::new(Slow { lib, id: ids[0].clone(), wait: Arc::new(slow.into()) }), Vec::new(), dir.0.join("made"), || ()).unwrap();
+    for id in ids.iter().rev() {
+        live.want(Wanted { asset: id.clone(), file: dir.0.join("made/00").join(encode(id)) });
+    }
+    let mut come = Vec::new();
+    let end = Instant::now() + Duration::from_secs(20);
+    while come.len() < ids.len() {
+        assert!(Instant::now() < end, "only {come:?}");
+        match live.poll() {
+            Some(Event::StandIn(wanted, _)) => come.push(wanted.asset),
+            Some(_) => {}
+            None => std::thread::sleep(Duration::from_millis(2)),
+        }
+        if come.len() + 1 == ids.len() {
+            let _ = release.send(());
+        }
+    }
+    assert_eq!(come.last(), Some(&ids[0]));
+}
+
+/// A provider one of whose pictures doesn't come until it is told to.
+#[derive(Clone)]
+struct Slow {
+    lib: Shared,
+    id: String,
+    wait: Arc<std::sync::Mutex<std::sync::mpsc::Receiver<()>>>,
+}
+
+impl Provider for Slow {
+    fn info(&self) -> Info {
+        self.lib.info()
+    }
+    fn available(&self) -> std::result::Result<(), String> {
+        Ok(())
+    }
+    fn open(&self) -> std::result::Result<Box<dyn super::provider::PhotoLibrary>, String> {
+        Ok(Box::new(self.clone()))
+    }
+}
+
+impl super::provider::PhotoLibrary for Slow {
+    fn asset_ids(&self) -> std::result::Result<Vec<String>, String> {
+        self.lib.asset_ids()
+    }
+    fn assets_by_id(&self, ids: &[String]) -> std::result::Result<Vec<super::provider::Asset>, String> {
+        self.lib.assets_by_id(ids)
+    }
+    fn favourites(&self) -> std::result::Result<Option<Vec<String>>, String> {
+        self.lib.favourites()
+    }
+    fn albums(&self) -> std::result::Result<Vec<Album>, String> {
+        super::provider::PhotoLibrary::albums(&self.lib)
+    }
+    fn album_assets(&self, album: &str) -> std::result::Result<Vec<String>, String> {
+        self.lib.album_assets(album)
+    }
+    fn change_token(&self) -> std::result::Result<Vec<u8>, String> {
+        self.lib.change_token()
+    }
+    fn changes_since(&self, token: &[u8]) -> std::result::Result<Option<super::provider::Changes>, String> {
+        self.lib.changes_since(token)
+    }
+    fn picture(&self, id: &str, long_edge: u32) -> std::result::Result<Vec<u8>, String> {
+        if id == self.id {
+            let _ = self.wait.lock().unwrap().recv_timeout(Duration::from_secs(20));
+        }
+        self.lib.picture(id, long_edge)
+    }
+    fn original_here(&self, id: &str) -> Option<bool> {
+        self.lib.original_here(id)
+    }
+    fn fetch_original(
+        &self,
+        id: &str,
+        to: &Path,
+        cancel: &std::sync::atomic::AtomicBool,
+        progress: &mut dyn FnMut(f64),
+    ) -> std::result::Result<(), super::provider::FetchError> {
+        self.lib.fetch_original(id, to, cancel, progress)
+    }
 }

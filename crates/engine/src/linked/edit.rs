@@ -14,8 +14,8 @@ use lightcraft_develop::DevelopSettings;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use super::known::none_open;
 use super::provider::{EditError, EditState, Edited, Editor, Settings};
-use super::sync::State;
 use super::{FETCHED, asset_of, fetched_path, linked, name_of, original_path};
 use crate::export::{ExportFormat, ExportOptions, MetadataPolicy, PreparedExport};
 use crate::media::ProbeInfo;
@@ -26,7 +26,7 @@ const FORMAT: &str = "1";
 /// JPEG quality of a saved edit.
 const QUALITY: u8 = 95;
 
-/// What is known of an open photo besides its record ([`State::open`]).
+/// What is known of an open photo besides its record ([`super::sync::State::open`]).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Open {
     /// The provider's revision that the settings build on.
@@ -142,10 +142,8 @@ pub(super) fn revert(editor: &dyn Editor, asset: &str, cancel: &AtomicBool) -> s
 }
 
 impl Session {
-    fn linked_state(&self) -> Result<(std::path::PathBuf, State)> {
-        let library = linked(self).ok_or_else(|| EngineError::Other("no linked library is open".into()))?.to_path_buf();
-        let state = State::load(&library);
-        Ok((library, state))
+    fn linked_library(&self) -> Result<std::path::PathBuf> {
+        linked(self).map(Path::to_path_buf).ok_or_else(none_open)
     }
 
     /// The photos `p` names, or the selection, that are open for developing.
@@ -158,8 +156,8 @@ impl Session {
     /// `edit` what the provider shows. LightCraft's saved settings come back. Whether another
     /// program's edit is there, which a save would replace.
     pub fn develop_linked(&mut self, asset: &str, info: &ProbeInfo, edit: EditState) -> Result<bool> {
-        let (library, mut state) = self.linked_state()?;
-        let photo = self.catalog.photos().find(|p| asset_of(p).as_deref() == Some(asset)).cloned();
+        let library = self.linked_library()?;
+        let photo = self.linked_photo(asset).and_then(|id| self.catalog.photo(id)).cloned();
         let Some(photo) = photo.filter(|p| !p.deleted && !p.is_video()) else {
             return Err(EngineError::Other("the photo is no longer there".into()));
         };
@@ -191,8 +189,7 @@ impl Session {
             open.saved = mark(&kept(develop)?);
         }
         // Noted first: a photo that is open without a note can't be saved over what is there.
-        state.open.insert(asset.to_owned(), open);
-        state.save(&library)?;
+        self.change_linked_state(|state| state.open.insert(asset.to_owned(), open))?;
         let source = Source::File { path: file.to_string_lossy().into_owned() };
         let (format, kind) = (Some(info.format.clone()), Some(info.kind));
         self.apply_outside_history(vec![Op::Relink { id, file_name: photo.file_name.clone(), source, format, kind }])?;
@@ -226,12 +223,16 @@ impl Session {
 
     /// The edit of `asset` was reverted: the provider shows `now`. An open photo starts over.
     pub fn reverted_linked(&mut self, asset: &str, now: EditState) -> Result<()> {
-        let (library, mut state) = self.linked_state()?;
-        let Some(open) = state.open.get_mut(asset) else { return Ok(()) };
-        (open.revision, open.elsewhere, open.saved) = (now.revision, false, String::new());
-        state.save(&library)?;
-        let id = self.catalog.photos().find(|p| is_open(p) && asset_of(p).as_deref() == Some(asset)).map(|p| p.id);
-        id.map_or(Ok(()), |id| self.start_linked(id, None))
+        let known = self.change_linked_state(|state| {
+            let open = state.open.get_mut(asset)?;
+            (open.revision, open.elsewhere, open.saved) = (now.revision, false, String::new());
+            Some(())
+        })?;
+        let id = known.and_then(|()| self.linked_photo(asset));
+        match id.filter(|id| self.catalog.photo(*id).is_some_and(|p| is_open(p))) {
+            Some(id) => self.start_linked(id, None),
+            None => Ok(()),
+        }
     }
 
     /// Originals that must stay in the cache: those of the open photos.
@@ -241,7 +242,7 @@ impl Session {
 
     /// Of open photos `ids`, those whose save would replace an edit made by something else.
     pub fn linked_elsewhere(&self, ids: &[PhotoId]) -> Vec<PhotoId> {
-        let Ok((_, state)) = self.linked_state() else { return Vec::new() };
+        let state = self.linked_state();
         let replaces = |id: &PhotoId| {
             let asset = self.catalog.photo(*id).filter(|p| is_open(p)).and_then(|p| asset_of(p));
             asset.is_some_and(|a| state.open.get(&a).is_none_or(|o| o.elsewhere))
@@ -252,21 +253,22 @@ impl Session {
     /// Whether open photo `id` has settings that are not saved with the provider.
     pub fn unsaved_linked(&self, id: PhotoId) -> bool {
         let Some(photo) = self.catalog.photo(id).filter(|p| is_open(p)) else { return false };
-        let known = self.linked_state().ok().and_then(|(_, s)| s.open.get(&asset_of(photo)?).cloned());
+        let state = self.linked_state();
+        let known = asset_of(photo).and_then(|asset| state.open.get(&asset));
         let changed = |open: &Open| kept(&photo.develop).is_ok_and(|now| open.saved != mark(&now));
         // (one that was opened and not touched has nothing to lose)
-        known.is_none_or(|open| changed(&open)) && (photo.edited.is_some() || !photo.history.is_empty())
+        known.is_none_or(changed) && (photo.edited.is_some() || !photo.history.is_empty())
     }
 
     /// Show the provider's picture of open photos again. Their settings go: save first.
     pub fn close_linked(&mut self, ids: &[PhotoId]) -> Result<usize> {
-        let (library, mut state) = self.linked_state()?;
+        let library = self.linked_library()?;
+        let mut open = self.linked_state().open.clone();
         let mut ops = Vec::new();
         let mut closed = 0;
         for photo in ids.iter().filter_map(|id| self.catalog.photo(*id)).filter(|p| is_open(p)) {
             let Some(asset) = asset_of(photo) else { continue };
-            let open = state.open.remove(&asset).unwrap_or_default();
-            let shown = shown(photo, &library, &asset, &open);
+            let shown = shown(photo, &library, &asset, &open.remove(&asset).unwrap_or_default());
             let id = photo.id;
             ops.extend([
                 Op::SetDevelop { id, settings: shown.develop.clone(), label: "Close".into(), edited: None },
@@ -293,7 +295,7 @@ impl Session {
             self.redo.clear();
         }
         self.persist_linked()?;
-        state.save(&library)?;
+        self.change_linked_state(|state| state.open = open)?;
         Ok(closed)
     }
 
@@ -306,7 +308,8 @@ impl Session {
 
     /// Set up saving the edits of open photos `ids`. With `replace`, an edit made by something else goes.
     pub fn save_linked(&mut self, ids: &[PhotoId], replace: bool) -> Result<Vec<Save>> {
-        let (library, state) = self.linked_state()?;
+        let library = self.linked_library()?;
+        let open_photos = self.linked_state().open.clone();
         let name = name_of(&library);
         let other = |e: String| EngineError::Other(e);
         let options = ExportOptions {
@@ -323,7 +326,7 @@ impl Session {
             let Some(asset) = asset_of(&photo).filter(|_| is_open(&photo)) else {
                 return Err(other(format!("{} is not open for developing", photo.file_name)));
             };
-            let open = state.open.get(&asset);
+            let open = open_photos.get(&asset);
             if !replace && open.is_none_or(|o| o.elsewhere) {
                 return Err(other(format!("{}: {name} has an edit that LightCraft didn't make. Saving would replace it.", photo.file_name)));
             }
@@ -341,10 +344,12 @@ impl Session {
 
     /// The edit of `asset` was saved: the provider now shows `state`.
     pub fn saved_linked(&mut self, asset: &str, now: &EditState) -> Result<()> {
-        let (library, mut state) = self.linked_state()?;
-        let (Some(open), Edited::Here(settings)) = (state.open.get_mut(asset), &now.edited) else { return Ok(()) };
-        (open.revision, open.elsewhere, open.saved) = (now.revision.clone(), false, mark(&settings.data));
-        state.save(&library)
+        let Edited::Here(settings) = &now.edited else { return Ok(()) };
+        self.change_linked_state(|state| {
+            if let Some(open) = state.open.get_mut(asset) {
+                (open.revision, open.elsewhere, open.saved) = (now.revision.clone(), false, mark(&settings.data));
+            }
+        })
     }
 
     fn persist_linked(&mut self) -> Result<()> {

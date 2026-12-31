@@ -44,7 +44,7 @@ impl Session {
         for id in ids {
             let Some(photo) = self.catalog.photo(*id).filter(|p| !p.is_video()) else { continue };
             let key = content_key(photo);
-            if !self.linked_scores.contains_key(&key) {
+            if !self.linked.scores.contains_key(&key) {
                 reads.push((key, self.media.source_ref(photo, SourceLevel::Thumb)));
             }
         }
@@ -53,7 +53,7 @@ impl Session {
 
     /// Whether `id` is measured already.
     pub fn linked_measured(&self, id: PhotoId) -> bool {
-        self.catalog.photo(id).is_some_and(|p| self.linked_scores.contains_key(&content_key(p)))
+        self.catalog.photo(id).is_some_and(|p| self.linked.scores.contains_key(&content_key(p)))
     }
 
     /// Note that the stand-in of `id` is about to be read, so that it isn't among the oldest, which go first.
@@ -67,7 +67,7 @@ impl Session {
     /// Keep what [`measure`] found, for the commands.
     pub fn keep_linked_scores(&mut self, found: Vec<(String, Score)>) {
         self.signatures.extend(found.iter().map(|(key, score)| (key.clone(), score.signature)));
-        self.linked_scores.extend(found);
+        self.linked.scores.extend(found);
     }
 }
 

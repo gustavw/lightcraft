@@ -110,11 +110,6 @@ pub struct Applied {
     pub removed: usize,
 }
 
-/// The photo of each asset in the catalog.
-pub(super) fn records(cat: &Catalog) -> HashMap<String, PhotoId> {
-    cat.photos().filter(|p| p.copy_of.is_none()).filter_map(|p| Some((asset_of(p)?, p.id))).collect()
-}
-
 /// What identifies the picture of `asset` as it is now: another app's edit gives a new one.
 fn content(asset: &Asset) -> String {
     format!("linked:{}:{}", asset.id, asset.modified.map_or(0, |m| (m * 1000.0) as i64))
@@ -260,15 +255,15 @@ impl Session {
     /// Apply one step of a sync to the open linked library.
     pub fn apply_linked(&mut self, batch: Batch) -> Result<Applied> {
         let library = linked(self).ok_or_else(|| EngineError::Other("the open library is not a linked library".into()))?.to_path_buf();
-        let mut records = records(&self.catalog);
+        let mut records = self.take_linked_records();
         let mut done = Applied::default();
         let mut ops = Vec::new();
         let now = crate::import::system_clock();
         // Hidden by their owner, and there perhaps behind a password: nothing of them is kept here.
         let (hidden, shown): (Vec<_>, Vec<_>) = batch.assets.into_iter().partition(|a| a.hidden);
-        let mut state = State::load(&library);
+        let mut state = self.linked_state().into_owned();
         let zone = crate::import::zone_name();
-        let waiting = self.linked_outbox.assets();
+        let waiting = self.linked.outbox.assets();
         for asset in shown.iter().filter(|a| !waiting.contains(a.id.as_str())) {
             if let Some(open) = state.open.get_mut(&asset.id) {
                 (open.content, open.size) = (content(asset), (asset.width, asset.height));
@@ -329,7 +324,7 @@ impl Session {
             }
         }
         // (with a change of an album under way, what was listed before it is out of date; it is listed again after)
-        if let Some(listed) = batch.albums.as_ref().filter(|_| !self.linked_outbox.albums()) {
+        if let Some(listed) = batch.albums.as_ref().filter(|_| !self.linked.outbox.albums()) {
             let ops = album_ops(&mut self.catalog, &mut state, listed, &records);
             self.forget_older(&ops);
             self.apply_outside_history(ops)?;
@@ -340,7 +335,7 @@ impl Session {
                 state.zone = zone;
             }
         }
-        if (batch.again || batch.all.is_some()) && self.linked_outbox.is_done() {
+        if (batch.again || batch.all.is_some()) && self.linked.outbox.is_done() {
             state.waiting = false;
         }
         // The catalog first: a state that is ahead of it would skip what was lost.
@@ -349,14 +344,15 @@ impl Session {
         if let Some((_, why)) = self.unsaved() {
             return Err(EngineError::NotSaved(why.to_owned()));
         }
-        state.save(&library)?;
+        self.change_linked_state(|known| *known = state)?;
+        self.keep_linked_records(records);
         Ok(done)
     }
 
     /// Take over what the original of `asset` says about itself, camera and exposure for example.
     /// What the provider stores stays as it has it.
     pub fn apply_linked_original(&mut self, asset: &str, info: crate::media::ProbeInfo) -> Result<()> {
-        let Some(p) = self.catalog.photos().find(|p| asset_of(p).as_deref() == Some(asset)) else { return Ok(()) };
+        let Some(p) = self.linked_photo(asset).and_then(|id| self.catalog.photo(id)) else { return Ok(()) };
         let old = &p.meta;
         let meta = Meta { gps: old.gps, caption: old.caption.clone(), keywords: old.keywords.clone(), ..info.meta };
         let mut ops = Vec::new();

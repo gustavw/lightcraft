@@ -9,6 +9,7 @@
 //!
 //! * An asset's identifier is part of its record's path ([`asset_of`]): the catalog alone says
 //!   which photo is which asset, and no second list can disagree with it.
+//! * [`known`] holds what is known of the open library, so that nothing is read or looked for twice.
 //! * [`sync`] turns what the provider says into catalog changes. The provider wins for what it
 //!   stores; picks, rejects and colour labels are LightCraft's own.
 //! * [`worker`] talks to the provider on threads of its own, never the window's.
@@ -22,7 +23,12 @@ pub mod cache;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod cull;
 pub mod edit;
+#[cfg(not(target_arch = "wasm32"))]
+mod follow;
 pub mod journal;
+mod known;
+#[cfg(not(target_arch = "wasm32"))]
+mod pictures;
 pub mod policy;
 pub mod send;
 pub mod sync;
@@ -34,6 +40,7 @@ use std::sync::Arc;
 
 use lightcraft_catalog::{Photo, Source};
 
+pub use known::Linked;
 pub use lightcraft_provider as provider;
 use provider::{Info, Provider};
 
@@ -170,7 +177,7 @@ pub(crate) fn status(s: &mut Session, _: &serde_json::Value) -> crate::Result<se
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(library) = linked(s) {
         let (count, bytes) = cache::usage(&fetched_dir(library));
-        let limit = sync::State::load(library).originals_limit.unwrap_or(cache::DEFAULT_LIMIT);
+        let limit = s.linked_originals_limit().unwrap_or(cache::DEFAULT_LIMIT);
         out["provider"] = name_of(library).into();
         out["library"] = library.to_string_lossy().into();
         out["photos"] = s.catalog.photos().filter(|p| !p.deleted).count().into();

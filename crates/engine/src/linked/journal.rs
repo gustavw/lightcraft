@@ -15,6 +15,7 @@ use lightcraft_catalog::{Album, AlbumId, Catalog, Op, Photo, PhotoId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::known::Records;
 use super::{asset_of, linked};
 use crate::import::{local_civil, local_instant};
 use crate::{EngineError, Result, Session};
@@ -486,15 +487,15 @@ struct Notes {
     entries: Vec<Entry>,
     /// Those put back, in that order.
     done: Vec<u64>,
-    records: HashMap<String, PhotoId>,
+    records: Records,
 }
 
-fn open(s: &Session) -> Result<Notes> {
+fn open(s: &mut Session) -> Result<Notes> {
     let library = linked(s).ok_or_else(|| EngineError::Other("no linked library is open".into()))?;
     let lines = read(library).map_err(|e| EngineError::Other(format!("{FILE}: {e}")))?;
     let entries = lines.iter().filter_map(|line| serde_json::from_slice(line).ok()).collect();
     let done = lines.iter().filter_map(|line| serde_json::from_slice::<Done>(line).ok()).flat_map(|d| d.put_back).collect();
-    Ok(Notes { entries, done, records: super::sync::records(&s.catalog) })
+    Ok(Notes { entries, done, records: s.take_linked_records() })
 }
 
 /// `linkedLibrary.changes`: what can be put back, latest first.
@@ -519,7 +520,9 @@ pub(crate) fn list(s: &mut Session, p: &Value) -> Result<Value> {
         (photos + albums > 0)
             .then(|| json!({"id": e.id, "at": e.at, "title": title, "photos": photos, "albums": albums, "names": names, "values": values(&e)}))
     };
-    Ok(json!({"changes": entries.iter().rev().filter_map(row).take(limit).collect::<Vec<_>>()}))
+    let changes: Vec<_> = entries.iter().rev().filter_map(row).take(limit).collect();
+    s.keep_linked_records(records);
+    Ok(json!({"changes": changes}))
 }
 
 /// `linkedLibrary.putBack {ids}`: one undo step, sent to the provider like any change.
@@ -553,6 +556,7 @@ pub(crate) fn put_back(s: &mut Session, p: &Value) -> Result<Value> {
     let library = linked(s).ok_or_else(|| EngineError::Other("no linked library is open".into()))?;
     let line = serde_json::to_vec(&Done { put_back: done.split_off(before) }).map_err(|e| EngineError::Other(e.to_string()))?;
     append(library, &line).map_err(|e| EngineError::NotSaved(format!("{FILE}: {e}")))?;
+    s.keep_linked_records(records);
     s.commit("Put Back Earlier Values", Op::Batch { ops: all })?;
     Ok(json!({"photos": photos, "albums": albums}))
 }

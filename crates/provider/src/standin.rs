@@ -1,6 +1,7 @@
 //! An in-memory provider with simulated download states. It says how LightCraft behaves, never how
 //! a real provider does.
 
+use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -58,6 +59,8 @@ pub struct StandIn {
     pub view_only: bool,
     /// Tokens before this position have expired.
     pub expired_before: usize,
+    /// How many times the photos of an album were asked for.
+    pub albums_read: usize,
 }
 
 /// How many parts an original arrives in.
@@ -208,6 +211,7 @@ impl PhotoLibrary for StandIn {
     }
     fn assets_by_id(&self, ids: &[String]) -> Result<Vec<Asset>, String> {
         self.up()?;
+        let ids: HashSet<&String> = ids.iter().collect();
         Ok(self.items.iter().rev().filter(|i| ids.contains(&i.asset.id)).map(|i| i.asset.clone()).collect())
     }
     fn favourites(&self) -> Result<Option<Vec<String>>, String> {
@@ -351,7 +355,10 @@ impl PhotoLibrary for Shared {
         self.edit(|l| l.albums())
     }
     fn album_assets(&self, album: &str) -> Result<Vec<String>, String> {
-        self.edit(|l| l.album_assets(album))
+        self.edit(|l| {
+            l.albums_read += 1;
+            l.album_assets(album)
+        })
     }
     fn change_token(&self) -> Result<Vec<u8>, String> {
         self.edit(|l| l.change_token())

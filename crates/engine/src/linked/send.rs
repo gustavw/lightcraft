@@ -12,7 +12,7 @@ use lightcraft_catalog::{Album, AlbumId, Catalog, Op, Photo, PhotoId};
 use serde_json::{Value, json};
 
 use super::provider::{Ability, Change, EditError, PhotoLibrary};
-use super::sync::{FAVOURITES, State};
+use super::sync::FAVOURITES;
 use super::{asset_of, linked, name_of};
 use crate::{EngineError, Result, Session};
 
@@ -90,7 +90,7 @@ impl Before {
 
     /// Queue what command `id` changed of the provider's. When the provider can't keep it, the command is taken back.
     pub(crate) fn note(self, s: &mut Session, id: &str, answer: &mut Value) -> Result<()> {
-        let (library, can) = (s.library_generation(), s.linked_outbox.open.clone());
+        let (library, can) = (s.library_generation(), s.linked.outbox.open.clone());
         let changes = match (differences(&self.catalog, &s.catalog, &Theirs::load(s)), can) {
             (Ok(changes), _) if changes.is_empty() => return Ok(()),
             (Ok(changes), Some((of, can))) if of == library => match changes.iter().find(|c| !can.changes.contains(&ability(&self.catalog, c))) {
@@ -118,8 +118,8 @@ impl Before {
                     let photos: HashSet<&String> = changes.iter().flat_map(|c| c.change.ids()).collect();
                     o.insert("sendingPhotos".into(), photos.len().into());
                 }
-                s.linked_outbox.add(changes);
-                if s.linked_outbox.is_done() { note_waiting(s, false) } else { Ok(()) }
+                s.linked.outbox.add(changes);
+                if s.linked.outbox.is_done() { note_waiting(s, false) } else { Ok(()) }
             }
             Err(why) => {
                 match id {
@@ -150,20 +150,17 @@ struct Theirs {
 
 impl Theirs {
     fn load(s: &Session) -> Self {
-        let Some(state) = linked(s).map(State::load) else { return Self::default() };
-        let other_clock = !state.times_are_right();
-        Self { favourites: state.albums.get(FAVOURITES).copied().map(AlbumId), read_only: state.read_only, other_clock }
+        if linked(s).is_none() {
+            return Self::default();
+        }
+        let state = s.linked_state();
+        let favourites = state.albums.get(FAVOURITES).copied().map(AlbumId);
+        Self { favourites, other_clock: !state.times_are_right(), read_only: state.read_only.clone() }
     }
 }
 
-fn note_waiting(s: &Session, waiting: bool) -> Result<()> {
-    let Some(library) = linked(s).map(std::path::Path::to_path_buf) else { return Ok(()) };
-    let mut state = State::load(&library);
-    if state.waiting != waiting {
-        state.waiting = waiting;
-        state.save(&library)?;
-    }
-    Ok(())
+fn note_waiting(s: &mut Session, waiting: bool) -> Result<()> {
+    if linked(s).is_none() { Ok(()) } else { s.change_linked_state(|state| state.waiting = waiting) }
 }
 
 fn name(album: AlbumId) -> String {
@@ -347,12 +344,12 @@ fn named(change: &Change, albums: &BTreeMap<String, u64>) -> Option<Change> {
 impl Session {
     /// The open linked library is followed, and what its provider lets be changed.
     pub fn start_linked_changes(&mut self, can: Can) {
-        self.linked_outbox = Outbox { open: Some((self.library_generation(), can)), ..Outbox::default() };
+        self.linked.outbox = Outbox { open: Some((self.library_generation(), can)), ..Outbox::default() };
     }
 
     /// Nobody sends changes any more. What waited is noted: the next start lists everything.
     pub fn stop_linked_changes(&mut self) {
-        self.linked_outbox = Outbox::default();
+        self.linked.outbox = Outbox::default();
     }
 
     /// Whether the open library's provider can make changes of the kind `ability` now.
@@ -362,12 +359,12 @@ impl Session {
 
     /// What the open library's provider lets be changed; `None` until it has said.
     pub fn linked_lets(&self) -> Option<&Can> {
-        self.linked_outbox.open.as_ref().filter(|(of, _)| *of == self.library_generation()).map(|(_, can)| can)
+        self.linked.outbox.open.as_ref().filter(|(of, _)| *of == self.library_generation()).map(|(_, can)| can)
     }
 
     /// How many changes wait for the provider.
     pub fn linked_waiting(&self) -> usize {
-        self.linked_outbox.queue.len()
+        self.linked.outbox.queue.len()
     }
 
     /// The album that shows the provider's favourites, when it has any such thing.
@@ -382,46 +379,45 @@ impl Session {
 
     /// What to send now; `None` while an answer is awaited, and when all is done.
     pub fn next_linked_change(&mut self) -> Option<Next> {
-        if self.linked_outbox.sent {
+        if self.linked.outbox.sent {
             return None;
         }
-        while let Some(first) = self.linked_outbox.queue.front() {
-            let state = linked(self).map(State::load)?;
-            if let Some(change) = named(&first.change, &state.albums) {
-                self.linked_outbox.sent = true;
+        while let Some(first) = self.linked.outbox.queue.front() {
+            if let Some(change) = named(&first.change, &self.linked_state().albums) {
+                self.linked.outbox.sent = true;
                 return Some(Next::Send(change));
             }
             // its album was refused, which has been said
-            self.linked_outbox.queue.pop_front();
-            self.linked_outbox.again.get_or_insert_default();
+            self.linked.outbox.queue.pop_front();
+            self.linked.outbox.again.get_or_insert_default();
         }
-        self.linked_outbox.again.take().map(|assets| Next::Read(assets.into_iter().collect()))
+        self.linked.outbox.again.take().map(|assets| Next::Read(assets.into_iter().collect()))
     }
 
     /// The change that was sent has been answered.
     pub fn answered_linked_change(&mut self, done: &Changed) -> Result<()> {
-        self.linked_outbox.sent = false;
-        let Some(first) = self.linked_outbox.queue.pop_front() else { return Ok(()) };
+        self.linked.outbox.sent = false;
+        let Some(first) = self.linked.outbox.queue.pop_front() else { return Ok(()) };
         if done.refused.is_some() {
-            self.linked_outbox.again.get_or_insert_default().extend(first.change.ids().iter().cloned());
+            self.linked.outbox.again.get_or_insert_default().extend(first.change.ids().iter().cloned());
         }
         if !done.failed.is_empty() {
-            self.linked_outbox.again.get_or_insert_default().extend(done.failed.iter().map(|(asset, _)| asset.clone()));
+            self.linked.outbox.again.get_or_insert_default().extend(done.failed.iter().map(|(asset, _)| asset.clone()));
         }
         if (done.refused.is_some() || !done.failed.is_empty()) && (first.makes.is_some() || first.change.album().is_some()) {
             // An album that was not deleted is still there. Undo, before or after the answer, must not make another.
-            self.linked_outbox.queue.retain(|q| !q.makes.is_some_and(|album| first.deletes(album)));
+            self.linked.outbox.queue.retain(|q| !q.makes.is_some_and(|album| first.deletes(album)));
             self.undo.clear();
             self.redo.clear();
         }
-        if let (Some(ours), Some(theirs), Some(library)) = (first.makes, &done.made, linked(self).map(std::path::Path::to_path_buf)) {
-            let mut state = State::load(&library);
-            state.albums.retain(|_, id| *id != ours.0);
-            state.albums.insert(theirs.clone(), ours.0);
-            state.save(&library)?;
+        if let (Some(ours), Some(theirs), true) = (first.makes, &done.made, linked(self).is_some()) {
+            self.change_linked_state(|state| {
+                state.albums.retain(|_, id| *id != ours.0);
+                state.albums.insert(theirs.clone(), ours.0);
+            })?;
         }
         // (after a refusal once what is there has been read: `apply_linked`)
-        if self.linked_outbox.queue.is_empty() && self.linked_outbox.again.is_none() { note_waiting(self, false) } else { Ok(()) }
+        if self.linked.outbox.queue.is_empty() && self.linked.outbox.again.is_none() { note_waiting(self, false) } else { Ok(()) }
     }
 }
 

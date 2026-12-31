@@ -98,7 +98,7 @@ fn analyze(s: &mut Session, p: &Value) -> Result<Value> {
     let mut failed = Vec::new();
     for id in ids {
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some((photo, m)) = s.catalog.photo(id).and_then(|p| Some((p, *s.linked_scores.get(&crate::media::content_key(p))?))) {
+        if let Some((photo, m)) = s.catalog.photo(id).and_then(|p| Some((p, *s.linked.scores.get(&crate::media::content_key(p))?))) {
             rows.push((id, photo.captured.as_deref().and_then(secs), m.sharpness, m.clipped, m.signature));
             continue;
         }

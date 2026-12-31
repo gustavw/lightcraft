@@ -384,7 +384,6 @@ mod imp {
     use lightcraft_engine::linked::edit;
     use lightcraft_engine::linked::provider::Ability;
     use lightcraft_engine::linked::send::{Changed, Next};
-    use lightcraft_engine::linked::sync::State as Followed;
     use lightcraft_engine::linked::worker::{Event, Live, Wanted};
     use lightcraft_engine::linked::{asset_of, dir_for, fetched_dir, fetched_path, linked, name_of, provider_of, stand_in_made, stand_in_path};
     use lightcraft_engine::smart;
@@ -531,7 +530,7 @@ mod imp {
         let wanted: Vec<Wanted> = photos.filter_map(|p| Some(Wanted { asset: asset_of(p)?, file: fetched_path(&library, p)? })).collect();
         let count = wanted.len();
         if count > 0 {
-            let limit = Followed::load(&library).originals_limit.unwrap_or(DEFAULT_LIMIT);
+            let limit = app.session.linked_originals_limit().unwrap_or(DEFAULT_LIMIT);
             ask(app, wanted, limit, develop)?;
         }
         Ok(count)
@@ -654,16 +653,14 @@ mod imp {
     /// `linkedLibrary.clearOriginals {limit?}`: delete the copies. With `limit` (bytes) keep the latest used within it,
     /// now and from here on. Nothing changes at the provider.
     pub fn clear(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
-        let library = linked(&app.session).ok_or("no linked library is open")?.to_path_buf();
+        linked(&app.session).ok_or("no linked library is open")?;
         let limit = match p.get("limit") {
             None | Some(Value::Null) => None,
             Some(v) => Some(v.as_u64().ok_or("`limit` is a number of bytes")?),
         };
         ask(app, Vec::new(), limit.unwrap_or(0), false)?;
         if limit.is_some() {
-            let mut state = Followed::load(&library);
-            state.originals_limit = limit;
-            state.save(&library).map_err(|e| e.to_string())?;
+            app.session.set_linked_originals_limit(limit).map_err(|e| e.to_string())?;
         }
         Ok(json!({"started": true}))
     }
@@ -914,9 +911,9 @@ mod imp {
         };
         // photos left open with nothing unsaved needn't keep their originals
         app.session.close_saved_linked().map_err(|e| e.to_string())?;
-        let state = Followed::note(dir, &provider.info()).map_err(|e| e.to_string())?;
+        let token = app.session.follow_linked(&provider.info()).map_err(|e| e.to_string())?;
         let ctx = ctx.clone();
-        let live = Live::start(provider, state.token, smart::dir(dir), move || ctx.request_repaint_of(egui::ViewportId::ROOT));
+        let live = Live::start(provider, token, smart::dir(dir), move || ctx.request_repaint_of(egui::ViewportId::ROOT));
         app.linked_library.live = Some(live.map_err(|e| e.to_string())?);
         let row = crate::i18n::tr_format!("Reading {name}", name = name(app));
         app.linked_library.syncing = Some(app.session.activity.start("linkedLibrary", &row, Cancel::No));
