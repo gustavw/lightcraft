@@ -17,7 +17,7 @@ use crate::LightcraftApp;
 /// The ordinary commands that read a picture of each photo.
 const COMMANDS: [&str; 3] = ["photo.analyze", "library.findSimilar", "library.findDuplicates"];
 /// How many photos are measured before the pictures of more are made: these may take more disk space than there is for them.
-const PART: usize = 1_000;
+const PART: usize = if cfg!(test) { 2 } else { 1_000 };
 /// How many pictures are asked for at once: those on screen are asked for later, and so come first.
 const AT_ONCE: usize = 16;
 

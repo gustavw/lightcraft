@@ -14,10 +14,20 @@ use super::worker::{Event, Tell, Wanted};
 const LANES: usize = 3;
 /// Long edge of a stand-in.
 const EDGE: u32 = 1440;
-/// The most disk space stand-ins take; the oldest go first, and are made again when shown.
-const MAX_BYTES: u64 = 2 << 30;
-/// How many are made before their disk space is looked at again.
-const BETWEEN: u32 = 500;
+
+/// The disk space stand-ins may take. The oldest go first, and are made again when shown.
+#[derive(Clone, Copy)]
+pub(super) struct Room {
+    pub bytes: u64,
+    /// How many are made before their disk space is looked at again.
+    pub between: u32,
+}
+
+impl Default for Room {
+    fn default() -> Self {
+        Self { bytes: 2 << 30, between: 500 }
+    }
+}
 
 #[derive(Default)]
 struct Asked {
@@ -87,12 +97,13 @@ struct Maker {
     /// Written to while stand-ins are deleted: that also takes the files of writes that seem to have been cut short.
     files: RwLock<()>,
     made: AtomicU32,
+    room: Room,
 }
 
 /// Start the threads. They end once `queue` is closed.
-pub(super) fn start(library: Arc<dyn PhotoLibrary>, queue: Arc<Queue>, dir: PathBuf, tell: Tell) {
-    let maker = Arc::new(Maker { library, queue, tell, dir, files: RwLock::default(), made: AtomicU32::new(0) });
-    trim(&maker.dir, MAX_BYTES, &HashSet::new());
+pub(super) fn start(library: Arc<dyn PhotoLibrary>, queue: Arc<Queue>, dir: PathBuf, tell: Tell, room: Room) {
+    let maker = Arc::new(Maker { library, queue, tell, dir, files: RwLock::default(), made: AtomicU32::new(0), room });
+    trim(&maker.dir, room.bytes, &HashSet::new());
     for n in 0..LANES {
         let maker = maker.clone();
         // (one that can't start leaves its work to the others)
@@ -129,11 +140,11 @@ impl Maker {
 
     /// Now and then, delete the oldest when they take too much. False when nobody listens any more.
     fn make_room(&self) -> bool {
-        if !self.made.fetch_add(1, Ordering::Relaxed).wrapping_add(1).is_multiple_of(BETWEEN) {
+        if !self.made.fetch_add(1, Ordering::Relaxed).wrapping_add(1).is_multiple_of(self.room.between) {
             return true;
         }
         let deleting = self.files.write().unwrap_or_else(PoisonError::into_inner);
-        trim(&self.dir, MAX_BYTES, &HashSet::new());
+        trim(&self.dir, self.room.bytes, &HashSet::new());
         drop(deleting);
         (self.tell)(Event::Trimmed)
     }

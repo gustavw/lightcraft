@@ -91,7 +91,7 @@ impl Live {
             Ok(library) => {
                 tell(Event::Opened(Can::of(&*library)));
                 let library: Arc<dyn PhotoLibrary> = Arc::from(library);
-                super::pictures::start(library.clone(), queue.clone(), stand_ins, tell.clone());
+                super::pictures::start(library.clone(), queue.clone(), stand_ins, tell.clone(), Default::default());
                 let (fetching, told) = (library.clone(), tell.clone());
                 let fetcher = std::thread::Builder::new().name("lc-originals".into());
                 if let Err(e) = fetcher.spawn(move || super::cache::serve(&*fetching, &jobs, &*told)) {
