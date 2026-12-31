@@ -529,8 +529,8 @@ fn commit(_pass: &WritePass, make: impl Fn() + 'static) -> Result<(), EditError>
     rx.recv_timeout(PROMPT_WAIT).unwrap_or(Err(EditError::Unknown))
 }
 
-/// The album with this identifier. Photos answers nil, though its header says never, when the
-/// identifier is a folder's.
+/// The album with this identifier. The answer may be nil, which the bindings don't expect: so it
+/// seems for a folder's identifier.
 fn album_named(id: &str) -> Option<Retained<PHAssetCollection>> {
     let (ids, options) = (NSArray::from_retained_slice(&[ns_string(id)]), None::<&PHFetchOptions>);
     // SAFETY: a class method taking an array of NSString identifiers and optional options, and
@@ -602,7 +602,7 @@ fn request(request: &PHAssetChangeRequest, change: &Change, outcome: &Outcome) {
                 let _: () = msg_send![request, setRating: isize::from((*stars).min(5))];
             }
             Change::Caption { text, .. } if answers(sel!(setCaption:)) => {
-                // (empty to clear it: Photos accepts nil, which its header allows too, and keeps the caption)
+                // (empty to clear it: with nil, the caption was still there afterwards on macOS 27.2)
                 let _: () = msg_send![request, setCaption: &*ns_string(text)];
             }
             Change::Keywords { add, remove, .. } if answers(sel!(addKeyword:)) && answers(sel!(removeKeyword:)) => {

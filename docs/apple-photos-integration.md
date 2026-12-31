@@ -149,7 +149,7 @@ Estimate: 11 source files and 80 to 120 lines. Main uncertainty: the UI may need
 | 6 | Do identifiers survive a restart and a library repair? | Phase 2 | Match on date, name and size, and ask the user |
 | 7 | How fast does PhotoKit list assets and supply thumbnails? | Phase 2 | Larger margin ahead, smaller stand-ins |
 
-Section 13 answers question 4 for albums, folders and deletion, and question 1 for ratings and for setting a caption.
+Section 13 answers question 1 (yes), and question 4 for albums, folders and deletion.
 
 Settings are complete on their own (*read*): object and prompt masks hold their segmentation inside the settings, and
 subject and sky masks are computed again. The first kind can make adjustment data large, which makes question 3 matter.
@@ -277,7 +277,7 @@ first refuses and then allows.
 
 First run, 31 December 2026: Photos accepted all ten changes of rating, favourite, caption and keywords, each for four
 photos at once, and a new folder. Then the program stopped, before anything was deleted. Asked for an *album* with a
-folder's identifier, Photos logs `invalid fetch type` and, it appears, answers nil, though its header says it never does.
+folder's identifier, Photos logs `invalid fetch type` and, it appears, answers nil. Its header marks the answer as never nil, but doesn't speak of this case.
 The bindings trust the header and panic. `album_named` and `folder_named` now expect nil. The program also reports each
 step as it goes, so that an early stop shows how far it came, and first deletes what such a stop left behind.
 
@@ -289,7 +289,8 @@ Later runs the same day, with that corrected, showed:
 - Nothing else asks: ratings, favourites, captions, making and renaming albums and folders, adding and removing photos.
 - Ratings, favourites, a caption with other letters and two lines, and all album and folder changes read back right,
   at once, for a JPEG, a raw, a RAW+JPEG pair and an HEIC in one change.
-- **A caption is not cleared by nil**, though the header says so and Photos answers yes. An empty text is sent instead.
+- **Sending nil left the caption as it was** (macOS 27.2.1), though the change was reported as made. The header says:
+  "Set to nil or an empty string to clear the caption." An empty text does clear it, so that is what is sent. Seen only
+  through this code. Whether Photos or our call is the cause was not tried in a separate Swift program.
 
-**Not seen yet:** that the empty text clears a caption, and that keywords read back right (the trial's check of them
-also failed for the caption that was left).
+The last run passed: the empty text cleared the caption, keywords read back right, and the photos were as before.
