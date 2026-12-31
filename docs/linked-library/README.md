@@ -73,6 +73,6 @@ the overview and the flows are drawn by hand and not compared with anything. Tho
 | Another provider | A crate that implements `Provider` and `PhotoLibrary`, and one line in the app that registers it. Run the trial on it. `Editor` and `Organizer` only if it can save edits or make changes |
 | Another kind of change | A case in `Change` and `Ability`, what it replaces in `journal.rs`, and the call in `imp/organize.rs`. Try it in the test library first |
 | A command | Its name in `policy.rs`. Without that it is refused, and not in the menus |
-| A menu entry | Its label on page 1 of `user_interface.mdg`, where the menu has it |
+| A menu entry | Its place in `linked_library/menu.rs`, and its label on page 1 of `user_interface.mdg`, where the menu has it |
 | A file | A `trace … : realized-by` line in `c4_architecture.mdg` |
 | A decision | A box in `decisions.mdg`, and a `trace … : satisfies` line from the part that keeps it |

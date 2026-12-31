@@ -13,11 +13,15 @@ use lightcraft_engine::linked::{asset_of, dir_for, fetched_dir, fetched_path, li
 use serde_json::{Value, json};
 
 use super::rules::keeps_edits;
-use super::{CLEAR, CLOSE, DELETE, DEVELOP, EARLIER, FAVOURITE, FETCH, OPEN, PUT_BACK, Question, REJECTED, REVERT, SAVE, is_open, name};
+use super::{Asked, CLEAR, CLOSE, DELETE, DEVELOP, EARLIER, FAVOURITE, FETCH, OPEN, PUT_BACK, Question, REJECTED, REVERT, SAVE, is_open, name};
 use crate::LightcraftApp;
 
-/// Run a command of a linked library, or one that is another there than in an ordinary library; `None`: it isn't one.
+/// Run a command of a linked library, or one that is another there than in an ordinary library; `None`: it isn't one. One that
+/// makes no sense there is refused.
 pub fn run(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value, String>> {
+    if let Err(why) = super::check(app, id) {
+        return Some(Err(why));
+    }
     Some(match id {
         OPEN => open(app, p),
         FETCH => fetch(app, p),
@@ -30,7 +34,7 @@ pub fn run(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value,
         EARLIER => earlier(app),
         REJECTED => review_rejected(app),
         DELETE if is_open(app) => delete(app, p),
-        _ if is_open(app) => return super::developing::hold(app, id, p).or_else(|| crate::linked_cull::run(app, id, p)),
+        _ if is_open(app) => return super::developing::hold(app, id, p).or_else(|| super::cull::run(app, id, p)),
         crate::find_similar::DUPLICATES => crate::find_similar::duplicates(app, p),
         _ => return None,
     })
@@ -39,7 +43,7 @@ pub fn run(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value,
 /// `linkedLibrary.open {provider?}`: open a provider's linked library, made when it isn't there. `provider` may be
 /// left out when there is one.
 fn open(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
-    let all = &app.session.providers;
+    let all = &app.session.linked.providers;
     let known = all.iter().map(|p| p.info().id).collect::<Vec<_>>().join(", ");
     let provider = match (p.get("provider").and_then(Value::as_str), &all[..]) {
         (_, []) => return Err("no other photo library can be browsed in this program".into()),
@@ -101,7 +105,7 @@ fn opened(app: &LightcraftApp, p: &Value) -> Result<Vec<PhotoId>, String> {
 pub(super) fn question(app: &mut LightcraftApp, question: Question, ids: &[PhotoId]) -> Result<Value, String> {
     let ids: Vec<u64> = ids.iter().map(|id| id.0).collect();
     let library = app.session.library_generation();
-    app.ui.dialog = Some(crate::state::Dialog::LinkedLibrary { question, ids: ids.clone(), library });
+    app.ui.dialog = Some(crate::state::Dialog::LinkedLibrary(Asked { question, ids: ids.clone(), library }));
     Ok(json!({"asks": question, "ids": ids}))
 }
 
@@ -261,7 +265,7 @@ fn earlier(app: &mut LightcraftApp) -> Result<Value, String> {
     let count = rows.len();
     app.linked_library.earlier = rows;
     let library = app.session.library_generation();
-    app.ui.dialog = Some(crate::state::Dialog::LinkedLibrary { question: Question::PutBack, ids: Vec::new(), library });
+    app.ui.dialog = Some(crate::state::Dialog::LinkedLibrary(Asked { question: Question::PutBack, ids: Vec::new(), library }));
     Ok(json!({"changes": count}))
 }
 

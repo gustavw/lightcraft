@@ -81,8 +81,8 @@ c4.Container_Boundary(window_box, "Window"):
     c4.Component(win_commands, "Commands", "Those that ask a person or need the threads. Opens a photo when it is changed, and saves it when it is left.", technology="commands, developing, web")
     c4.Component(win_question, "Questions", "What is asked before something is lost.", technology="question")
     c4.Component(win_pictures, "Pictures", "Asks for those on screen.", technology="pictures")
-    c4.Component(win_rules, "Offered or refused", "What the window shows as possible.", technology="rules, fields")
-    c4.Component(win_cull, "Culling", "Has missing pictures made, then scores in parts.", technology="linked_cull")
+    c4.Component(win_rules, "Offered or refused", "What the window shows as possible.", technology="rules, menu, fields")
+    c4.Component(win_cull, "Culling", "Has missing pictures made, then scores in parts.", technology="cull")
 
 c4.Rel(win_follow, win_commands, "Hands over what finished", description="")
 c4.Rel(win_follow, win_pictures, "Hands over pictures", description="")
@@ -163,8 +163,9 @@ trace win_commands -> code.window_linked_library_web : realized-by
 trace win_question -> code.window_linked_library_question : realized-by
 trace win_pictures -> code.window_linked_library_pictures : realized-by
 trace win_rules -> code.window_linked_library_rules : realized-by
+trace win_rules -> code.window_linked_library_menu : realized-by
 trace win_rules -> code.window_linked_library_fields : realized-by
-trace win_cull -> code.window_linked_cull : realized-by
+trace win_cull -> code.window_linked_library_cull : realized-by
 trace pk_entry -> code.photokit_root : realized-by
 trace pk_guard -> code.photokit_guard : realized-by
 trace pk_guard -> code.photokit_contract : realized-by

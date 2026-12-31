@@ -59,8 +59,19 @@ pub fn duplicates(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
     Ok(json!({"background": true, "count": count}))
 }
 
+/// For the control channel: `Some` when command `id` is a search that is ours to run, or to leave to [`crate::linked_library`].
+pub fn on_worker(app: &mut LightcraftApp, ctx: &egui::Context, id: &str, p: &Value, req: &control::ControlRequest) -> Option<Option<Outcome>> {
+    if crate::linked_library::is_open(app) && matches!(id, "library.findSimilar" | DUPLICATES) {
+        return Some(None); // (its pictures come from the provider first)
+    }
+    (id == DUPLICATES).then(|| {
+        ctx.request_repaint();
+        Some(ask_duplicates(app, p, req.reply.clone()))
+    })
+}
+
 /// `library.findDuplicates` from the control channel, as [`ask`].
-pub fn ask_duplicates(app: &mut LightcraftApp, p: &Value, reply: Sender<Value>) -> Outcome {
+fn ask_duplicates(app: &mut LightcraftApp, p: &Value, reply: Sender<Value>) -> Outcome {
     let started = start(app, p, move |_, _, end| {
         let answer = match end {
             End::Found(answer) => control::success(answer),

@@ -3,32 +3,12 @@
 
 use serde_json::Value;
 
-use super::{DELETE, PUT_BACK, Question, is_open, name};
+use super::{Asked, DELETE, PUT_BACK, Question, is_open, name};
 use crate::LightcraftApp;
-use crate::menubar::MenuNode;
 
 /// Whether the Info panel only shows the field `key` (its `photo.setMeta` name): the provider does not take it.
 pub fn read_only(app: &LightcraftApp, key: &str) -> bool {
     is_open(app) && (!matches!(key, "caption" | "gps" | "captured") || shared_selected(app) || view_only(app))
-}
-
-/// Whether the menus offer `id`, a command of this module.
-pub fn offers(app: &LightcraftApp, id: &str) -> bool {
-    is_open(app) && (matches!(id, super::FETCH | super::CLEAR | super::REJECTED) || !view_only(app))
-}
-
-/// Of the menu entries `nodes`, those that do something in the open library. In an ordinary one: all.
-pub fn shown_entries(app: &LightcraftApp, nodes: Vec<MenuNode>) -> Vec<MenuNode> {
-    if !is_open(app) {
-        return nodes;
-    }
-    let shown = |node| match node {
-        // (Restore says where to do it; without the builds there is none to stop)
-        MenuNode::Item { ref id, .. } if id != "photo.restore" && (id == "library.cancelPreviews" || check(app, id).is_err()) => None,
-        MenuNode::Submenu { id, label, children } => Some(MenuNode::Submenu { id, label, children: shown_entries(app, children) }),
-        node => Some(node),
-    };
-    nodes.into_iter().filter_map(shown).collect()
 }
 
 /// Whether the provider of the open linked library lets nothing be changed.
@@ -98,7 +78,7 @@ pub fn sending(app: &LightcraftApp) -> Option<String> {
 /// Refuse a program's answer, or its clicks and keys, while the question is one that only a person may answer.
 pub fn for_a_person(app: &LightcraftApp) -> Result<(), String> {
     match app.ui.dialog {
-        Some(crate::state::Dialog::LinkedLibrary { question: Question::Delete, .. }) => {
+        Some(crate::state::Dialog::LinkedLibrary(Asked { question: Question::Delete, .. })) => {
             Err("deleting is for a person to confirm, in the window (ui.dialog.cancel closes the question)".into())
         }
         _ => Ok(()),
@@ -182,7 +162,7 @@ const ALLOWED: &[&str] = &[
 pub fn check(app: &LightcraftApp, id: &str) -> Result<(), String> {
     let allowed = || ALLOWED.iter().any(|a| if a.ends_with('.') { id.starts_with(a) } else { id == *a });
     use lightcraft_engine::linked::policy;
-    if app.session.linked_only {
+    if app.session.linked.only {
         // (nor another library, which may be an installed LightCraft's)
         if matches!(id, "app.openLibrary" | "app.newLibrary") || !(is_open(app) || policy::allows(id) || allowed()) {
             return Err(crate::i18n::tr(policy::LINKED_ONLY).into());

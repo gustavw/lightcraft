@@ -15,7 +15,6 @@
 //! [`Slot::Thumb`] texture directly).
 
 use std::collections::{HashMap, HashSet};
-
 mod again;
 
 use lightcraft_catalog::PhotoId;

@@ -325,7 +325,7 @@ fn a_provider_that_cannot_answer_loses_nothing_and_is_asked_again() {
 fn a_linked_library_knows_its_provider_by_its_file_or_its_folder() {
     let dir = Dir::new("whose");
     let mut s = dir.session();
-    s.providers.push(Arc::new(Shared::default()));
+    s.linked.providers.push(Arc::new(Shared::default()));
     let library = dir.library();
     assert!(linked(&s).is_some() && provider_of(&s, &library).is_some(), "by its folder");
     let elsewhere = dir.0.join("Moved");

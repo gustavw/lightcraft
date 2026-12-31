@@ -17,9 +17,8 @@ use serde_json::{Value, json};
 
 use crate::LightcraftApp;
 use crate::control::{self, Outcome};
-
 mod duplicates;
-pub use duplicates::{DUPLICATES, ask_duplicates, duplicates, left_out};
+pub use duplicates::{DUPLICATES, duplicates, left_out, on_worker};
 
 /// The activity stack's label (the menu item's name, already translated).
 pub const LABEL: &str = "Find Similar Photos";

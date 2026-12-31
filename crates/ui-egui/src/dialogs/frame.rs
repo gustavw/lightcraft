@@ -192,7 +192,7 @@ pub enum ConfirmStyle {
 pub fn confirm_style(dlg: &Dialog) -> ConfirmStyle {
     match dlg {
         Dialog::ConfirmDelete { .. }
-        | Dialog::LinkedLibrary { .. }
+        | Dialog::LinkedLibrary(_)
         | Dialog::EmptyRecentlyDeleted { .. }
         | Dialog::DeleteKeyword { .. }
         | Dialog::DeleteEffects { .. }

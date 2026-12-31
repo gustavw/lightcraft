@@ -24,12 +24,11 @@ struct Part {
 }
 
 const PARTS: &[Part] = &[
-    Part { id: "app", krate: "lightcraft", module: &[], path: "apps/lightcraft/src/main.rs" },
+    Part { id: "app", krate: "lightcraft", module: &[], path: "apps/lightcraft/src/photos.rs" },
     Part { id: "engine", krate: "lightcraft_engine", module: &["linked"], path: "crates/engine/src/linked" },
     Part { id: "photokit", krate: "lightcraft_photokit", module: &[], path: "crates/photokit/src" },
     Part { id: "provider", krate: "lightcraft_provider", module: &[], path: "crates/provider/src" },
     Part { id: "window", krate: "lightcraft_ui_egui", module: &["linked_library"], path: "crates/ui-egui/src/linked_library" },
-    Part { id: "window", krate: "lightcraft_ui_egui", module: &["linked_cull"], path: "crates/ui-egui/src/linked_cull" },
 ];
 
 type Path_ = Vec<String>;

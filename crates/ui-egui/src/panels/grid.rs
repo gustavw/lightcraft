@@ -8,6 +8,7 @@ mod folder_header_flow_tests;
 mod folder_header_sdk_flow_tests;
 #[cfg(test)]
 mod header_tests;
+mod linked;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -1690,13 +1691,12 @@ pub fn context_menu(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
     context_menu_open_and_edit(app, ui, id);
     context_menu_rate(app, ui, id);
     context_menu_albums(app, ui, id);
+    if crate::linked_library::is_open(app) {
+        return linked::rest_of_context_menu(app, ui, id);
+    }
     context_menu_file_actions(app, ui);
     context_menu_stack_and_edits(app, ui, id);
     context_menu_locate_and_export(app, ui, id);
-    if crate::menubar::selection_deleted(app) && crate::linked_library::is_open(app) {
-        Row::new(&crate::linked_library::recover_note(app)).enabled(false).show(ui);
-        return;
-    }
     context_menu_delete(app, ui);
 }
 
@@ -1809,9 +1809,6 @@ fn context_menu_albums(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) 
 }
 
 fn context_menu_file_actions(app: &mut LightcraftApp, ui: &mut egui::Ui) {
-    if crate::linked_library::is_open(app) {
-        return; // the files are not ours
-    }
     if Row::new(crate::i18n::tr("Rename…")).show(ui) {
         let _ = app.run("dialog.rename", json!({}));
     }
@@ -1910,12 +1907,6 @@ fn context_menu_stack_and_edits(app: &mut LightcraftApp, ui: &mut egui::Ui, id: 
 }
 
 fn context_menu_locate_and_export(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
-    if crate::linked_library::is_open(app) {
-        if Row::new(crate::i18n::tr("Show in Map")).show(ui) {
-            let _ = app.run("photo.showInMap", json!({"id": id.0}));
-        }
-        return divider(ui);
-    }
     // the original moved or its drive is gone: point the photo at the file again
     // (a cached answer, checked off the UI thread)
     let missing = matches!(&app.session.catalog.photo(id).map(|p| p.source.clone()), Some(lightcraft_catalog::Source::File { path }) if app.session.media.availability.is_offline(path));

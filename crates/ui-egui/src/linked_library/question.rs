@@ -19,6 +19,15 @@ pub enum Question {
     PutBack,
 }
 
+/// A [`Question`] that is shown.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Asked {
+    pub question: Question,
+    pub ids: Vec<u64>,
+    /// The library it was asked in (`Session::library_generation`).
+    pub library: u64,
+}
+
 impl Question {
     pub fn title(self) -> &'static str {
         match self {

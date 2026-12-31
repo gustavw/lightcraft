@@ -131,7 +131,7 @@ pub fn allows(id: &str) -> bool {
     ALLOWED.contains(&id) || find_command(id).is_some_and(|c| c.read_only && !REFUSED_READS.contains(&id))
 }
 
-/// Why nothing is done with photos on disk where [`Session::linked_only`] is set.
+/// Why nothing is done with photos on disk where [`super::Linked::only`] is set.
 pub const LINKED_ONLY: &str = "this program only shows photos that another program keeps";
 
 /// Why a photo that someone else shares can't be changed.
@@ -147,7 +147,7 @@ pub(crate) fn check(s: &Session, id: &str, params: Option<&serde_json::Value>) -
         return Ok(());
     }
     let Some(library) = super::linked(s) else {
-        return if s.linked_only { Err(EngineError::Disabled(id.to_owned(), LINKED_ONLY.into())) } else { Ok(()) };
+        return if s.linked.only { Err(EngineError::Disabled(id.to_owned(), LINKED_ONLY.into())) } else { Ok(()) };
     };
     let of_photos = id.starts_with("photo.") || id.starts_with("keyword.") || matches!(id, "album.addPhotos" | "album.removePhotos");
     if sends(id) && !of_photos {

@@ -47,8 +47,7 @@ commands:
   ico <out.ico> <in.png>...
                   pack square PNGs (<= 256 px) into a Windows .ico (see packaging/icons.sh)
   layers          enforce the crate dependency layering (plan/architecture.md §3)
-  model [--write] the drawn design of linked libraries (docs/linked-library) is that of the code; --write makes
-                  its code view and traceability table again
+  model [--write] the drawings in docs/linked-library are those of the code; --write updates what can be
   roots           every production crate root carries #![forbid(unsafe_code)] and the six-lint
                   deny list (AGENTS.md; crates/sysmem is exempt from the forbid only)
   parity [--write]

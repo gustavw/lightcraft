@@ -409,17 +409,6 @@ pub fn specs() -> Vec<CommandSpec> {
                 "clipboard": s.clipboard.is_some(),
             }))
         }),
-        cmd!(read "linkedLibrary.status", "Linked Library Status", [], None, "{} → {providers: [{id, name, reason?: why it can't be used here}] (registered in this program), open: whether a linked library is open, provider?: the name of the one it shows, library?: its folder, photos?, developing?: [{id, unsaved: not saved with the provider}], fetched?: {originals, bytes, limit}} — asks nothing of the provider itself; the optional ones only while a linked library is open", always, crate::linked::status),
-        cmd!(read "linkedLibrary.changes", "Earlier Changes", [], None, "{limit?: number (100)} → {changes: [{id, at, title: the command, photos, albums: how many can be put back, names: the first three}]} — in a linked library, the changes made here whose earlier values can be put back, latest first; one whose values were changed again since is left out", always, crate::linked::journal::list),
-        cmd!(
-            "linkedLibrary.putBack",
-            "Put Back Earlier Values",
-            [],
-            None,
-            "{ids: from linkedLibrary.changes} → {photos, albums, sending} — give photos and albums the values they had before those changes; what was changed again since stays. One undo step, sent to the provider like any change",
-            always,
-            crate::linked::journal::put_back
-        ),
         cmd!(read "photo.allMetadata", "All Metadata", [], None, "{id?} → {catalog: [{name, value}], exif: [{group, tag, name, value}], xmp: [{name, value}], note?} — the values saved in the catalog, every EXIF / TIFF / GPS tag of the file and its XMP properties; a file that can't be read gives the catalog values and a note", always, |s, p| {
             let id = photo_arg(s, p, "photo.allMetadata")?;
             let ph = s.catalog.photo(id).ok_or_else(|| super::bad("photo.allMetadata", "no such photo"))?.clone();

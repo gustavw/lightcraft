@@ -39,8 +39,6 @@ pub mod icons;
 pub mod lens_db;
 pub mod library_open;
 pub mod lightroom_import;
-#[cfg(not(target_arch = "wasm32"))]
-mod linked_cull;
 pub mod linked_library;
 pub mod links;
 pub mod loupe_timing;

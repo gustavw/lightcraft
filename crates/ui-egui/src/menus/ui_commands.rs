@@ -29,7 +29,7 @@ pub const LANGUAGE_COMMANDS: &[UiCommand] = &[
 /// Every UI command: the languages, then everything else. `xtask parity` reads both tables from
 /// this file, so an id listed in `docs/parity-checklist.md` is checked wherever it is declared.
 pub fn ui_commands() -> impl Iterator<Item = &'static UiCommand> {
-    LANGUAGE_COMMANDS.iter().chain(UI_COMMANDS)
+    LANGUAGE_COMMANDS.iter().chain(UI_COMMANDS).chain(crate::linked_library::COMMANDS)
 }
 
 /// The language a language command selects, if the id is one. The engine and the UI both go
@@ -276,24 +276,6 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     // {theme: charcoal | midnight | silver | paper}: pick a theme and fix the mode to its family.
     ("view.theme", "Theme", None, ""),
     ("dialog.allMetadata", "All Metadata…", None, "Photo>Metadata"),
-    // {ids?}: copy the selected photos' originals from the linked library's provider, to read their metadata
-    (crate::linked_library::FETCH, "Fetch Originals", None, ""),
-    // {ids?}: fetch originals and open the photos for developing; LightCraft's saved settings come back
-    (crate::linked_library::DEVELOP, "Develop Original", None, ""),
-    // {ids?, replace?}: save the edits of open photos to the provider; asks before replacing another program's edit
-    (crate::linked_library::SAVE, "Save Edit to Photo Library", None, ""),
-    // {ids?, confirmed?}: remove the edits at the provider; asks first unless `confirmed`
-    (crate::linked_library::REVERT, "Revert to Original…", None, "Photo"),
-    // {ids?, discard?}: show the provider's picture again; asks before losing unsaved settings
-    (crate::linked_library::CLOSE, "Close Original", None, ""),
-    // {ids?, on?}: mark photos as favourites at the provider; without `on`, off when all of them are
-    (crate::linked_library::FAVOURITE, "Favorite", None, "Photo"),
-    // {limit?}: delete the copies; with `limit`, only bring them within that many bytes, now and from here on
-    (crate::linked_library::CLEAR, "Clear Fetched Originals", None, ""),
-    // {}: choose changes whose earlier values to put back at the provider
-    (crate::linked_library::EARLIER, "Put Back Earlier Values…", None, "File"),
-    // {}: show the rejected photos of the linked library and select them, to look through before they are deleted
-    (crate::linked_library::REJECTED, "Review Rejected Photos", None, "Photo"),
     ("dialog.faceModel", "Add Face Model…", None, ""),
     ("dialog.newSmartAlbum", "New Smart Album from Filter…", Some("Cmd+Alt+N"), "File"),
     ("dialog.createPreset", "Create Preset…", Some("Cmd+Shift+P"), "Photo"),
@@ -349,8 +331,6 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ("app.settings", "Settings…", Some("Cmd+,"), "Edit"),
     ("app.newLibrary", "New Library…", None, "File"),
     ("app.openLibrary", "Open Library…", Some("Cmd+O"), "File"),
-    // {provider?}: open the linked library of a provider; File ▸ Browse Another Photo Library lists them
-    (crate::linked_library::OPEN, "Browse Another Photo Library", None, ""),
     ("app.recentLibraries", "Recent Libraries", None, ""),
     ("app.clearRecentLibraries", "Clear Recent Libraries", None, ""),
     // Settings ▸ Display

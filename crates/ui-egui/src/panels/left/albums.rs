@@ -89,12 +89,8 @@ fn album_tree(app: &mut LightcraftApp, ui: &egui::Ui, reveal: Option<u64>) -> Ar
     let target = key.target.filter(|t| cat.album(*t).is_some()).or_else(|| cat.quick_collection());
     let problems = app.caches.smart_album_problems(cat);
     flatten(cat, &problems, ui, &kids, &counts, target, None, 0, &open_to, &mut rows, &mut meta, None);
-    for row in &mut rows {
-        if let Some(m) = meta.get(&row.key)
-            && crate::linked_library::read_only_album(app, m.album.id)
-        {
-            (row.icon, row.tip) = (Some("lock"), Some(crate::linked_library::album_note(app)));
-        }
+    for row in rows.iter_mut().filter(|r| meta.get(&r.key).is_some_and(|m| crate::linked_library::read_only_album(app, m.album.id))) {
+        (row.icon, row.tip) = (Some("lock"), Some(crate::linked_library::album_note(app)));
     }
     // Revealing a newly created album may have opened its ancestors.
     key.folders = tree_generation(ui.ctx());

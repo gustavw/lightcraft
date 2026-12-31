@@ -31,19 +31,18 @@ before that. Part P of the test protocol repeats them, and **has not been run ye
 
 ## Footprint
 
-It is **38 files and 253 lines** of `.rs` and `.toml` files that upstream has: 240 lines added and 13 taken out. The limit is
-37 files and 456 lines, approved by the user on 2026-12-31. The file above it is `dialogs/settings/performance.rs`, one line for
-Clear Fetched Originals. It was 15 files and 150 lines at the start.
+It is **39 files and 126 lines** of `.rs` and `.toml` files that upstream has: 118 lines added and 8 taken out. The limit is
+37 files and 456 lines, approved by the user on 2026-12-31. The two files above it are `dialogs/settings/performance.rs`, one
+line for Clear Fetched Originals, and `engine/src/cmd.rs`, two lines that register our commands from a file of ours. It was 15 files and 150 lines at the start.
 
 | Where | Lines | Why |
 |---|---|---|
-| `panels/right/info.rs` | 34 | Fields that can't be changed, and where the original is |
-| `menus/menubar.rs`, `menus/ui_commands.rs` | 40 | The menu entries and the commands behind them |
-| `engine/src/lib.rs` | 20 | The state of a linked library in the session |
-| 34 other files | 159 | A module, or one question about the open library |
+| `panels/right/info.rs` | 20 | Fields that can't be changed, and where the original is |
+| `panels/left/albums.rs` | 11 | Albums that only the provider changes |
+| 37 other files | 95 | At most 7 lines each: a module, or one question about the open library |
 
 A hook is a line added, most often one that calls a file of ours. A line of upstream's is changed only where nothing can be
-added: a default feature, a list of crates, a field that is to be shown as disabled. Put a new hook where upstream seldom
+added: a default feature, a list of crates, a field that is to be shown as disabled. When a hook needs more than a call, put what it does in a file of ours. Put it where upstream seldom
 adds anything, so not first or last in a list.
 
 ## As patches

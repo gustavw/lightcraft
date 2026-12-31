@@ -7,15 +7,20 @@
 //! * [`developing`] opens a photo when it is changed, and saves it when it is left.
 //! * [`commands`] has the commands that need the window, and [`question`] what they ask first.
 //! * [`pictures`] has the pictures made, and knows where originals are.
+//! * [`cull`] has them made and compared for Assisted Culling and the searches.
+//! * [`menu`] has the commands' names and their places in the menus.
 //! * [`rules`] says what is offered and what is refused.
 
 #[cfg(not(target_arch = "wasm32"))]
 mod commands;
 #[cfg(not(target_arch = "wasm32"))]
+mod cull;
+#[cfg(not(target_arch = "wasm32"))]
 mod developing;
 mod fields;
 #[cfg(not(target_arch = "wasm32"))]
 mod follow;
+mod menu;
 #[cfg(not(target_arch = "wasm32"))]
 mod open;
 #[cfg(not(target_arch = "wasm32"))]
@@ -34,12 +39,13 @@ pub use developing::{before_quitting, may_leave};
 pub use fields::{info_notes, originals_setting, shown_only};
 #[cfg(not(target_arch = "wasm32"))]
 pub use follow::{State, tick};
+pub use menu::{COMMANDS, menu};
 #[cfg(not(target_arch = "wasm32"))]
 pub use open::{is_open, name, providers, read_only_album};
 #[cfg(not(target_arch = "wasm32"))]
 pub use pictures::{only_in_cloud, original_note, waits_for_picture};
-pub use question::Question;
-pub use rules::{album_note, changed_text, check, fields_note, for_a_person, offers, read_only, recover_note, sending, shown_entries, view_only};
+pub use question::{Asked, Question};
+pub use rules::{album_note, changed_text, check, fields_note, for_a_person, read_only, recover_note, sending, view_only};
 #[cfg(target_arch = "wasm32")]
 pub use web::{
     State, before_quitting, is_open, may_leave, name, only_in_cloud, original_note, providers, read_only_album, run, tick, waits_for_picture,
@@ -64,8 +70,6 @@ pub const REJECTED: &str = "linkedLibrary.reviewRejected";
 const DELETE: &str = "photo.delete";
 /// Said beside the marks of a photo.
 pub const KEPT_HERE: &str = "Flags and color labels are kept in LightCraft only";
-/// The File submenu that lists the providers.
-pub const MENU: &str = "Browse Another Photo Library";
 /// Said of a photo whose original is not on this computer.
 pub const IN_CLOUD: &str = "Original only online";
 

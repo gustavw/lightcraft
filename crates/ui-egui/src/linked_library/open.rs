@@ -7,7 +7,7 @@ use crate::LightcraftApp;
 
 /// Identifier and name of each provider that can be used in this program.
 pub fn providers(app: &LightcraftApp) -> &[(String, String)] {
-    let usable = || app.session.providers.iter().filter(|p| p.available().is_ok()).map(|p| p.info()).map(|i| (i.id, i.name)).collect();
+    let usable = || app.session.linked.providers.iter().filter(|p| p.available().is_ok()).map(|p| p.info()).map(|i| (i.id, i.name)).collect();
     app.linked_library.usable.get_or_init(usable)
 }
 

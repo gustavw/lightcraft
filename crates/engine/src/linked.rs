@@ -105,7 +105,7 @@ pub fn provider_of(s: &Session, dir: &Path) -> Option<Arc<dyn Provider>> {
         let info = p.info();
         if noted.is_empty() { dir.file_name().is_some_and(|n| *n == *folder_name(&info)) } else { info.id == noted }
     };
-    s.providers.iter().find(is).cloned()
+    s.linked.providers.iter().find(is).cloned()
 }
 
 /// What to call the provider of the linked library at `dir`, registered or not.

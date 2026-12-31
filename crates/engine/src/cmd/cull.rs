@@ -421,15 +421,6 @@ pub fn specs() -> Vec<CommandSpec> {
             super::similar::run
         ),
         cmd!(
-            "library.findDuplicates",
-            "Find Likely Duplicates",
-            ["File"],
-            None,
-            "{ids?, similarity?: 0..1 (0.985), filter?: bool (true)} — among the selected photos (else all in view), those that look the same and have the same proportions, whenever they were taken; filters the view to them (Clear Filters to go back) → {groups: [[id]], unread: photos that could not be read}. Only a hint: nothing is flagged or deleted. At most 20000 photos. In the app the photos are read on a worker thread, as for library.findSimilar",
-            super::similar::no_search_running,
-            super::similar::run_duplicates
-        ),
-        cmd!(
             "photo.analyze",
             "Assisted Culling",
             [],

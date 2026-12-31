@@ -44,7 +44,7 @@ pub struct State {
     pub(super) shown: Shown,
     pub(super) developing: super::developing::Developing,
     /// A culling command that waits for pictures.
-    pub(crate) culling: Option<crate::linked_cull::Waiting>,
+    pub(crate) culling: Option<super::cull::Waiting>,
     /// The rows of [`Question::PutBack`], as they were when it was asked.
     pub(super) earlier: Vec<(u64, String)>,
 }
@@ -87,7 +87,7 @@ pub fn tick(app: &mut LightcraftApp, ctx: &egui::Context) {
         app.toast_error(ctx, e);
     }
     pictures::retry(app);
-    crate::linked_cull::tick(app, ctx);
+    super::cull::tick(app, ctx);
     super::developing::tick(app, ctx);
     // a large library arrives in many steps, of which a frame takes only what fits in it
     let begin = Instant::now();

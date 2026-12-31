@@ -47,3 +47,10 @@ fn button(app: &mut LightcraftApp, ui: &mut egui::Ui, id: &str, label: &str, com
         app.toast_error_now(why);
     }
 }
+
+impl crate::text_field::TextField<'_> {
+    /// As `show_control_rows`, and greyed unless `can`.
+    pub(crate) fn show_control_rows_if(self, can: bool, ui: &mut egui::Ui) -> crate::text_field::TextFieldResponse {
+        ui.add_enabled_ui(can, |ui| self.show_control_rows(ui)).inner
+    }
+}

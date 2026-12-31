@@ -87,7 +87,7 @@ general.VerticalContainer(code_win_commands, "Commands"):
     general.RoundedRectangle(window_linked_library_developing, "developing.rs")
     general.RoundedRectangle(window_linked_library_web, "web.rs")
 general.VerticalContainer(code_win_cull, "Culling"):
-    general.RoundedRectangle(window_linked_cull, "linked_cull.rs")
+    general.RoundedRectangle(window_linked_library_cull, "cull.rs")
 general.VerticalContainer(code_win_follow, "Every frame"):
     general.RoundedRectangle(window_linked_library_follow, "follow.rs")
 general.VerticalContainer(code_win_open, "What is open"):
@@ -99,5 +99,6 @@ general.VerticalContainer(code_win_question, "Questions"):
     general.RoundedRectangle(window_linked_library_question, "question.rs")
 general.VerticalContainer(code_win_rules, "Offered or refused"):
     general.RoundedRectangle(window_linked_library_fields, "fields.rs")
+    general.RoundedRectangle(window_linked_library_menu, "menu.rs")
     general.RoundedRectangle(window_linked_library_rules, "rules.rs")
 

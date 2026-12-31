@@ -7,7 +7,7 @@ use crate::Session;
 
 /// `linkedLibrary.status`.
 pub(crate) fn status(s: &mut Session, _: &serde_json::Value) -> crate::Result<serde_json::Value> {
-    let providers = s.providers.iter().map(|p| {
+    let providers = s.linked.providers.iter().map(|p| {
         let info = p.info();
         serde_json::json!({"id": info.id, "name": info.name, "reason": p.available().err()})
     });

@@ -498,12 +498,8 @@ fn ui_set_refusal(app: &LightcraftApp, u: &crate::UiState, asked_for: &Value) ->
 /// Engine commands that look at every photo's file or the other drives, or wait for the GPU device (`app.gpu`), run on
 /// a worker thread and are answered when done, not by holding this thread: `None` when `id` is not one of them (or is asked in a way that runs inline).
 fn on_worker(app: &mut LightcraftApp, ctx: &egui::Context, id: &str, params: &Value, req: &ControlRequest) -> Option<Outcome> {
-    if crate::linked_library::is_open(app) && matches!(id, "library.findSimilar" | crate::find_similar::DUPLICATES) {
-        return None; // (its pictures come from the provider first)
-    }
-    if id == crate::find_similar::DUPLICATES {
-        ctx.request_repaint();
-        return Some(crate::find_similar::ask_duplicates(app, params, req.reply.clone()));
+    if let Some(answered) = crate::find_similar::on_worker(app, ctx, id, params, req) {
+        return answered;
     }
     if id == "library.missing" {
         // looks at every photo's file: on a worker thread, answered when it is done

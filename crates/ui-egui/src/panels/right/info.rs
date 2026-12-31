@@ -207,16 +207,14 @@ pub(super) fn info(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
         let gid = egui::Id::unique(("info-gps", app.session.library_generation()));
         ui.label(egui::RichText::new(crate::i18n::tr("GPS")).font(body.clone()).color(t.text_label));
         let hint = crate::i18n::tr(if gps_mixed { MIXED } else { "latitude, longitude" });
-        let field = |ui: &mut egui::Ui| {
-            edit_field(ui, gid, &data.gps_text, gps_mixed, targets, |ui, text, edit| {
-                crate::text_field::TextField::singleline("field:gps", text)
-                    .hint(hint)
-                    .label(crate::i18n::tr("GPS"))
-                    .saves_with(|typed| edit.save("gps", typed.trim()))
-                    .show_control_rows(ui)
-            })
-        };
-        let r = ui.add_enabled_ui(!crate::linked_library::read_only(app, "gps"), field).inner;
+        let can = !crate::linked_library::read_only(app, "gps");
+        let r = edit_field(ui, gid, &data.gps_text, gps_mixed, targets, |ui, text, edit| {
+            crate::text_field::TextField::singleline("field:gps", text)
+                .hint(hint)
+                .label(crate::i18n::tr("GPS"))
+                .saves_with(|typed| edit.save("gps", typed.trim()))
+                .show_control_rows_if(can, ui)
+        });
         let updated_gps = r.save.map(|save| {
             if let Err(e) = app.run(save.command, save.params) {
                 app.toast(ui.ctx(), e);

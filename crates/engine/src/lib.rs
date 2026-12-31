@@ -597,13 +597,8 @@ pub struct Session {
     /// Auto Sync: edits to the active photo also change the other selected photos (the settings
     /// that changed, nothing else).
     pub auto_sync: bool,
-    /// Programs and services whose photos a linked library can show ([`linked`]); the application registers them.
-    pub providers: Vec<std::sync::Arc<dyn linked::provider::Provider>>,
-    /// This program only shows linked libraries: in any other it refuses what [`linked::policy`] refuses in those, so
-    /// that it can't touch files on disk.
-    pub linked_only: bool,
-    /// What is known of the open linked library.
-    pub(crate) linked: linked::Linked,
+    /// Whose photos linked libraries can show, and what is known of the open one.
+    pub linked: linked::Linked,
     /// The photos the running command left on their own profile because the profile it carried to them is made for
     /// another camera ([`Session::carried_onto`], [`Session::develop_op`]): Sync, Paste, Auto Sync and presets on a
     /// mixed-camera selection. [`Session::run_command`] reports how many as the command's `keptOwnProfile`: photos,
@@ -941,8 +936,6 @@ impl Session {
             library_generation: LIBRARY_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             crop_session: RandomState::new().hash_one(web_time::SystemTime::now()),
             auto_sync: false,
-            providers: Vec::new(),
-            linked_only: false,
             linked: Default::default(),
             kept_own_profile: Default::default(),
             names_wb: false,
@@ -1205,10 +1198,7 @@ impl Session {
     }
 
     fn run_command(&mut self, id: &str, journal: Option<&Value>, f: impl FnOnce(&mut Session) -> Result<Value>) -> Result<Value> {
-        if self.depth == 0 {
-            linked::policy::check(self, id, journal)?;
-        }
-        let linked = if self.depth == 0 { linked::send::Before::of(self, id) } else { None };
+        let linked = linked::send::before(self, id, journal)?;
         let sequence = |s: &Session| s.library.as_ref().map(|lib| lib.journal().seq());
         let before = sequence(self);
         let log_start = self.pending_log.len();
@@ -1222,11 +1212,7 @@ impl Session {
         let outer = self.take_kept_own_profile();
         // last-resort guard: a panic in a command is that command's error, not a crash
         let mut r = guard::catch(&format!("`{id}`"), || f(self)).unwrap_or_else(|e| Err(EngineError::Other(e)));
-        if let (Some(before), Ok(answer)) = (linked, &mut r)
-            && let Err(e) = before.note(self, id, answer)
-        {
-            r = Err(e);
-        }
+        linked::send::after(self, linked, id, &mut r);
         let inner = self.take_kept_own_profile();
         let kept = inner.len();
         // (the outermost command's photos are counted and dropped: none are kept past it, so the set never grows over a

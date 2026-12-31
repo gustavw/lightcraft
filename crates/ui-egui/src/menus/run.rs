@@ -587,9 +587,6 @@ fn theme_command(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
 
 /// Handle UI commands; `None` means "not a UI command — send it to the engine".
 pub fn run_ui_command(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value, String>> {
-    if let Err(why) = crate::linked_library::check(app, id) {
-        return Some(Err(why));
-    }
     if let Some(done) = crate::linked_library::run(app, id, p) {
         return Some(done);
     }

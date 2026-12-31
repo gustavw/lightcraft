@@ -44,7 +44,7 @@ fn app(name: &str) -> (Dir, Shared, Headless) {
     let mut session = Session::new().with_fs();
     session.open_library(dir.join("own"), false).unwrap();
     let mut app = LightcraftApp::new(session, Services::default());
-    app.session.providers.push(std::sync::Arc::new(photos.clone()));
+    app.session.linked.providers.push(std::sync::Arc::new(photos.clone()));
     let mut h = Headless::new(app, [1200.0, 800.0], 1.0);
     h.app.run("app.openLibrary", json!({"path": dir.join(folder_name(&photos.info())).to_string_lossy()})).unwrap();
     (Dir(dir), photos, h)
@@ -240,7 +240,7 @@ fn the_file_menu_lists_the_providers_there_are() {
     use crate::menubar::{MenuNode, menu_bar};
     let listed = |app: &LightcraftApp| {
         menu_bar(app).into_iter().flat_map(|(_, nodes)| nodes).find_map(|n| match n {
-            MenuNode::Submenu { label, children, .. } if label == crate::linked_library::MENU => Some(children.len()),
+            MenuNode::Submenu { label, children, .. } if label == "Browse Another Photo Library" => Some(children.len()),
             _ => None,
         })
     };
@@ -326,7 +326,7 @@ fn idle(h: &Headless) -> bool {
 /// Which question is asked, if any.
 fn asked(h: &Headless) -> Option<Question> {
     match &h.app.ui.dialog {
-        Some(Dialog::LinkedLibrary { question, .. }) => Some(*question),
+        Some(Dialog::LinkedLibrary(asked)) => Some(asked.question),
         _ => None,
     }
 }
@@ -684,9 +684,9 @@ fn earlier_values_are_chosen_from_a_list() {
 fn a_program_for_linked_libraries_only_touches_no_other() {
     let (dir, _photos, mut h) = ready("only");
     let mut other = Headless::new(LightcraftApp::new(Session::with_demo(), Services::default()), [1000.0, 700.0], 1.0);
-    other.app.session.linked_only = true;
+    other.app.session.linked.only = true;
     for app in [&mut h.app, &mut other.app] {
-        app.session.linked_only = true;
+        app.session.linked.only = true;
         let path = dir.0.join("another").to_string_lossy().into_owned();
         assert!(app.run("app.openLibrary", json!({"path": path})).is_err());
         assert!(!std::path::Path::new(&path).exists());

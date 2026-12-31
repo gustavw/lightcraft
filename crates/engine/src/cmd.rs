@@ -31,6 +31,7 @@ pub mod keywords;
 pub(crate) mod lens_choice;
 pub mod lens_refresh;
 pub mod library;
+mod linked;
 pub mod lut_profiles;
 pub mod manage;
 pub mod map;
@@ -182,6 +183,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         let mut v = Vec::new();
         v.extend(edit::specs());
         v.extend(library::specs());
+        v.extend(linked::specs());
         v.extend(develop::specs());
         v.extend(negative::specs());
         v.extend(color::specs());

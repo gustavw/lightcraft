@@ -17,7 +17,6 @@ use serde_json::{Value, json};
 use super::bad;
 use crate::media::{SourceLevel, SourceRef, content_key};
 use crate::{Result, Session};
-
 mod duplicates;
 pub use duplicates::{Duplicates, Groups, duplicates_wanted, group, plan_duplicates, run_duplicates, show_duplicates};
 

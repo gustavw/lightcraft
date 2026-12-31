@@ -138,6 +138,24 @@ impl Before {
     }
 }
 
+/// Before command `id` runs: refuse what a linked library can't have, and keep what a change is compared with.
+pub(crate) fn before(s: &Session, id: &str, journal: Option<&Value>) -> Result<Option<Before>> {
+    if s.depth > 0 {
+        return Ok(None); // (another command runs it, and is looked at itself)
+    }
+    super::policy::check(s, id, journal)?;
+    Ok(Before::of(s, id))
+}
+
+/// Command `id` has run: have what it changed sent, or fail it.
+pub(crate) fn after(s: &mut Session, before: Option<Before>, id: &str, answer: &mut Result<Value>) {
+    if let (Some(before), Ok(given)) = (before, &mut *answer)
+        && let Err(e) = before.note(s, id, given)
+    {
+        *answer = Err(e);
+    }
+}
+
 /// The catalog's albums that are something else at the provider.
 #[derive(Default)]
 struct Theirs {

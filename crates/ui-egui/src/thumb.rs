@@ -10,7 +10,6 @@
 
 use egui::{Align2, Painter, Rect, Sense, Stroke, pos2, vec2};
 use lightcraft_catalog::{Flag, Photo, PhotoId, StackId};
-
 mod cloud;
 
 use crate::{

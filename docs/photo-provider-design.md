@@ -308,7 +308,7 @@ original is never changed).
 
 ## 14. Culling
 
-Status: built, 2026-12-31. In `crates/engine/src/linked/cull.rs` and `crates/ui-egui/src/linked_cull.rs`.
+Status: built, 2026-12-31. In `crates/engine/src/linked/cull.rs` and `crates/ui-egui/src/linked_library/cull.rs`.
 
 Assisted Culling, bursts, stacks, Compare, Survey and Find Similar Photos are the ordinary ones. They read a picture of each
 photo, which here has to come from the provider first. The window therefore:

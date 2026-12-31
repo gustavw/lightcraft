@@ -132,7 +132,7 @@ Limit: 15 existing source files and 150 lines (section 5.1).
 | Manifests, `Info.plist.in`, `entitlements.plist`, `AGENTS.md` | Configuration, a few lines each |
 
 As built after Phase 2 and the general interface: 19 source files, 92 lines added and 12 removed, so 4 files over the
-limit and well within the lines. The desktop app's `main.rs` holds the one line that registers Apple Photos. The three
+limit and well within the lines. The desktop app's `photos.rs` registers Apple Photos. The three
 added last (`render.rs`, `panels/detail/info.rs`, `dialogs/import/task.rs`) hold 1 to 9 lines each, from the code review.
 
 Estimate: 11 source files and 80 to 120 lines. Main uncertainty: the UI may need more hooks than listed.
@@ -343,7 +343,7 @@ build of its own that shows the library and can't change it:
 - It keeps settings and libraries in `~/Library/Application Support/LightCraft Photos Viewer`, away from an installed
   LightCraft. Started without that folder, or with something to open, it ends before it opens anything.
 - It shows Photos and nothing else. Opening another library, importing and every other command that reaches files on disk is
-  refused (`Session::linked_only`). So files inside a photo library package can't be reached through it either.
+  refused (`Linked::only`). So files inside a photo library package can't be reached through it either.
 - Adding exported files to Photos by script is switched off in it, and in the test build.
 
 What it does all the same, which is worth knowing:
