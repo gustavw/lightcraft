@@ -1,7 +1,7 @@
 //! Find Likely Duplicates in the app: as Find Similar Photos ([`super`]), but the photos are also compared on the worker
 //! thread, since each is compared with all the others.
 
-use super::*;
+use super::{Arc, AtomicBool, End, LightcraftApp, Ordering, Outcome, Sender, Value, control, json, similar};
 
 pub const DUPLICATES: &str = "library.findDuplicates";
 

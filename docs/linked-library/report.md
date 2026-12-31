@@ -24,23 +24,47 @@ provider, which says nothing about Apple Photos itself.
 | 13 | The cache keeps its limit, and clearing it loses no edits | Automated | Met on the stand-in |
 | 14 | The guard refuses outside the test account | Automated. A run in the normal account is not recorded in the documents | Met in the tests |
 | 15 | LightCraft's normal library works as before | Upstream's own tests | Met, as far as they reach |
-| 16 | Latest release merged, footprint within budget | Counted, below | **Not met**: the footprint is over |
+| 16 | Latest release merged, footprint within budget | Counted, below | Met, with the limit the user has approved |
 
 The code that calls PhotoKit was split into smaller files, and pictures now come on three threads. The user's results are from
 before that. Part P of the test protocol repeats them, and **has not been run yet**.
 
 ## Footprint
 
-The limit is 15 existing source files and 150 lines. It is **37 files and 456 lines**, counted as lines added and removed in
-`.rs` and `.toml` files that upstream has. The user was last told 19 files, after Phase 2.
+It is **37 files and 248 lines** of `.rs` and `.toml` files that upstream has: 235 lines added and 13 taken out. The limit is
+37 files and 456 lines, approved by the user on 2026-12-31. It was 15 files and 150 lines at the start.
 
 | Where | Lines | Why |
 |---|---|---|
-| `panels/right/info.rs` | 67 | Fields that can't be changed, and where the original is |
-| `cmd/similar.rs`, `find_similar.rs` | 118 | Finding duplicates shares the search for similar photos |
-| 34 other files | 271 | A menu entry, a module, or one question about the open library |
+| `panels/right/info.rs` | 34 | Fields that can't be changed, and where the original is |
+| `menus/menubar.rs`, `menus/ui_commands.rs` | 44 | The menu entries and the commands behind them |
+| `engine/src/lib.rs` | 20 | The state of a linked library in the session |
+| 33 other files | 150 | A module, or one question about the open library |
 
-A merge meets a conflict only where upstream changes the same lines. To get under the limit, features would have to go.
+A hook is a line added, most often one that calls a file of ours. A line of upstream's is changed only where nothing can be
+added: a default feature, a list of crates, a field that is to be shown as disabled. Put a new hook where upstream seldom
+adds anything, so not first or last in a list.
+
+## As patches
+
+`tools/upstream-patch.sh` makes what the fork adds into patches: one with the new files, and one for each file of
+upstream's that is changed. It takes them from git each time, so there is no copy to keep up to date.
+
+| Command | What it does |
+|---|---|
+| `make FOLDER` | Writes the patches |
+| `apply FOLDER CHECKOUT` | Applies them to a clean checkout, and names each hook that doesn't fit |
+| `try REF` | Both, on a temporary checkout that is removed afterwards. `--check` compiles it too, which takes many GB |
+
+Tried on 2026-12-31:
+
+| On | Fit | Merged by git | By hand |
+|---|---|---|---|
+| `v0.24.0`, which the fork is based on | 39 | 0 | 0 |
+| upstream's `main` at `859d8b5f8`, 2219 commits later | 19 | 15 | 5 |
+
+The five are `AGENTS.md`, `docs/background-tasks.md`, `xtask/src/roots.rs`, `panels/grid.rs` and `panels/notices.rs`. On `main`
+the result **has not been compiled**: that a hook fits doesn't show that what it calls is still there.
 
 ## Measured
 
@@ -92,7 +116,8 @@ The script starts none of them, and neither should an agent. `FOLDER` has to exi
 
 ## Take in a new upstream release
 
-1. `git fetch upstream release && git merge upstream/release`. Merge, don't rebase.
+1. `git fetch upstream release`, and `tools/upstream-patch.sh try upstream/release` to see what will not fit. Then
+   `git merge upstream/release`. Merge, don't rebase.
 2. `cargo xtask model` and `cargo xtask layers`: do the parts still fit together?
 3. `cargo test -p lightcraft-provider -p lightcraft-photokit`, `cargo test -p lightcraft-engine linked`, and
    `cargo test -p lightcraft-ui-egui linked_library`.

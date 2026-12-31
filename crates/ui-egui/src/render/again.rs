@@ -1,6 +1,6 @@
 //! Thumbnails that are asked for again though the catalog has not changed.
 
-use super::*;
+use super::{PhotoId, Renderer, Slot};
 
 impl Renderer {
     /// Forget photo `id`'s thumbnail, and that it failed: it is asked for again though the catalog has not changed.

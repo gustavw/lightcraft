@@ -1,6 +1,6 @@
 //! The mark of a photo whose original is only online: where the offline mark of an ordinary library's photo is.
 
-use super::*;
+use super::{Icon, LightcraftApp, Mark, Rect, Sense, Thumb, Tokens, clipped, offline_mark_rect, paint, register};
 
 pub(super) fn mark(app: &LightcraftApp, ui: &mut egui::Ui, th: &Thumb, t: &Tokens, copy: Option<Rect>, stack: Option<Rect>) -> Option<Rect> {
     if !crate::linked_library::only_in_cloud(app, th.photo) {

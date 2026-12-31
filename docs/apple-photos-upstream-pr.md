@@ -83,7 +83,7 @@ list of crates that may use `unsafe`: `AGENTS.md` and `xtask/src/roots.rs`. It w
 >
 > **Accessibility.** To be filled in from the check in section 4.
 >
-> **Tests.** `crates/engine/src/linked/tests.rs` and `crates/ui-egui/src/tests/linked_library.rs`, on a stand-in
+> **Tests.** `crates/engine/src/linked/tests/` and `crates/ui-egui/src/tests/linked_library.rs`, on a stand-in
 > provider.
 >
 > **Verification.** To be filled in with what ran on the final commit, and what did not.
