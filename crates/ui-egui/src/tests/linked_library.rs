@@ -10,7 +10,7 @@ use lightcraft_provider::{Edited, Provider};
 use serde_json::json;
 
 use crate::headless::Headless;
-use crate::linked_library::{CLOSE, DEVELOP, Question, REVERT, SAVE};
+use crate::linked_library::{CLOSE, DEVELOP, FAVOURITE, Question, REVERT, SAVE};
 use crate::render::Slot;
 use crate::state::Dialog;
 use crate::{LightcraftApp, Services};
@@ -395,4 +395,87 @@ fn settings_that_are_not_saved_are_not_lost_in_silence() {
     answer_yes(&mut h);
     assert!(unsaved(&h).is_none());
     assert!(h.app.run("develop.set", json!({"control": "light.exposure", "value": 1.0})).is_err());
+}
+
+fn select(h: &mut Headless, names: &[&str]) -> Vec<u64> {
+    let photos = h.app.session.catalog.photos().filter(|p| names.contains(&p.file_name.as_str()));
+    let ids: Vec<u64> = photos.map(|p| p.id.0).collect();
+    h.app.run("library.select", json!({"ids": ids})).unwrap();
+    ids
+}
+
+/// The app once its photos are there and changes can be sent.
+fn ready(name: &str) -> (Dir, Shared, Headless) {
+    let (dir, photos, mut h) = app(name);
+    assert!(h.step_until(WAIT, |h| pictures(h) == 2 && h.app.session.linked_favourites().is_some()));
+    (dir, photos, h)
+}
+
+#[test]
+fn a_rating_and_a_favourite_reach_the_provider_from_the_window() {
+    let (_dir, photos, mut h) = ready("rate");
+    select(&mut h, &["a.jpg", "b.RW2"]);
+    h.app.run("photo.rate", json!({"rating": 3})).unwrap();
+    let theirs = |photos: &Shared| photos.edit(|l| l.items.iter().map(|i| (i.asset.rating, i.asset.favourite)).collect::<Vec<_>>());
+    assert!(h.step_until(WAIT, |_| theirs(&photos) == [(3, false), (3, false), (0, false)]));
+    h.app.run(FAVOURITE, json!({})).unwrap();
+    assert!(h.step_until(WAIT, |h| theirs(&photos) == [(3, true), (3, true), (0, false)] && h.app.session.linked_waiting() == 0));
+    assert_eq!(h.app.run(FAVOURITE, json!({})).unwrap()["favourite"], false, "off when all of them are");
+    assert!(h.step_until(WAIT, |_| theirs(&photos) == [(3, false), (3, false), (0, false)]));
+
+    // what is refused is said, and shown as it is there
+    photos.edit(|l| l.locked = vec![l.items[0].asset.id.clone()]);
+    h.app.run("photo.rate", json!({"rating": 5})).unwrap();
+    assert!(h.step_until(WAIT, |_| theirs(&photos)[1].0 == 5));
+    let said = |h: &Headless| h.app.ui.toast.as_ref().is_some_and(|t| t.0.contains("a.jpg"));
+    assert!(h.step_until(WAIT, said), "{:?}", h.app.ui.toast);
+    let shown = |h: &Headless| h.app.session.catalog.photos().find(|p| p.file_name == "a.jpg").unwrap().rating;
+    assert!(h.step_until(WAIT, |h| shown(h) == 3));
+}
+
+#[test]
+fn photos_are_deleted_only_when_a_person_says_yes() {
+    let (_dir, photos, mut h) = ready("delete");
+    let left = |photos: &Shared| photos.edit(|l| l.items.len());
+    let ids = select(&mut h, &["a.jpg", "b.RW2"]);
+    // whichever way it is asked for, and also when the setting is not to ask
+    h.app.ui.settings.confirm_delete = false;
+    for way in 0..3 {
+        match way {
+            0 => drop(h.app.run("photo.delete", json!({"ids": ids, "confirmed": true})).unwrap()),
+            1 => drop(crate::menubar::run_item(&mut h.app, "photo.delete", json!({})).unwrap()),
+            _ => drop(h.request("engine.execute", json!({"command": "photo.delete"}), WAIT)),
+        }
+        assert_eq!(asked(&h), Some(Question::Delete), "{way}");
+        for (method, p) in [("ui.dialog.confirm", json!({})), ("ui.key", json!({"key": "Enter"}))] {
+            assert_eq!(h.request(method, p, WAIT)["ok"], false, "{method}");
+        }
+        assert_eq!(asked(&h), Some(Question::Delete), "still the person's to answer");
+        assert_eq!(h.request("ui.dialog.cancel", json!({}), WAIT)["ok"], true);
+        assert!(asked(&h).is_none());
+    }
+    // taking photos out of an album is another thing
+    h.app.run("dialog.newAlbum", json!({})).unwrap();
+    let Some(Dialog::NewAlbum { name, .. }) = &mut h.app.ui.dialog else { panic!("{:?}", h.app.ui.dialog) };
+    *name = "Some".into();
+    answer_yes(&mut h);
+    assert!(h.step_until(WAIT, |h| photos.edit(|l| l.members.len()) == 1 && h.app.session.linked_waiting() == 0));
+    let album = h.app.session.catalog.albums().find(|a| a.name == "Some").unwrap().id.0;
+    h.app.run("album.removePhotos", json!({"id": album})).unwrap();
+    assert!(h.step_until(WAIT, |_| photos.edit(|l| l.members[0].1.is_empty())));
+    assert_eq!((left(&photos), asked(&h)), (3, None));
+
+    // the provider asks too, and hears no
+    photos.edit(|l| l.refuses = Some(lightcraft_provider::EditError::Declined));
+    h.app.run("photo.delete", json!({})).unwrap();
+    answer_yes(&mut h);
+    assert!(h.step_until(WAIT, |h| h.app.ui.toast.as_ref().is_some_and(|t| t.0.contains("not allowed"))), "{:?}", h.app.ui.toast);
+    assert_eq!(left(&photos), 3);
+
+    photos.edit(|l| l.refuses = None);
+    h.app.run("photo.delete", json!({})).unwrap();
+    answer_yes(&mut h);
+    let here = |h: &Headless| h.app.session.catalog.photos().filter(|p| !p.deleted).count();
+    assert!(h.step_until(WAIT, |h| here(h) == 1), "{:?}", h.app.ui.toast);
+    assert_eq!(left(&photos), 1);
 }

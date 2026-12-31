@@ -92,6 +92,7 @@ pub(super) fn info(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
         ui.add_space(space.gap.item);
         if let Some(text) = crate::linked_library::original_note(app, &p) {
             ui.label(egui::RichText::new(text).font(body.clone()).color(t.text_label));
+            ui.label(egui::RichText::new(crate::i18n::tr(crate::linked_library::KEPT_HERE)).font(body.clone()).color(t.text_dim));
             ui.add_space(space.gap.stack);
         }
         if let Some(why) = &p.preview_only {

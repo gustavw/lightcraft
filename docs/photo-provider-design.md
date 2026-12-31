@@ -195,13 +195,42 @@ photos can be written to (specification, 3.3). The revision is made from Photos'
 
 ## 12. Ratings, albums and deletion (Phase 4)
 
-Status: the interface and Apple Photos' side of it are built, 2026-12-30; the engine and the window are not.
+Status: built, 2026-12-31. The engine's part is `crates/engine/src/linked/send.rs`.
 
 A provider that can change what it keeps gives an `Organizer`, with two calls:
 
-- `abilities()`: which of rating, favourite, caption, keywords, albums, folders and delete it offers. LightCraft keeps what
-  the provider can't in its own library, and says so.
+- `abilities()`: which of rating, favourite, caption, keywords, albums, folders and delete it offers.
 - `change(change)`: one `Change`, plain data, for any number of photos. All of it is made or none.
 
-The caller learns the result the way it learns of any change: from `changes_since`. So a change made here and one made
-elsewhere take the same path, and the provider always wins. Picks, rejects and colour labels stay in LightCraft.
+**No new commands for this.** Rating, captions, keywords and albums are changed with the ordinary commands, so keys,
+panels, automation, Undo and Redo work as in any library. `policy::SENDS` names the commands. After each, the catalog is
+compared with how it was before, and what differs of what the provider keeps becomes changes for it.
+
+1. The change is shown at once, and waits in the session's `Outbox`. The command's answer says `sending`.
+2. The window hands the provider one change at a time, on the thread that follows it. At most 200 photos go in one.
+3. When a change can't be made for all its photos, each is tried by itself. One that fails doesn't hold up the others.
+4. What was refused is said, and those photos and the albums are read again: the provider decides.
+
+| Situation | What happens |
+|---|---|
+| The provider lacks the ability, can't be reached, or no provider keeps such a field (a title, a smart album, moving an album) | The command is taken back whole, and says why |
+| Something read before the change arrives after it | It is left out for the photos and albums that wait; they are read again after |
+| Deleting an album is undone before it was sent | Nothing is sent |
+| It is undone while the provider asks, or after the answer was no | The album is there still, so none is made. The undo steps are forgotten |
+| LightCraft stops with changes that wait | `linked.json` says so, and the next start lists everything. The provider wins |
+| A caption, keywords or an album were changed elsewhere | Undo steps that would bring back the older list are forgotten, so that Undo never removes what someone else added |
+
+**Favourites** are an album here and a mark at the provider. Adding to that album or taking out of it sets the mark.
+`linkedLibrary.favourite {ids?, on?}` does the same for the selection. The star rating is independent.
+
+**Deleting photos** is `photo.delete`, which in a linked library always asks, whatever the settings say, and names the
+provider and the number of photos. No command or parameter says yes. While the question is open, the control channel
+refuses `ui.dialog.confirm` and all simulated clicks and keys. Taking photos out of an album is `album.removePhotos`, and
+that is what the Delete key does in an album. Undo doesn't bring deleted photos back: they are recovered at the provider, and
+are then the same photos here.
+
+**Deleting albums** has no question of LightCraft's own, as in any library: photos stay, and Undo makes the album again.
+A provider may ask by itself. If the answer is no, the album comes back.
+
+Picks, rejects and colour labels stay in LightCraft, and the Info panel says so. Not offered in a linked library yet:
+the target album, ordering or moving albums, smart albums, and renaming or merging keywords across the library.

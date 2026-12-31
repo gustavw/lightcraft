@@ -281,6 +281,22 @@ impl Change {
         }
     }
 
+    /// The same change for photos `ids`.
+    pub fn with_ids(&self, ids: Vec<String>) -> Self {
+        let mut change = self.clone();
+        match &mut change {
+            Self::Rating { ids: old, .. }
+            | Self::Favourite { ids: old, .. }
+            | Self::Caption { ids: old, .. }
+            | Self::Keywords { ids: old, .. }
+            | Self::AddToAlbum { ids: old, .. }
+            | Self::RemoveFromAlbum { ids: old, .. }
+            | Self::Delete { ids: old } => *old = ids,
+            Self::NewAlbum { .. } | Self::RenameAlbum { .. } | Self::DeleteAlbum { .. } => {}
+        }
+        change
+    }
+
     /// The album or folder it changes.
     pub fn album(&self) -> Option<&str> {
         match self {

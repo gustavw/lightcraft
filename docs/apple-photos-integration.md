@@ -269,7 +269,7 @@ so they are sent by selector, and only to an object that answers it.
 
 `crates/photokit` offers them through the general interface ([design](photo-provider-design.md), section 12). The guard
 clears each change twice, as it does edits, and also refuses any change to the marker album. A folder is only deleted
-when it is empty, since Photos would delete all it holds. Nothing in LightCraft uses this yet.
+when it is empty, since Photos would delete all it holds. LightCraft uses it as the design's section 12 says.
 
 `5 Try ratings and albums.command` tries each change in the test account, reads it back and puts it back. It answers question
 1 of section 7, and the rest of question 4: when macOS asks. At its end it deletes one duplicate photo, which the user

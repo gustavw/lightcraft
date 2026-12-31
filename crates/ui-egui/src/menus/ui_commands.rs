@@ -286,6 +286,8 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     (crate::linked_library::REVERT, "Revert to Original…", None, "Photo"),
     // {ids?, discard?}: show the provider's picture again; asks before losing unsaved settings
     (crate::linked_library::CLOSE, "Close Original", None, "Photo"),
+    // {ids?, on?}: mark photos as favourites at the provider; without `on`, off when all of them are
+    (crate::linked_library::FAVOURITE, "Favorite", None, "Photo"),
     // {limit?}: delete the copies; with `limit`, only bring them within that many bytes, now and from here on
     (crate::linked_library::CLEAR, "Clear Fetched Originals", None, "File"),
     ("dialog.faceModel", "Add Face Model…", None, ""),

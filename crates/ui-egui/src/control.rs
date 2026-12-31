@@ -758,6 +758,7 @@ pub fn handle(app: &mut LightcraftApp, ctx: &egui::Context, req: &ControlRequest
                 Err(e) => err(e),
             }
         }
+        "ui.dialog.confirm" if let Err(why) = crate::linked_library::for_a_person(app) => err(why),
         "ui.dialog.confirm" => match app.ui.dialog.take() {
             Some(mut d) => {
                 let r = crate::dialogs::confirm_open_dialog(app, &mut d);
@@ -1074,6 +1075,7 @@ pub(crate) fn gesture_events_at(
     clipboard: ClipboardFacts,
     paste: PasteDispatch,
 ) -> Result<GestureOutcome, String> {
+    crate::linked_library::for_a_person(app)?;
     check_gesture_numbers(method, p)?;
     let s = |k: &str| p.get(k).and_then(Value::as_str);
     let f = |k: &str| p.get(k).and_then(Value::as_f64);

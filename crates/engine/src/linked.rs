@@ -13,12 +13,14 @@
 //!   stores; picks, rejects and colour labels are LightCraft's own.
 //! * [`worker`] talks to the provider on threads of its own, never the window's.
 //! * [`edit`] opens a photo for developing, saves the edit to the provider and reverts it.
+//! * [`send`] sends ratings, words and albums that were changed here.
 //! * [`policy`] lets only commands through that make sense here.
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod cache;
 pub mod edit;
 pub mod policy;
+pub mod send;
 pub mod sync;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod worker;
@@ -170,6 +172,7 @@ pub(crate) fn status(s: &mut Session, _: &serde_json::Value) -> crate::Result<se
         out["photos"] = s.catalog.photos().filter(|p| !p.deleted).count().into();
         let open = s.catalog.photos().filter(|p| edit::is_open(p));
         out["developing"] = open.map(|p| serde_json::json!({"id": p.id.0, "unsaved": s.unsaved_linked(p.id)})).collect::<Vec<_>>().into();
+        out["sending"] = s.linked_waiting().into();
         out["fetched"] = serde_json::json!({"originals": count, "bytes": bytes, "limit": limit});
     }
     Ok(out)

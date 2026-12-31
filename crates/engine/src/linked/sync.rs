@@ -16,7 +16,7 @@ use crate::{EngineError, Result, Session};
 
 const VERSION: u32 = 1;
 /// The album that shows the provider's favourites, which are a mark there and no album.
-const FAVOURITES: &str = "favourites";
+pub(super) const FAVOURITES: &str = "favourites";
 
 /// [`STATE_FILE`]. Losing it costs a full listing, and that photos being developed can be saved only
 /// by replacing what is there.
@@ -30,10 +30,13 @@ pub struct State {
     /// empty: list everything.
     pub token: Vec<u8>,
     /// The catalog's album for each of the provider's.
-    albums: BTreeMap<String, u64>,
+    pub(super) albums: BTreeMap<String, u64>,
     /// The most bytes fetched originals may take; `None`: the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub originals_limit: Option<u64>,
+    /// Changes made here were not all answered or read back: everything must be listed again ([`super::send`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) waiting: bool,
     /// By asset, the photos that are open for developing.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) open: BTreeMap<String, super::edit::Open>,
@@ -51,7 +54,10 @@ impl State {
 
     /// Note whose photos the library at `dir` shows.
     pub fn note(dir: &Path, info: &Info) -> Result<State> {
-        let state = State { provider: info.id.clone(), name: info.name.clone(), ..Self::load(dir) };
+        let mut state = State { provider: info.id.clone(), name: info.name.clone(), ..Self::load(dir) };
+        if std::mem::take(&mut state.waiting) {
+            state.token.clear(); // kept so until the listing is through
+        }
         state.save(dir)?;
         Ok(state)
     }
@@ -82,6 +88,8 @@ pub struct Batch {
     pub albums: Option<Vec<Listed>>,
     /// On the last step: how far this follows the provider.
     pub token: Option<Vec<u8>>,
+    /// This is what was read again after a change was refused.
+    pub again: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -109,7 +117,10 @@ fn captured(asset: &Asset) -> Option<String> {
 
 /// The record's facts that the provider decides, on top of what the record holds already.
 fn meta(asset: &Asset, old: &Meta) -> Meta {
-    Meta { gps: asset.location, caption: asset.caption.clone(), keywords: asset.keywords.clone(), ..old.clone() }
+    // (in the order they have here: a provider may keep its own, and that is no change)
+    let set = |words: &[String]| words.iter().cloned().collect::<HashSet<_>>();
+    let keywords = if set(&old.keywords) == set(&asset.keywords) { &old.keywords } else { &asset.keywords };
+    Meta { gps: asset.location, caption: asset.caption.clone(), keywords: keywords.clone(), ..old.clone() }
 }
 
 fn record(id: PhotoId, library: &Path, asset: &Asset, now: &str) -> Photo {
@@ -161,7 +172,7 @@ fn updates(p: &Photo, asset: &Asset) -> Vec<Op> {
     ops
 }
 
-fn depth(cat: &Catalog, album: &Album) -> usize {
+pub(super) fn depth(cat: &Catalog, album: &Album) -> usize {
     // (bounded: a loop in a damaged catalog must not hang this)
     std::iter::successors(album.parent, |id| cat.album(*id)?.parent).take(1_000).count()
 }
@@ -224,7 +235,8 @@ impl Session {
         // Hidden by their owner, and there perhaps behind a password: nothing of them is kept here.
         let (hidden, shown): (Vec<_>, Vec<_>) = batch.assets.into_iter().partition(|a| a.hidden);
         let mut state = State::load(&library);
-        for asset in &shown {
+        let waiting = self.linked_outbox.assets();
+        for asset in shown.iter().filter(|a| !waiting.contains(a.id.as_str())) {
             if let Some(open) = state.open.get_mut(&asset.id) {
                 (open.content, open.size) = (content(asset), (asset.width, asset.height));
             }
@@ -263,6 +275,7 @@ impl Session {
             ops.push(Op::RemovePhoto { id: p.id });
             done.removed += 1;
         }
+        self.forget_older(&ops);
         self.apply_outside_history(ops)?;
         for file in files {
             if let Err(e) = std::fs::remove_file(&file)
@@ -271,12 +284,17 @@ impl Session {
                 log::warn!("linked library: a hidden photo's picture could not be deleted: {e}");
             }
         }
-        if let Some(listed) = &batch.albums {
+        // (with a change of an album under way, what was listed before it is out of date; it is listed again after)
+        if let Some(listed) = batch.albums.as_ref().filter(|_| !self.linked_outbox.albums()) {
             let ops = album_ops(&mut self.catalog, &mut state, listed, &records);
+            self.forget_older(&ops);
             self.apply_outside_history(ops)?;
         }
         if let Some(token) = batch.token {
             state.token = token;
+        }
+        if (batch.again || batch.all.is_some()) && self.linked_outbox.is_done() {
+            state.waiting = false;
         }
         // The catalog first: a state that is ahead of it would skip what was lost.
         self.persist_if_dirty();
@@ -310,6 +328,28 @@ impl Session {
             });
         }
         self.apply_outside_history(ops)
+    }
+
+    /// Forget the undo steps when one would bring back a list that `ops`, from the provider, change: undoing it would
+    /// also take back what someone else added.
+    fn forget_older(&mut self, ops: &[Op]) {
+        let same = |id: &AlbumId, photos: &[PhotoId]| {
+            let set = |p: &[PhotoId]| p.iter().copied().collect::<HashSet<_>>();
+            self.catalog.album(*id).is_some_and(|a| set(&a.photos) == set(photos))
+        };
+        let (mut photos, mut albums) = (HashSet::new(), HashSet::new());
+        for op in ops {
+            match op {
+                Op::SetMeta { id, .. } => drop(photos.insert(*id)),
+                Op::SetAlbumPhotos { id, photos } if same(id, photos) => {} // only in another order
+                Op::SetAlbumPhotos { id, .. } | Op::RemoveAlbum { id } | Op::RenameAlbum { id, .. } => drop(albums.insert(*id)),
+                _ => {}
+            }
+        }
+        if self.undo.iter().chain(&self.redo).any(|e| super::send::brings_back(&e.op, &photos, &albums)) {
+            self.undo.clear();
+            self.redo.clear();
+        }
     }
 
     /// Apply `ops` without an undo step, logged for saving like any change.

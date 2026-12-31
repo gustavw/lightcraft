@@ -16,6 +16,11 @@ pub const DEVELOP: &str = "linkedLibrary.develop";
 pub const SAVE: &str = "linkedLibrary.save";
 pub const REVERT: &str = "linkedLibrary.revert";
 pub const CLOSE: &str = "linkedLibrary.close";
+pub const FAVOURITE: &str = "linkedLibrary.favourite";
+/// The ordinary command: in a linked library the photos go from their provider, and it always asks.
+const DELETE: &str = "photo.delete";
+/// Said beside the marks of a photo.
+pub const KEPT_HERE: &str = "Flags and color labels are kept in LightCraft only";
 
 /// A choice that is the user's to make before something is lost.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -27,6 +32,8 @@ pub enum Question {
     Revert,
     /// Closing loses settings that are not saved.
     Discard,
+    /// The photos go from their provider. Only a person can say yes.
+    Delete,
 }
 
 impl Question {
@@ -35,6 +42,7 @@ impl Question {
             Self::Replace => "Replace the Other Edit?",
             Self::Revert => "Revert to Original?",
             Self::Discard => "Close Without Saving?",
+            Self::Delete => "Delete Photos?",
         }
     }
     pub fn yes(self) -> &'static str {
@@ -42,6 +50,7 @@ impl Question {
             Self::Replace => "Replace",
             Self::Revert => "Revert",
             Self::Discard => "Close Without Saving",
+            Self::Delete => "Delete",
         }
     }
     pub fn text(self, app: &LightcraftApp, photos: usize) -> String {
@@ -54,6 +63,11 @@ impl Question {
                 crate::i18n::tr_format!("The edits are removed in {name} and here, and the originals are shown. Photos: {n}", name = name, n = photos)
             }
             Self::Discard => crate::i18n::tr_format!("Edits not saved to {name} are lost. Photos: {n}", name = name, n = photos),
+            Self::Delete => crate::i18n::tr_format!(
+                "They are deleted in {name}, and leave every album. To only take them out of an album, use Remove from Album. Photos: {n}",
+                name = name,
+                n = photos
+            ),
         }
     }
     /// Do it, for photos `ids` of the library it was asked in.
@@ -65,7 +79,19 @@ impl Question {
             Self::Replace => app.run(SAVE, serde_json::json!({"ids": ids, "replace": true})),
             Self::Revert => app.run(REVERT, serde_json::json!({"ids": ids, "confirmed": true})),
             Self::Discard => app.run(CLOSE, serde_json::json!({"ids": ids, "discard": true})),
+            // (no command does this: a program can only have the question asked)
+            Self::Delete => delete_now(app, ids),
         }
+    }
+}
+
+/// Refuse a program's answer, or its clicks and keys, while the question is one that only a person may answer.
+pub fn for_a_person(app: &LightcraftApp) -> Result<(), String> {
+    match app.ui.dialog {
+        Some(crate::state::Dialog::LinkedLibrary { question: Question::Delete, .. }) => {
+            Err("deleting is for a person to confirm, in the window (ui.dialog.cancel closes the question)".into())
+        }
+        _ => Ok(()),
     }
 }
 
@@ -79,6 +105,8 @@ pub fn run(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value,
         SAVE => save(app, p),
         REVERT => revert(app, p),
         CLOSE => close(app, p),
+        FAVOURITE => favourite(app, p),
+        DELETE if is_open(app) => delete(app, p),
         _ => return None,
     })
 }
@@ -113,6 +141,7 @@ const ALLOWED: &[&str] = &[
     "app.whatsNew",
     "compare.",
     "dialog.allMetadata",
+    "dialog.newAlbum",
     "folder.",
     "library.selectOnlyActive",
     "map.copyCoordinates",
@@ -154,7 +183,7 @@ const ALLOWED: &[&str] = &[
 pub fn check(app: &LightcraftApp, id: &str) -> Result<(), String> {
     let allowed = || ALLOWED.iter().any(|a| if a.ends_with('.') { id.starts_with(a) } else { id == *a });
     use lightcraft_engine::linked::{edit, policy};
-    if !is_open(app) || policy::allows(id) || allowed() {
+    if !is_open(app) || policy::allows(id) || policy::sends(id) || id == DELETE || allowed() {
         return Ok(());
     }
     if policy::develops(id) || id.starts_with("tool.") {
@@ -209,6 +238,15 @@ mod imp {
     pub fn close(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
         open(app, p)
     }
+    pub fn favourite(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        open(app, p)
+    }
+    pub fn delete(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        open(app, p)
+    }
+    pub fn delete_now(app: &mut LightcraftApp, _: &[u64]) -> Result<Value, String> {
+        open(app, &Value::Null)
+    }
     pub fn tick(_: &mut LightcraftApp, _: &egui::Context) {}
     pub fn only_in_cloud(_: &LightcraftApp, _: &lightcraft_catalog::Photo) -> bool {
         false
@@ -223,7 +261,11 @@ mod imp {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use imp::State;
-pub use imp::{clear, close, develop, fetch, is_open, name, only_in_cloud, open, original_note, providers, revert, save, tick, waits_for_picture};
+use imp::delete_now;
+pub use imp::{
+    clear, close, delete, develop, favourite, fetch, is_open, name, only_in_cloud, open, original_note, providers, revert, save, tick,
+    waits_for_picture,
+};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod imp {
@@ -236,6 +278,8 @@ mod imp {
     use lightcraft_engine::activity::{Cancel, TaskGuard, Unit};
     use lightcraft_engine::linked::cache::{DEFAULT_LIMIT, Fetch, Fetched, Job};
     use lightcraft_engine::linked::edit;
+    use lightcraft_engine::linked::provider::Ability;
+    use lightcraft_engine::linked::send::{Changed, Next};
     use lightcraft_engine::linked::sync::State as Followed;
     use lightcraft_engine::linked::worker::{Event, Live, Wanted};
     use lightcraft_engine::linked::{asset_of, dir_for, fetched_dir, fetched_path, linked, name_of, provider_of, stand_in_made, stand_in_path};
@@ -247,6 +291,9 @@ mod imp {
 
     /// When a picture that failed is asked for again: the computer may be online by then.
     const RETRY: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 1 } else { 30 });
+
+    /// How long changes wait before an activity row says so.
+    const SHOWN_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Picture {
@@ -275,6 +322,7 @@ mod imp {
         Save,
         Revert,
         Clear,
+        Delete,
     }
 
     #[derive(Default)]
@@ -289,6 +337,8 @@ mod imp {
         syncing: Option<TaskGuard>,
         /// The job of the thread for originals, its activity row, and what stops it.
         originals: Option<(Doing, TaskGuard, Arc<AtomicBool>)>,
+        /// Since when changes have waited for the provider, and their activity row once that is long.
+        sending: Option<(std::time::Instant, Option<TaskGuard>)>,
         pictures: HashMap<PathBuf, (PhotoId, Picture)>,
         /// By asset, of the photos shown so far.
         places: std::cell::RefCell<HashMap<String, Place>>,
@@ -300,7 +350,7 @@ mod imp {
             if let Some((_, _, cancel)) = self.originals.take() {
                 cancel.store(true, Ordering::Relaxed);
             }
-            (self.live, self.syncing) = (None, None);
+            (self.live, self.syncing, self.sending) = (None, None, None);
         }
     }
 
@@ -442,6 +492,42 @@ mod imp {
         Ok(json!({"closed": closed}))
     }
 
+    /// `photo.delete {ids?}` in a linked library: ask whether to delete the photos at the provider. Always asks.
+    pub fn delete(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        let ids = app.session.targets(p).map_err(|e| e.to_string())?;
+        let there = |id: &PhotoId| app.session.catalog.photo(*id).is_some_and(|p| !p.deleted && asset_of(p).is_some());
+        let ids: Vec<PhotoId> = ids.into_iter().filter(there).collect();
+        if ids.is_empty() {
+            return Err(crate::i18n::tr("Select the photos to delete").into());
+        }
+        if !app.session.linked_can(Ability::Delete) {
+            return Err(crate::i18n::tr_format!("Photos in {name} can't be deleted from here now", name = name(app)));
+        }
+        idle(app)?;
+        question(app, Question::Delete, &ids)
+    }
+
+    /// The person said yes.
+    pub(super) fn delete_now(app: &mut LightcraftApp, ids: &[u64]) -> Result<Value, String> {
+        let assets: Vec<String> = ids.iter().filter_map(|id| asset_of(app.session.catalog.photo(PhotoId(*id))?)).collect();
+        let title = crate::i18n::tr_format!("Deleting in {name}", name = name(app));
+        start(app, &title, Doing::Delete, |_| Job::Delete(assets))?;
+        Ok(json!({"started": ids.len()}))
+    }
+
+    /// `linkedLibrary.favourite {ids?, on?}`: mark photos as favourites at the provider, or not. Without `on`, off when
+    /// all of them are. The star rating stays.
+    pub fn favourite(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
+        let ids = app.session.targets(p).map_err(|e| e.to_string())?;
+        let album = app.session.linked_favourites().filter(|_| app.session.linked_can(Ability::Favourite));
+        let album = album.ok_or_else(|| crate::i18n::tr_format!("Favorites in {name} can't be changed now", name = name(app)))?;
+        let held = |id| app.session.catalog.album(album).is_some_and(|a| a.photos.contains(id));
+        let on = p.get("on").and_then(Value::as_bool).unwrap_or_else(|| !ids.iter().all(held));
+        let ids: Vec<u64> = ids.iter().map(|id| id.0).collect();
+        app.run(if on { "album.addPhotos" } else { "album.removePhotos" }, json!({"id": album.0, "ids": ids}))?;
+        Ok(json!({"favourite": on}))
+    }
+
     /// `linkedLibrary.clearOriginals {limit?}`: delete the copies. With `limit` (bytes) keep the latest used within it,
     /// now and from here on. Nothing changes at the provider.
     pub fn clear(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
@@ -517,6 +603,7 @@ mod imp {
             let n = done.failed.len();
             let text = match job {
                 Doing::Save => crate::i18n::tr_format!("Not saved: {n}. {name}: {why}", n = n, name = name, why = why),
+                Doing::Delete => crate::i18n::tr_format!("Deleting in {name}: {why}", name = super::name(app), why = why),
                 Doing::Revert => crate::i18n::tr_format!("Not reverted: {n}. {name}: {why}", n = n, name = name, why = why),
                 _ => crate::i18n::tr_format!("Originals not fetched: {n}. {name}: {why}", n = n, name = name, why = why),
             };
@@ -527,6 +614,15 @@ mod imp {
             }
         } else if job == Doing::Revert {
             app.toast(ctx, crate::i18n::tr_format!("Reverted in {name}: {n}", name = name(app), n = done.fetched));
+        } else if job == Doing::Delete {
+            app.toast(
+                ctx,
+                crate::i18n::tr_format!(
+                    "Deleted in {name}: {n}. Undo doesn't bring them back: recover them there",
+                    name = name(app),
+                    n = done.fetched
+                ),
+            );
         } else if job == Doing::Develop && !done.cancelled {
             // (what was said of a photo as it was opened stays)
         } else if job == Doing::Clear {
@@ -548,6 +644,7 @@ mod imp {
             live.pictures.clear();
             live.places.borrow_mut().clear();
             live.library = Some((library, dir.as_deref().map(name_of)));
+            app.session.stop_linked_changes();
             if let Some(dir) = dir
                 && let Err(e) = follow(app, ctx, &dir)
             {
@@ -565,10 +662,48 @@ mod imp {
         retry(app);
         // a few events a frame: a large library arrives in many steps
         for _ in 0..8 {
-            let Some(event) = app.linked_library.live.as_ref().and_then(Live::poll) else { return };
+            let Some(event) = app.linked_library.live.as_ref().and_then(Live::poll) else { return send(app, ctx) };
             apply(app, ctx, event);
         }
         ctx.request_repaint();
+    }
+
+    /// Hand the provider the next change made here.
+    fn send(app: &mut LightcraftApp, ctx: &egui::Context) {
+        let Some(live) = &app.linked_library.live else { return };
+        match app.session.next_linked_change() {
+            Some(Next::Send(change)) => live.change(change),
+            Some(Next::Read(assets)) => live.read(assets),
+            None => {}
+        }
+        if app.session.linked_waiting() == 0 {
+            app.linked_library.sending = None;
+            return;
+        }
+        let title = crate::i18n::tr_format!("Updating {name}", name = name(app));
+        let (since, row) = app.linked_library.sending.get_or_insert_with(|| (std::time::Instant::now(), None));
+        if row.is_none() {
+            // most are made at once; one that takes long is many photos, or a question the person hasn't answered
+            match SHOWN_AFTER.checked_sub(since.elapsed()) {
+                Some(left) => ctx.request_repaint_after(left),
+                None => *row = Some(app.session.activity.start("linkedChanges", &title, Cancel::No)),
+            }
+        }
+    }
+
+    /// Say what the provider refused; it is read from there again.
+    fn refused(app: &mut LightcraftApp, ctx: &egui::Context, done: &Changed) {
+        let text = match (&done.refused, done.failed.first()) {
+            (Some(why), _) => crate::i18n::tr_format!("Not changed in {name}: {why}", name = name(app), why = why),
+            (_, Some((asset, why))) => {
+                log::warn!("linked library: not changed: {:?}", done.failed);
+                let photo = app.session.catalog.photos().find(|p| asset_of(p).as_ref() == Some(asset));
+                let photo = photo.map(|p| p.file_name.clone()).unwrap_or_default();
+                crate::i18n::tr_format!("Photos not changed: {n}. {name}: {why}", n = done.failed.len(), name = photo, why = why)
+            }
+            _ => return,
+        };
+        app.toast_error(ctx, text);
     }
 
     /// Forget pictures that failed a while ago; those on screen are then asked for again.
@@ -605,6 +740,7 @@ mod imp {
         match event {
             Event::Refused(why) => {
                 app.linked_library.stop();
+                app.session.stop_linked_changes();
                 let text = crate::i18n::tr_format!("{name} can't be shown: {why}", name = name(app), why = why);
                 app.toast_error(ctx, text);
             }
@@ -617,6 +753,14 @@ mod imp {
                 if let Err(e) = app.session.apply_linked(*batch) {
                     // the token was not kept: the next start finds what is missing
                     app.linked_library.stop();
+                    app.session.stop_linked_changes();
+                    app.toast_error(ctx, e.to_string());
+                }
+            }
+            Event::Opened(can) => app.session.start_linked_changes(can),
+            Event::Changed(done) => {
+                refused(app, ctx, &done);
+                if let Err(e) = app.session.answered_linked_change(&done) {
                     app.toast_error(ctx, e.to_string());
                 }
             }

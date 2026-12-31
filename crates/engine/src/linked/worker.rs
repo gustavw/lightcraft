@@ -9,7 +9,8 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 use super::cache::{Fetched, Job, trim};
-use super::provider::{Changes, EditState, PhotoLibrary, Provider};
+use super::provider::{Ability, Change, Changes, EditState, PhotoLibrary, Provider};
+use super::send::{Changed, make as make_change};
 use super::sync::{Batch, favourites};
 use crate::media::ProbeInfo;
 
@@ -35,11 +36,20 @@ enum Ask {
     Picture(Wanted),
     /// Whether this asset's original is on this computer.
     Place(String),
+    Change(Change),
+    /// Read these assets and the albums again.
+    Read(Vec<String>),
 }
 
-/// The latest asked for, which is what is on screen; pictures before anything else.
+/// The first change or reading asked for: they are done in order, and before anything else.
+fn first_change(waiting: &mut Vec<Ask>) -> Option<Ask> {
+    let at = waiting.iter().position(|a| matches!(a, Ask::Change(_) | Ask::Read(_)))?;
+    Some(waiting.remove(at))
+}
+
+/// The latest asked for, which is what is on screen; pictures before places.
 fn next(waiting: &mut Vec<Ask>) -> Option<Ask> {
-    let at = waiting.iter().rposition(|a| matches!(a, Ask::Picture(_))).or(waiting.len().checked_sub(1))?;
+    let at = waiting.iter().rposition(|a| matches!(a, Ask::Picture(_))).or_else(|| waiting.iter().rposition(|a| matches!(a, Ask::Place(_))))?;
     let ask = waiting.remove(at);
     waiting.retain(|a| *a != ask);
     Some(ask)
@@ -49,6 +59,10 @@ fn next(waiting: &mut Vec<Ask>) -> Option<Ask> {
 pub enum Event {
     /// The library can't be used; the thread has ended.
     Refused(String),
+    /// The library is open, and its provider can make changes of these kinds.
+    Opened(Vec<Ability>),
+    /// The change asked for last was made or refused ([`crate::Session::answered_linked_change`]).
+    Changed(Changed),
     /// The provider could not answer, offline for example. It is asked again; this is told once until it answers.
     Trouble(String),
     /// A step to apply ([`crate::Session::apply_linked`]).
@@ -96,6 +110,7 @@ impl Live {
         };
         std::thread::Builder::new().name("lc-linked".into()).spawn(move || match provider.open() {
             Ok(library) => {
+                send(Event::Opened(library.organizer().map(|o| o.abilities().to_vec()).unwrap_or_default()));
                 trim(&stand_ins, STAND_INS_MAX, &HashSet::new());
                 let library: Arc<dyn PhotoLibrary> = Arc::from(library);
                 let (fetching, told) = (library.clone(), send.clone());
@@ -124,6 +139,16 @@ impl Live {
     /// Ask whether the original of `asset` is on this computer ([`Event::Place`]).
     pub fn locate(&self, asset: String) {
         let _ = self.ask.send(Ask::Place(asset));
+    }
+
+    /// Have the provider make a change ([`Event::Changed`]).
+    pub fn change(&self, change: Change) {
+        let _ = self.ask.send(Ask::Change(change));
+    }
+
+    /// Read `assets` and the albums again: what was changed here was refused.
+    pub fn read(&self, assets: Vec<String>) {
+        let _ = self.ask.send(Ask::Read(assets));
     }
 
     pub fn poll(&self) -> Option<Event> {
@@ -178,8 +203,20 @@ fn follow(library: &dyn PhotoLibrary, every: Duration, mut token: Vec<u8>, wante
         }
         // pictures one at a time: between two, newer requests and changes get their turn
         waiting.extend(wanted.try_iter());
-        if let Some(ask) = next(&mut waiting) {
-            sent(answer(library, ask))?;
+        if let Some(ask) = first_change(&mut waiting).or_else(|| next(&mut waiting)) {
+            if matches!(ask, Ask::Change(_) | Ask::Read(_)) {
+                looked = None; // what came of it is there to see now
+            }
+            match ask {
+                Ask::Change(change) => sent(Event::Changed(make_change(library, &change)))?,
+                Ask::Read(assets) => match read_again(library, assets) {
+                    Ok(batch) => sent(Event::Sync(Box::new(batch)))?,
+                    // everything then, as soon as it answers
+                    Err(_) => token.clear(),
+                },
+                Ask::Picture(wanted) => sent(make(library, wanted))?,
+                Ask::Place(asset) => sent(place(library, asset))?,
+            }
             continue;
         }
         match wanted.recv_timeout(wait) {
@@ -190,14 +227,15 @@ fn follow(library: &dyn PhotoLibrary, every: Duration, mut token: Vec<u8>, wante
     }
 }
 
-fn answer(photos: &dyn PhotoLibrary, ask: Ask) -> Event {
-    match ask {
-        Ask::Picture(wanted) => make(photos, wanted),
-        Ask::Place(asset) => {
-            let here = photos.original_here(&asset);
-            Event::Place(asset, here)
-        }
-    }
+fn place(photos: &dyn PhotoLibrary, asset: String) -> Event {
+    let here = photos.original_here(&asset);
+    Event::Place(asset, here)
+}
+
+fn read_again(photos: &dyn PhotoLibrary, ids: Vec<String>) -> Result<Batch, String> {
+    let assets = photos.assets_by_id(&ids)?;
+    let deleted = ids.into_iter().filter(|id| assets.iter().all(|a| a.id != *id)).collect();
+    Ok(Batch { assets, deleted, albums: Some(listed_albums(photos)?), again: true, ..Batch::default() })
 }
 
 fn make(photos: &dyn PhotoLibrary, wanted: Wanted) -> Event {
@@ -256,7 +294,7 @@ fn catch_up(
             let deleted = touched.iter().filter(|id| !there.contains(id)).cloned().collect();
             // (with every change: becoming a favourite is a change of the asset, not of an album)
             let albums = Some(listed_albums(photos)?);
-            sent(Event::Sync(Box::new(Batch { assets, deleted, all: None, albums, token: Some(now.clone()) })))?;
+            sent(Event::Sync(Box::new(Batch { assets, deleted, albums, token: Some(now.clone()), ..Batch::default() })))?;
         }
         None => {
             let all = photos.asset_ids()?;
@@ -265,7 +303,11 @@ fn catch_up(
                 // a long listing doesn't hold up the pictures of what is on screen already
                 waiting.extend(wanted.try_iter());
                 for ask in std::iter::from_fn(|| next(waiting)).take(8).collect::<Vec<_>>() {
-                    sent(answer(photos, ask))?;
+                    match ask {
+                        Ask::Picture(wanted) => sent(make(photos, wanted))?,
+                        Ask::Place(asset) => sent(place(photos, asset))?,
+                        Ask::Change(_) | Ask::Read(_) => {} // (never from `next`)
+                    }
                 }
             }
             let (all, albums) = (Some(all.into_iter().collect()), Some(listed_albums(photos)?));

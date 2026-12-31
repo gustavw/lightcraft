@@ -2,7 +2,8 @@
 //! added later (by us or upstream) does nothing to a linked library's records until someone has looked
 //! at it.
 //!
-//! This is the read-only stage: looking, finding, choosing, and the marks only LightCraft keeps.
+//! Picks, rejects and colour labels are LightCraft's own. What the provider keeps is changed by the commands in
+//! [`SENDS`], and sent to it ([`super::send`]).
 
 use crate::cmd::find_command;
 use crate::{EngineError, Result, Session};
@@ -54,6 +55,26 @@ const ALLOWED: &[&str] = &[
     "photo.unflag",
 ];
 
+/// Commands that change what the provider keeps. [`super::send`] refuses what it can't.
+const SENDS: &[&str] = &[
+    "album.addPhotos",
+    "album.create",
+    "album.delete",
+    "album.removePhotos",
+    "album.rename",
+    "keyword.toggleFromSet",
+    "keyword.toggleShortcut",
+    "photo.decreaseRating",
+    "photo.increaseRating",
+    "photo.rate",
+    "photo.setMeta",
+];
+
+/// Whether what command `id` changes is sent to the provider.
+pub fn sends(id: &str) -> bool {
+    SENDS.contains(&id)
+}
+
 /// Read-only commands that still go wrong here: they need originals on disk.
 const REFUSED_READS: &[&str] = &["library.missing", "photo.fujiRecipe"];
 
@@ -97,7 +118,7 @@ pub const CLOSED: &str = "choose Photo > Develop Original first: what is shown i
 /// Refuse command `id` when a linked library is open and it has no place there. Called for the
 /// outermost command only: what an allowed command runs is part of it.
 pub(crate) fn check(s: &Session, id: &str, params: Option<&serde_json::Value>) -> Result<()> {
-    if allows(id) {
+    if allows(id) || sends(id) {
         return Ok(());
     }
     let Some(library) = super::linked(s) else { return Ok(()) };

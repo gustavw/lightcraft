@@ -288,6 +288,7 @@ const LAYOUT: &[(&str, &[&str])] = &[
             crate::linked_library::SAVE,
             crate::linked_library::REVERT,
             crate::linked_library::CLOSE,
+            crate::linked_library::FAVOURITE,
             "@Edit In",
             "---",
             "@Add to Album",
@@ -1278,7 +1279,7 @@ pub fn run_item(app: &mut LightcraftApp, id: &str, params: Value) -> Result<Valu
     if culling_cmd {
         crate::panels::compare::target_active(app, &mut params);
     }
-    if id == "photo.delete" && crate::menus::confirm_delete(app) {
+    if id == "photo.delete" && !crate::linked_library::is_open(app) && crate::menus::confirm_delete(app) {
         return Ok(Value::Null);
     }
     // Open Recent Library: the window says which library is opening before it does (#2718)

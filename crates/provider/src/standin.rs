@@ -7,7 +7,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use crate::{Album, Asset, Changes, EditError, EditState, Edited, Editor, FetchError, Info, PhotoLibrary, Provider, Settings};
+use crate::{
+    Ability, Album, Asset, Change, Changes, EditError, EditState, Edited, Editor, FetchError, Info, Organizer, PhotoLibrary, Provider, Settings,
+};
 
 /// Where an original is, and what happens when it is asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,8 +48,12 @@ pub struct StandIn {
     pub down: Option<String>,
     /// It is no longer the library that was opened.
     pub swapped: bool,
-    /// What every save and revert answers instead of being done.
+    /// What every save, revert and change answers instead of being done.
     pub refuses: Option<EditError>,
+    /// Assets that can't be changed.
+    pub locked: Vec<String>,
+    /// The changes that were made, in order.
+    pub made: Vec<Change>,
     /// Tokens before this position have expired.
     pub expired_before: usize,
 }
@@ -104,6 +110,67 @@ impl StandIn {
         }
         self.edit_elsewhere(id, picture, edited);
         Ok(())
+    }
+
+    /// All of `change` or none of it.
+    fn organize(&mut self, change: &Change) -> Result<Option<String>, EditError> {
+        self.up().map_err(EditError::Failed)?;
+        if let Some(why) = &self.refuses {
+            return Err(why.clone());
+        }
+        if !change.ids().iter().all(|id| self.items.iter().any(|i| i.asset.id == *id)) {
+            return Err(EditError::NotFound);
+        }
+        if change.ids().iter().any(|id| self.locked.contains(id)) {
+            return Err(EditError::NotEditable);
+        }
+        if let Some(album) = change.album()
+            && !self.albums.iter().any(|a| a.id == album)
+        {
+            return Err(EditError::Failed("no such album".into()));
+        }
+        let each = |l: &mut Self, edit: &dyn Fn(&mut Asset)| change.ids().iter().for_each(|id| l.change_elsewhere(id, edit));
+        let mut new = None;
+        match change {
+            Change::Rating { stars, .. } => each(self, &|a| a.rating = *stars),
+            Change::Favourite { on, .. } => each(self, &|a| a.favourite = *on),
+            Change::Caption { text, .. } => each(self, &|a| a.caption.clone_from(text)),
+            Change::Keywords { add, remove, .. } => each(self, &|a| {
+                a.keywords.retain(|k| !remove.contains(k) && !add.contains(k));
+                a.keywords.extend_from_slice(add);
+                a.keywords.sort(); // in an order of its own
+            }),
+            Change::Delete { ids } => ids.iter().for_each(|id| self.delete_elsewhere(id)),
+            Change::NewAlbum { title, folder, parent } => {
+                let id = format!("MADE-{}", self.made.len());
+                self.albums.push(Album { id: id.clone(), title: title.clone(), folder: *folder, parent: parent.clone() });
+                self.members.push((id.clone(), Vec::new()));
+                new = Some(id);
+            }
+            Change::RenameAlbum { album, title } => {
+                self.albums.iter_mut().filter(|a| a.id == *album).for_each(|a| a.title.clone_from(title));
+            }
+            Change::DeleteAlbum { album } => {
+                if self.albums.iter().any(|a| a.parent.as_ref() == Some(album)) {
+                    return Err(EditError::Failed("the folder is not empty".into()));
+                }
+                self.albums.retain(|a| a.id != *album);
+                self.members.retain(|(a, _)| a != album);
+            }
+            Change::AddToAlbum { album, ids } | Change::RemoveFromAlbum { album, ids } => {
+                for (_, held) in self.members.iter_mut().filter(|(a, _)| a == album) {
+                    held.retain(|a| !ids.contains(a));
+                    if matches!(change, Change::AddToAlbum { .. }) {
+                        held.extend_from_slice(ids);
+                    }
+                }
+            }
+        }
+        if change.album().is_some() || new.is_some() {
+            self.history.push(Changes { albums: true, ..Changes::default() });
+        }
+        self.made.push(change.clone());
+        Ok(new)
     }
 
     /// Another app or device deletes the asset.
@@ -247,8 +314,21 @@ impl Editor for Shared {
     }
 }
 
+impl Organizer for Shared {
+    fn abilities(&self) -> &[Ability] {
+        use Ability::*;
+        &[Rating, Favourite, Caption, Keywords, Albums, Folders, Delete]
+    }
+    fn change(&self, change: &Change) -> Result<Option<String>, EditError> {
+        self.edit(|l| l.organize(change))
+    }
+}
+
 impl PhotoLibrary for Shared {
     fn editor(&self) -> Option<&dyn Editor> {
+        Some(self)
+    }
+    fn organizer(&self) -> Option<&dyn Organizer> {
         Some(self)
     }
     fn check(&self) -> Result<(), String> {

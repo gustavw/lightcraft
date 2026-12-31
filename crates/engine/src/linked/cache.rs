@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 
 use super::edit::{Save, revert};
-use super::provider::{EditError, EditState, FetchError, PhotoLibrary};
+use super::provider::{Change, EditError, EditState, FetchError, PhotoLibrary};
 use super::worker::{Event, Wanted};
 use crate::media::{FileProbe, ProbeInfo};
 
@@ -38,6 +38,8 @@ pub enum Job {
     Save(Vec<Save>, Arc<AtomicBool>),
     /// Asset and file name of the photos to go back to the original.
     Revert(Vec<(String, String)>, Arc<AtomicBool>),
+    /// Assets to delete at the provider, all in one: a person may be asked, once.
+    Delete(Vec<String>),
 }
 
 /// How a job went.
@@ -62,6 +64,7 @@ pub(super) fn serve(library: &dyn PhotoLibrary, asked: &Receiver<Job>, send: &dy
             Job::Fetch(f) => (f.wanted.len(), f.cancel.clone()),
             Job::Save(all, cancel) => (all.len(), cancel.clone()),
             Job::Revert(all, cancel) => (all.len(), cancel.clone()),
+            Job::Delete(all) => (all.len(), Arc::default()),
         };
         let at = |n: usize, fraction: f64| {
             let _ = send(Event::Fetching { at: n as f64 + fraction, total });
@@ -108,6 +111,13 @@ pub(super) fn serve(library: &dyn PhotoLibrary, asked: &Receiver<Job>, send: &dy
                         Ok(Err(why)) => done.failed.push((name, why.to_string())),
                         Err(why) => done.failed.push((name, why)),
                     }
+                }
+            }
+            Job::Delete(ids) => {
+                let count = ids.len();
+                match super::send::make(library, &Change::Delete { ids }).refused {
+                    None => done.fetched = count,
+                    Some(why) => done.failed.push((String::new(), why)),
                 }
             }
             Job::Revert(photos, _) => {
