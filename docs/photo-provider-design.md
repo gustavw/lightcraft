@@ -232,5 +232,17 @@ are then the same photos here.
 **Deleting albums** has no question of LightCraft's own, as in any library: photos stay, and Undo makes the album again.
 A provider may ask by itself. If the answer is no, the album comes back.
 
+**Capture time and GPS position** are sent as the other facts are, each photo with its own time. A time the clock here never
+shows (the hour that summer time skips) is refused.
+
+**Read-only albums and photos.** A provider marks an album or a folder whose content it decides itself (`Album::read_only`),
+and a photo that someone else shares (`Asset::read_only`):
+
+- Such an album has a lock in the sidebar. Adding, removing, renaming, deleting, and making an album in it are refused.
+- A shared photo is a record outside the library (`Photo::local`): only its albums show it, not All Photos, the search or the
+  map. It would otherwise stand beside the person's own copy. Rating, words, time, position, developing, deleting and
+  adding it to an album are refused, for a selection with one shared photo in it too. Flags and colour labels work.
+- When it is no longer shared, its record goes, and it is not put in Recently Deleted.
+
 Picks, rejects and colour labels stay in LightCraft, and the Info panel says so. Not offered in a linked library yet:
 the target album, ordering or moving albums, smart albums, and renaming or merging keywords across the library.

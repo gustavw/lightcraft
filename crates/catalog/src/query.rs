@@ -600,8 +600,9 @@ impl Filter {
             return false;
         }
         match &self.folder {
-            // browsed photos only show in folder views, and in Recently Deleted once deleted (#1430)
-            None if p.local && !p.deleted => return false,
+            // browsed photos only show in folder views, in an album that holds them (a linked library's shared albums),
+            // and in Recently Deleted once deleted (#1430)
+            None if p.local && !p.deleted && self.album.is_none() => return false,
             None => {}
             Some(dir) => {
                 let crate::Source::File { path } = &p.source else { return false };

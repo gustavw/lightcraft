@@ -182,6 +182,7 @@ mod mac {
             let mut a = the(lib, &was.id)?;
             a.keywords.sort();
             a.modified = was.modified;
+            a.created = a.created.map(f64::floor); // (dates are set in whole seconds)
             Ok(a)
         };
         photos.iter().map(read).collect()
@@ -239,10 +240,22 @@ mod mac {
                 a.keywords.extend_from_slice(add);
             });
         }
+        // a day apart, so that each photo must get its own
+        let at: Vec<i64> = (0..ids.len() as i64).map(|n| 1_000_000_000 + n * 86_400).collect();
+        let created = |a: &mut Asset| a.created = ids.iter().position(|id| *id == a.id).map(|n| at[n] as f64);
+        fact(trial, &mut state, "a date of its own for each photo", Change::Created { ids: ids.clone(), at: at.clone() }, &created);
+        // (the last one is what a photo without a place must get back)
+        for (place, what) in
+            [(Some((59.25, 18.5)), "a place"), (None, "no place"), (Some((-33.5, -70.25)), "a place south and west"), (None, "no place again")]
+        {
+            fact(trial, &mut state, what, Change::Location { ids: ids.clone(), place }, &|a| a.location = place);
+        }
         for was in &before {
             let id = || vec![was.id.clone()];
             let restore = [
                 (was.rating != 0).then(|| Change::Rating { ids: id(), stars: was.rating }),
+                was.created.map(|at| Change::Created { ids: id(), at: vec![at.floor() as i64] }),
+                was.location.map(|place| Change::Location { ids: id(), place: Some(place) }),
                 was.favourite.then(|| Change::Favourite { ids: id(), on: true }),
                 (!was.caption.is_empty()).then(|| Change::Caption { ids: id(), text: was.caption.clone() }),
             ];

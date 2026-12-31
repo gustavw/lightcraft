@@ -171,7 +171,13 @@ fn albums_and_folders_follow_the_provider() {
     let dir = Dir::new("albums");
     let lib = Shared::default();
     let [a, b] = lib.edit(|l| ["a.jpg", "b.jpg"].map(|n| l.add(n, b"", Cloud::Here)));
-    let album = |id: &str, folder, parent: Option<&str>| Album { id: id.into(), title: id.to_uppercase(), folder, parent: parent.map(Into::into) };
+    let album = |id: &str, folder, parent: Option<&str>| Album {
+        id: id.into(),
+        title: id.to_uppercase(),
+        folder,
+        parent: parent.map(Into::into),
+        ..Album::default()
+    };
     let set = |v: Vec<(Album, Vec<String>)>| lib.edit(|l| l.set_albums(v));
     set(vec![
         (album("outer", true, None), vec![]),
@@ -999,4 +1005,123 @@ fn a_photo_deleted_and_recovered_is_there_once_whatever_is_undone() {
     settle(&mut s, &live);
     let records = s.catalog.photos().filter(|p| asset_of(p).as_ref() == Some(&ids[0])).map(|p| p.deleted).collect::<Vec<_>>();
     assert_eq!((records, s.catalog.photos().count()), (vec![false], 4));
+}
+
+#[test]
+fn dates_and_places_reach_the_provider_and_undo_takes_them_back() {
+    let dir = Dir::new("send-dates");
+    let (lib, ids, mut s, live) = changing(&dir);
+    let two = json!(numbers(&s, &ids[..2]));
+    let theirs = |lib: &Shared| lib.edit(|l| l.items.iter().map(|i| (i.asset.created.unwrap(), i.asset.location)).collect::<Vec<_>>());
+    let was = theirs(&lib);
+    s.execute("photo.setCaptureTime", &json!({"ids": two, "hours": 2})).unwrap();
+    s.execute("photo.setGps", &json!({"ids": two, "lat": 59.25, "lon": 18.5})).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    let now = theirs(&lib);
+    for n in 0..2 {
+        assert_eq!(now[n], (was[n].0 + 7200.0, Some((59.25, 18.5))), "each by the same amount from its own time");
+    }
+    assert_eq!(now[2..], was[2..], "the others are as they were");
+    // a place that comes back rounded is the same place
+    let at = photo(&s, &ids[0]).meta.gps;
+    lib.edit(|l| l.change_elsewhere(&ids[0], |a| a.location = Some((59.250_000_000_3, 18.499_999_999_8))));
+    settle(&mut s, &live);
+    assert_eq!(photo(&s, &ids[0]).meta.gps, at);
+    s.execute("edit.undo", &json!({})).unwrap();
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    assert_eq!(theirs(&lib), was);
+
+    // one that can't be changed doesn't get the time of another
+    lib.edit(|l| l.locked = vec![ids[0].clone()]);
+    s.execute("photo.setCaptureTime", &json!({"ids": two, "hours": 1})).unwrap();
+    assert_eq!(settle(&mut s, &live).len(), 1);
+    assert_eq!((theirs(&lib)[0].0, theirs(&lib)[1].0), (was[0].0, was[1].0 + 3600.0));
+    assert_eq!(photo(&s, &ids[0]).captured, Some(crate::import::local_civil(was[0].0 as i64)), "shown as it is there");
+}
+
+/// A shared album with one photo, and a smart album with one of the person's own, in folders that are there already.
+fn with_shared(lib: &Shared, own: &str) -> String {
+    let theirs = lib.edit(|l| {
+        let id = l.add("theirs.jpg", b"", Cloud::Here);
+        l.change_elsewhere(&id, |a| a.read_only = true);
+        id
+    });
+    let album = |id: &str, folder, parent: Option<&str>| Album {
+        id: id.into(),
+        title: id.into(),
+        folder,
+        parent: parent.map(str::to_owned),
+        read_only: true,
+    };
+    lib.edit(|l| {
+        l.set_albums(vec![
+            (album("Shared", true, None), vec![]),
+            (album("Family", false, Some("Shared")), vec![theirs.clone()]),
+            (album("Raw", false, None), vec![own.to_owned()]),
+        ])
+    });
+    theirs
+}
+
+#[test]
+fn shared_photos_are_seen_in_their_album_only() {
+    let dir = Dir::new("shared-seen");
+    let (lib, ids, mut s, live) = changing(&dir);
+    let theirs = with_shared(&lib, &ids[0]);
+    settle(&mut s, &live);
+    let shown = |s: &mut Session, source: serde_json::Value| {
+        s.execute("library.source", &source).unwrap();
+        let ids = s.visible().to_vec();
+        ids.iter().map(|id| s.catalog.photo(*id).unwrap().file_name.clone()).collect::<Vec<_>>()
+    };
+    let album = |s: &Session, name: &str| s.catalog.albums().find(|a| a.name == name).unwrap().id;
+    let (family, raw) = (album(&s, "Family"), album(&s, "Raw"));
+    assert!(!shown(&mut s, json!({"kind": "all"})).contains(&"theirs.jpg".into()));
+    assert_eq!(shown(&mut s, json!({"kind": "album", "id": family.0})), ["theirs.jpg"]);
+    assert_eq!(shown(&mut s, json!({"kind": "album", "id": raw.0})), ["a.jpg"]);
+    assert!(s.linked_read_only().is_superset(&[family, raw].into()));
+    // no longer shared: gone, and not to be found among the person's own deleted photos
+    lib.edit(|l| l.delete_elsewhere(&theirs));
+    settle(&mut s, &live);
+    assert!(s.catalog.photos().all(|p| p.file_name != "theirs.jpg" && !p.deleted));
+}
+
+#[test]
+fn nothing_shared_or_chosen_by_the_provider_can_be_changed() {
+    let dir = Dir::new("shared-fixed");
+    let (lib, ids, mut s, live) = changing(&dir);
+    let theirs = with_shared(&lib, &ids[0]);
+    settle(&mut s, &live);
+    let own = s.execute("album.create", &json!({"name": "Mine"})).unwrap()["id"].as_u64().unwrap();
+    settle(&mut s, &live);
+    let album = |name: &str| s.catalog.albums().find(|a| a.name == name).unwrap().id.0;
+    let (family, raw, folder) = (album("Family"), album("Raw"), album("Shared"));
+    let (shared, mixed) = (numbers(&s, std::slice::from_ref(&theirs)), numbers(&s, &[ids[1].clone(), theirs.clone()]));
+    let before = (s.catalog.clone(), lib.edit(|l| l.made.len()));
+    s.execute("library.source", &json!({"kind": "album", "id": raw})).unwrap();
+    s.execute("library.select", &json!({"ids": numbers(&s, &ids[..1])})).unwrap();
+    let tries = [
+        ("photo.rate", json!({"ids": shared, "rating": 5})),
+        ("photo.rate", json!({"ids": mixed, "rating": 5})),
+        ("photo.setMeta", json!({"ids": shared, "caption": "x"})),
+        ("photo.setMeta", json!({"ids": shared, "addKeywords": ["x"]})),
+        ("photo.setCaptureTime", json!({"ids": shared, "hours": 1})),
+        ("photo.setGps", json!({"ids": shared, "lat": 1.0, "lon": 1.0})),
+        ("album.addPhotos", json!({"id": own, "ids": shared})),
+        ("album.addPhotos", json!({"id": family, "ids": numbers(&s, &ids[1..2])})),
+        ("album.removePhotos", json!({"id": raw})),
+        ("album.rename", json!({"id": raw, "name": "x"})),
+        ("album.delete", json!({"id": family})),
+        ("album.delete", json!({"id": folder})),
+        ("album.create", json!({"name": "x", "parent": folder})),
+    ];
+    for (id, p) in tries {
+        assert!(s.execute(id, &p).is_err(), "{id} {p}");
+        assert!(s.catalog.photos().zip(before.0.photos()).all(|(a, b)| a == b) && s.catalog.albums().eq(before.0.albums()), "{id} {p}");
+    }
+    assert_eq!((s.linked_waiting(), lib.edit(|l| l.made.len())), (0, before.1));
+    // a mark of LightCraft's own is no change there
+    s.execute("photo.pick", &json!({"ids": shared})).unwrap();
+    assert_eq!((photo(&s, &theirs).flag, s.linked_waiting()), (Flag::Pick, 0));
 }

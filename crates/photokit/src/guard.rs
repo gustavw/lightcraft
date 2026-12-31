@@ -382,7 +382,7 @@ impl<P: PhotosLibrary> Editor for Library<P> {
 impl<P: PhotosLibrary> Organizer for Library<P> {
     fn abilities(&self) -> &[Ability] {
         use Ability::*;
-        &[Rating, Favourite, Caption, Keywords, Albums, Folders, Delete]
+        &[Rating, Favourite, Caption, Keywords, Albums, Folders, Delete, Created, Location]
     }
     fn change(&self, change: &Change) -> Result<Option<String>, EditError> {
         let ids: Vec<&str> = change.ids().iter().map(String::as_str).collect();

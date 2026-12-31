@@ -89,6 +89,13 @@ fn album_tree(app: &mut LightcraftApp, ui: &egui::Ui, reveal: Option<u64>) -> Ar
     let target = key.target.filter(|t| cat.album(*t).is_some()).or_else(|| cat.quick_collection());
     let problems = app.caches.smart_album_problems(cat);
     flatten(cat, &problems, ui, &kids, &counts, target, None, 0, &open_to, &mut rows, &mut meta, None);
+    for row in &mut rows {
+        if let Some(m) = meta.get(&row.key)
+            && crate::linked_library::read_only_album(app, m.album.id)
+        {
+            (row.icon, row.tip) = (Some("lock"), Some(read_only_note(app)));
+        }
+    }
     // Revealing a newly created album may have opened its ancestors.
     key.folders = tree_generation(ui.ctx());
     let tree = Arc::new(AlbumTree { key, counts, rows, meta });
@@ -161,7 +168,10 @@ pub(crate) fn albums_rows(app: &mut LightcraftApp, ui: &mut egui::Ui, reveal: Op
         {
             set_tree_open(ui, open_id, true);
         }
-        if m.album.folder {
+        if crate::linked_library::read_only_album(app, m.album.id) {
+            let why = read_only_note(app);
+            refuse_photos(app, ui, row.rect, crate::i18n::tr("Can't add to this album"), &why);
+        } else if m.album.folder {
             refuse_photos(
                 app,
                 ui,
@@ -313,8 +323,17 @@ pub(super) fn is_within(app: &LightcraftApp, id: AlbumId, ancestor: AlbumId) -> 
     false
 }
 
+/// What a row says of an album that only another program changes.
+fn read_only_note(app: &LightcraftApp) -> String {
+    crate::i18n::tr_format!("Read-only: {name} decides what is in it", name = crate::linked_library::name(app))
+}
+
 /// The context menu of an album or folder row.
 fn folder_menu(app: &mut LightcraftApp, ui: &mut egui::Ui, a: &AlbumInfo) {
+    if crate::linked_library::read_only_album(app, a.id) {
+        entry("album", &read_only_note(app)).enabled(false).show(ui);
+        return;
+    }
     if a.folder {
         // the same commands as File ▸ New…, aimed at this folder
         submenu(ui, crate::i18n::tr("New"), None, true, |ui, _| {

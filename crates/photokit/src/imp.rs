@@ -27,6 +27,7 @@ use objc2::runtime::{AnyObject, Bool, ProtocolObject};
 use objc2::{AllocAnyThread, ClassType, msg_send, sel};
 use objc2_app_kit::NSImage;
 use objc2_core_foundation::CGSize;
+use objc2_core_location::CLLocation;
 use objc2_foundation::{
     NSArray, NSBundle, NSData, NSDate, NSDictionary, NSError, NSKeyedArchiver, NSKeyedUnarchiver, NSObject, NSObjectProtocol, NSSortDescriptor,
     NSString, ns_string,
@@ -34,10 +35,10 @@ use objc2_foundation::{
 use objc2_photos::{
     PHAccessLevel, PHAdjustmentData, PHAsset, PHAssetChangeRequest, PHAssetCollection, PHAssetCollectionChangeRequest, PHAssetCollectionSubtype,
     PHAssetCollectionType, PHAssetEditOperation, PHAssetMediaType, PHAssetResource, PHAssetResourceManager, PHAssetResourceRequestOptions,
-    PHAssetResourceType, PHAuthorizationStatus, PHCollection, PHCollectionEditOperation, PHCollectionList, PHCollectionListChangeRequest,
-    PHContentEditingInput, PHContentEditingInputErrorKey, PHContentEditingInputRequestOptions, PHContentEditingOutput, PHFetchOptions, PHFetchResult,
-    PHImageContentMode, PHImageErrorKey, PHImageManager, PHImageRequestOptions, PHImageRequestOptionsDeliveryMode, PHImageRequestOptionsResizeMode,
-    PHObject, PHObjectType, PHPersistentChange, PHPersistentChangeToken, PHPhotoLibrary, PHPhotosError,
+    PHAssetResourceType, PHAssetSourceType, PHAuthorizationStatus, PHCollection, PHCollectionEditOperation, PHCollectionList,
+    PHCollectionListChangeRequest, PHContentEditingInput, PHContentEditingInputErrorKey, PHContentEditingInputRequestOptions, PHContentEditingOutput,
+    PHFetchOptions, PHFetchResult, PHImageContentMode, PHImageErrorKey, PHImageManager, PHImageRequestOptions, PHImageRequestOptionsDeliveryMode,
+    PHImageRequestOptionsResizeMode, PHObject, PHObjectType, PHPersistentChange, PHPersistentChangeToken, PHPhotoLibrary, PHPhotosError,
 };
 
 use crate::guard::{Account, Host, WritePass};
@@ -153,8 +154,11 @@ fn asset_options() -> Retained<PHFetchOptions> {
 
 fn assets_named(ids: &[String]) -> Vec<Retained<PHAsset>> {
     let ids: Vec<_> = ids.iter().map(|id| NSString::from_str(id)).collect();
+    let options = asset_options();
+    // SAFETY: a setter taking an option set.
+    unsafe { options.setIncludeAssetSourceTypes(PHAssetSourceType::TypeUserLibrary | PHAssetSourceType::TypeCloudShared) };
     // SAFETY: a class method taking an array of NSString identifiers and optional options.
-    let found = unsafe { PHAsset::fetchAssetsWithLocalIdentifiers_options(&NSArray::from_retained_slice(&ids), Some(&asset_options())) };
+    let found = unsafe { PHAsset::fetchAssetsWithLocalIdentifiers_options(&NSArray::from_retained_slice(&ids), Some(&options)) };
     each(&found, 0, usize::MAX)
 }
 
@@ -324,6 +328,7 @@ fn describe(asset: &PHAsset) -> Asset {
             location: asset.location().map(|l| l.coordinate()).map(|c| (c.latitude, c.longitude)),
             favourite: asset.isFavorite(),
             hidden: asset.isHidden(),
+            read_only: asset.sourceType().contains(PHAssetSourceType::TypeCloudShared),
             ..Asset::default()
         }
     };
@@ -342,7 +347,10 @@ fn list_albums(result: &PHFetchResult<PHCollection>, parent: Option<&str>, depth
         let id = local_id(&item);
         let object: &AnyObject = &item;
         let folder = object.downcast_ref::<PHCollectionList>();
-        out.push(Album { id: id.clone(), title, folder: folder.is_some(), parent: parent.map(str::to_owned) });
+        let may = [PHCollectionEditOperation::AddContent, PHCollectionEditOperation::Rename];
+        // SAFETY: takes an integer enum and returns a bool.
+        let read_only = !may.iter().any(|what| unsafe { item.canPerformEditOperation(*what) });
+        out.push(Album { id: id.clone(), title, folder: folder.is_some(), parent: parent.map(str::to_owned), read_only });
         if let Some(folder) = folder {
             // SAFETY: a class method taking a collection list and optional options.
             let children = unsafe { PHCollection::fetchCollectionsInCollectionList_options(folder, None) };
@@ -351,11 +359,79 @@ fn list_albums(result: &PHFetchResult<PHCollection>, parent: Option<&str>, depth
     }
 }
 
+/// The folders that hold the albums below; they are not in Photos under these identifiers.
+const SHARED: (&str, &str) = ("lightcraft-shared-albums", "Shared Albums");
+const SMART: (&str, &str) = ("lightcraft-smart-albums", "Smart Albums");
+
+fn shared_albums() -> Vec<Retained<PHAssetCollection>> {
+    // SAFETY: a class method taking declared enum values and optional options.
+    let found = unsafe {
+        PHAssetCollection::fetchAssetCollectionsWithType_subtype_options(
+            PHAssetCollectionType::Album,
+            PHAssetCollectionSubtype::AlbumCloudShared,
+            None,
+        )
+    };
+    each(&found, 0, MAX_ALBUMS)
+}
+
+/// The smart albums of the kinds that PhotoKit documents, but not all photos in another order (user library, recently
+/// added), the favourites, which have an album already, those that could not be uploaded, nor the hidden ones. A kind
+/// not known here may hold deleted or hidden photos, and is left out.
+fn smart_albums() -> Vec<Retained<PHAssetCollection>> {
+    use PHAssetCollectionSubtype as Kind;
+    let not = [
+        Kind::SmartAlbumFavorites,
+        Kind::SmartAlbumAllHidden,
+        Kind::SmartAlbumRecentlyAdded,
+        Kind::SmartAlbumUserLibrary,
+        Kind::SmartAlbumUnableToUpload,
+    ];
+    // SAFETY: a class method taking declared enum values and optional options.
+    let found = unsafe { PHAssetCollection::fetchAssetCollectionsWithType_subtype_options(PHAssetCollectionType::SmartAlbum, Kind::Any, None) };
+    let mut found = each(&found, 0, MAX_ALBUMS);
+    found.retain(|album| {
+        // SAFETY: a getter without arguments returning an integer enum.
+        let kind = unsafe { album.assetCollectionSubtype() };
+        (Kind::SmartAlbumGeneric.0..=Kind::SmartAlbumScreenRecordings.0).contains(&kind.0) && !not.contains(&kind)
+    });
+    found
+}
+
+/// Without options, hidden assets are left out.
+fn assets_in(album: &PHAssetCollection) -> Vec<String> {
+    // SAFETY: a class method taking a collection and optional options.
+    let assets = unsafe { PHAsset::fetchAssetsInAssetCollection_options(album, None) };
+    each(&assets, 0, usize::MAX).iter().map(|a| local_id(a)).collect()
+}
+
+/// Append a read-only folder with the `albums` that hold something and are not in `out` already.
+fn list_apart((id, title): (&str, &str), albums: Vec<Retained<PHAssetCollection>>, out: &mut Vec<Album>) {
+    let mut listed = Vec::new();
+    for album in albums {
+        let name = local_id(&album);
+        // SAFETY: class methods taking a collection and optional options, a count, and a getter of an optional NSString.
+        let (count, title) = unsafe { (PHAsset::fetchAssetsInAssetCollection_options(&album, None).count(), album.localizedTitle()) };
+        if count > 0 && out.iter().all(|a| a.id != name) {
+            let title = title.map(|t| t.to_string()).unwrap_or_default();
+            listed.push(Album { id: name, title, folder: false, parent: Some(id.to_owned()), read_only: true });
+        }
+    }
+    if !listed.is_empty() {
+        out.push(Album { id: id.to_owned(), title: title.to_owned(), folder: true, parent: None, read_only: true });
+        out.append(&mut listed);
+    }
+}
+
 fn reason(e: &NSError) -> String {
     e.localizedDescription().to_string()
 }
 
+/// Before every change token. Another number when more is listed than before, so that everything is listed once more.
+const TOKEN: &[u8] = b"2:";
+
 fn changes(token: &[u8]) -> Result<Changes, String> {
+    let token = token.strip_prefix(TOKEN).ok_or("a token of an earlier version")?;
     // SAFETY: the class conforms to NSSecureCoding (PHPersistentChangeToken.h), and data that is
     // not such a token gives an error.
     let token = unsafe {
@@ -591,7 +667,7 @@ impl Outcome {
 }
 
 /// Request `change` of the photo that `request` is for. Runs inside a change block.
-fn request(request: &PHAssetChangeRequest, change: &Change, outcome: &Outcome) {
+fn request(request: &PHAssetChangeRequest, asset: &PHAsset, change: &Change, outcome: &Outcome) {
     let answers = |selector| request.respondsToSelector(selector);
     // SAFETY: called inside a change block. The macOS 27 members are sent only when the request
     // answers them, with the types of PHAssetChangeRequest.h: an NSInteger enum from 0 to 5 and
@@ -614,6 +690,17 @@ fn request(request: &PHAssetChangeRequest, change: &Change, outcome: &Outcome) {
                 }
             }
             Change::Favourite { on, .. } => request.setFavorite(*on),
+            Change::Created { ids, at } => {
+                let id = local_id(asset);
+                match ids.iter().position(|i| *i == id).and_then(|n| at.get(n)) {
+                    Some(at) => request.setCreationDate(Some(&NSDate::dateWithTimeIntervalSince1970(*at as f64))),
+                    None => outcome.unsupported(),
+                }
+            }
+            Change::Location { place, .. } => {
+                let place = place.map(|(lat, lon)| CLLocation::initWithLatitude_longitude(CLLocation::alloc(), lat, lon));
+                request.setLocation(place.as_deref());
+            }
             _ => outcome.unsupported(),
         }
     }
@@ -639,13 +726,18 @@ fn prepare(change: &Change, outcome: &Outcome) -> Result<Make, EditError> {
     // SAFETY (every block below): it is called inside a change block, as PhotoKit requires, retains what it
     // uses, and passes arrays of the kind of object that the header names.
     Ok(match change {
-        Change::Rating { .. } | Change::Favourite { .. } | Change::Caption { .. } | Change::Keywords { .. } => {
+        Change::Rating { .. }
+        | Change::Favourite { .. }
+        | Change::Caption { .. }
+        | Change::Keywords { .. }
+        | Change::Created { .. }
+        | Change::Location { .. } => {
             let change = change.clone();
             Box::new(move || {
                 for asset in &assets {
                     // SAFETY: as above.
                     let of_asset = unsafe { PHAssetChangeRequest::changeRequestForAsset(asset) };
-                    request(&of_asset, &change, &outcome);
+                    request(&of_asset, asset, &change, &outcome);
                 }
             })
         }
@@ -864,7 +956,14 @@ impl PhotosLibrary for PhotoKit {
 
 impl PhotoLibrary for PhotoKit {
     fn asset_ids(&self) -> Result<Vec<String>, String> {
-        Ok(autoreleasepool(|_| each(&all_assets(), 0, usize::MAX).iter().map(|a| local_id(a)).collect()))
+        Ok(autoreleasepool(|_| {
+            let mut all: Vec<String> = each(&all_assets(), 0, usize::MAX).iter().map(|a| local_id(a)).collect();
+            // (what others share is not among all assets)
+            let own: BTreeSet<String> = all.iter().cloned().collect();
+            let shared: BTreeSet<String> = shared_albums().iter().flat_map(|a| assets_in(a)).filter(|id| !own.contains(id)).collect();
+            all.extend(shared);
+            all
+        }))
     }
 
     fn assets_by_id(&self, ids: &[String]) -> Result<Vec<Asset>, String> {
@@ -874,7 +973,6 @@ impl PhotoLibrary for PhotoKit {
     fn favourites(&self) -> Result<Option<Vec<String>>, String> {
         Ok(Some(autoreleasepool(|_| {
             // SAFETY: class methods taking declared enum values or a collection, and optional options.
-            // Without options, hidden assets are left out.
             let found = unsafe {
                 PHAssetCollection::fetchAssetCollectionsWithType_subtype_options(
                     PHAssetCollectionType::SmartAlbum,
@@ -883,9 +981,7 @@ impl PhotoLibrary for PhotoKit {
                 )
             };
             let Some(album) = each(&found, 0, 1).into_iter().next() else { return Vec::new() };
-            // SAFETY: as above.
-            let assets = unsafe { PHAsset::fetchAssetsInAssetCollection_options(&album, None) };
-            each(&assets, 0, usize::MAX).iter().map(|a| local_id(a)).collect()
+            assets_in(&album)
         })))
     }
 
@@ -895,6 +991,8 @@ impl PhotoLibrary for PhotoKit {
             // SAFETY: a class method taking optional fetch options.
             let top = unsafe { PHCollection::fetchTopLevelUserCollectionsWithOptions(None) };
             list_albums(&top, None, 0, &mut out);
+            list_apart(SHARED, shared_albums(), &mut out);
+            list_apart(SMART, smart_albums(), &mut out);
             out
         }))
     }
@@ -902,9 +1000,7 @@ impl PhotoLibrary for PhotoKit {
     fn album_assets(&self, album: &str) -> Result<Vec<String>, String> {
         Ok(autoreleasepool(|_| {
             let Some(album) = album_named(album) else { return Vec::new() };
-            // SAFETY: a class method taking a collection and optional options.
-            let assets = unsafe { PHAsset::fetchAssetsInAssetCollection_options(&album, None) };
-            each(&assets, 0, usize::MAX).iter().map(|a| local_id(a)).collect()
+            assets_in(&album)
         }))
     }
 
@@ -916,7 +1012,7 @@ impl PhotoLibrary for PhotoKit {
                 let token = PHPhotoLibrary::sharedPhotoLibrary().currentChangeToken();
                 NSKeyedArchiver::archivedDataWithRootObject_requiringSecureCoding_error(&token, true)
             }
-            .map(|d| d.to_vec())
+            .map(|d| [TOKEN, &d.to_vec()].concat())
             .map_err(|e| reason(&e))
         })
     }

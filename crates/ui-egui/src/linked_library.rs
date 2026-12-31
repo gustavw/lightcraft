@@ -24,7 +24,7 @@ pub const KEPT_HERE: &str = "Flags and color labels are kept in LightCraft only"
 
 /// Whether the Info panel only shows the field `key` (its `photo.setMeta` name): the provider does not take it.
 pub fn read_only(app: &LightcraftApp, key: &str) -> bool {
-    is_open(app) && key != "caption"
+    is_open(app) && (!matches!(key, "caption" | "gps" | "captured") || shared_selected(app))
 }
 
 /// A choice that is the user's to make before something is lost.
@@ -100,6 +100,20 @@ pub fn for_a_person(app: &LightcraftApp) -> Result<(), String> {
     }
 }
 
+/// Whether a photo that others share is among those selected: it can only be looked at.
+fn shared_selected(app: &LightcraftApp) -> bool {
+    app.session.selected().iter().chain(&app.session.active()).any(|id| app.session.catalog.photo(*id).is_some_and(|p| p.local))
+}
+
+/// What the Info panel says of the fields of the selected photos.
+pub fn fields_note(app: &LightcraftApp) -> String {
+    let name = name(app);
+    if shared_selected(app) {
+        return crate::i18n::tr_format!("Shared in {name}: it can only be looked at here", name = name);
+    }
+    crate::i18n::tr_format!("Of the fields below, only caption, capture time and GPS can be changed in {name} from here", name = name)
+}
+
 /// Run one of this module's commands; `None`: it isn't one.
 pub fn run(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value, String>> {
     Some(match id {
@@ -146,6 +160,7 @@ const ALLOWED: &[&str] = &[
     "app.whatsNew",
     "compare.",
     "dialog.allMetadata",
+    "dialog.captureTime",
     "dialog.newAlbum",
     "folder.",
     "library.selectOnlyActive",
@@ -259,6 +274,9 @@ mod imp {
         open(app, &Value::Null)
     }
     pub fn tick(_: &mut LightcraftApp, _: &egui::Context) {}
+    pub fn read_only_album(_: &LightcraftApp, _: lightcraft_catalog::AlbumId) -> bool {
+        false
+    }
     pub fn only_in_cloud(_: &LightcraftApp, _: &lightcraft_catalog::Photo) -> bool {
         false
     }
@@ -274,8 +292,8 @@ mod imp {
 pub use imp::State;
 use imp::delete_now;
 pub use imp::{
-    clear, close, delete, develop, favourite, fetch, is_open, name, only_in_cloud, open, original_note, providers, revert, save, tick,
-    waits_for_picture,
+    clear, close, delete, develop, favourite, fetch, is_open, name, only_in_cloud, open, original_note, providers, read_only_album, revert, save,
+    tick, waits_for_picture,
 };
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -285,7 +303,7 @@ mod imp {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use lightcraft_catalog::{Photo, PhotoId};
+    use lightcraft_catalog::{AlbumId, Photo, PhotoId};
     use lightcraft_engine::activity::{Cancel, TaskGuard, Unit};
     use lightcraft_engine::linked::cache::{DEFAULT_LIMIT, Fetch, Fetched, Job};
     use lightcraft_engine::linked::edit;
@@ -350,6 +368,8 @@ mod imp {
         originals: Option<(Doing, TaskGuard, Arc<AtomicBool>)>,
         /// Since when changes have waited for the provider, and their activity row once that is long.
         sending: Option<(std::time::Instant, Option<TaskGuard>)>,
+        /// The albums that only the provider changes, as of the last step of a sync.
+        read_only: std::collections::HashSet<AlbumId>,
         pictures: HashMap<PathBuf, (PhotoId, Picture)>,
         /// By asset, of the photos shown so far.
         places: std::cell::RefCell<HashMap<String, Place>>,
@@ -380,6 +400,11 @@ mod imp {
     pub fn is_open(app: &LightcraftApp) -> bool {
         // (asked every frame: the answer is kept until another library opens)
         seen(app).map_or_else(|| linked(&app.session).is_some(), Option::is_some)
+    }
+
+    /// Whether only the provider changes the album or folder.
+    pub fn read_only_album(app: &LightcraftApp, id: AlbumId) -> bool {
+        is_open(app) && app.linked_library.read_only.contains(&id)
     }
 
     /// What to call the provider of the open linked library.
@@ -422,7 +447,8 @@ mod imp {
     fn originals(app: &mut LightcraftApp, ids: &[PhotoId], develop: bool) -> Result<usize, String> {
         let library = linked(&app.session).ok_or("no linked library is open")?.to_path_buf();
         let photos = ids.iter().filter_map(|id| app.session.catalog.photo(*id));
-        let photos = photos.filter(|p| !develop || !(p.is_video() || p.deleted || edit::is_open(p)));
+        // (a shared one can be fetched, but there is nowhere to save an edit of it)
+        let photos = photos.filter(|p| !develop || !(p.local || p.is_video() || p.deleted || edit::is_open(p)));
         let wanted: Vec<Wanted> = photos.filter_map(|p| Some(Wanted { asset: asset_of(p)?, file: fetched_path(&library, p)? })).collect();
         let count = wanted.len();
         if count > 0 {
@@ -437,6 +463,7 @@ mod imp {
     pub fn develop(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
         let ids = app.session.targets(p).map_err(|e| e.to_string())?;
         match originals(app, &ids, true)? {
+            0 if super::shared_selected(app) => Err(super::fields_note(app)),
             0 => Err(crate::i18n::tr("Select photos that are not open for developing already").into()),
             count => Ok(json!({"started": count})),
         }
@@ -508,6 +535,9 @@ mod imp {
         let ids = app.session.targets(p).map_err(|e| e.to_string())?;
         let there = |id: &PhotoId| app.session.catalog.photo(*id).is_some_and(|p| !p.deleted && asset_of(p).is_some());
         let ids: Vec<PhotoId> = ids.into_iter().filter(there).collect();
+        if ids.iter().any(|id| app.session.catalog.photo(*id).is_some_and(|p| p.local)) {
+            return Err(crate::i18n::tr(lightcraft_engine::linked::policy::SHARED).into());
+        }
         if ids.is_empty() {
             return Err(crate::i18n::tr("Select the photos to delete").into());
         }
@@ -532,6 +562,9 @@ mod imp {
         let ids = app.session.targets(p).map_err(|e| e.to_string())?;
         let album = app.session.linked_favourites().filter(|_| app.session.linked_can(Ability::Favourite));
         let album = album.ok_or_else(|| crate::i18n::tr_format!("Favorites in {name} can't be changed now", name = name(app)))?;
+        if ids.iter().any(|id| app.session.catalog.photo(*id).is_some_and(|p| p.local)) {
+            return Err(crate::i18n::tr(lightcraft_engine::linked::policy::SHARED).into());
+        }
         let held = |id| app.session.catalog.album(album).is_some_and(|a| a.photos.contains(id));
         let on = p.get("on").and_then(Value::as_bool).unwrap_or_else(|| !ids.iter().all(held));
         let ids: Vec<u64> = ids.iter().map(|id| id.0).collect();
@@ -656,6 +689,7 @@ mod imp {
             live.places.borrow_mut().clear();
             live.library = Some((library, dir.as_deref().map(name_of)));
             app.session.stop_linked_changes();
+            app.linked_library.read_only = app.session.linked_read_only();
             if let Some(dir) = dir
                 && let Err(e) = follow(app, ctx, &dir)
             {
@@ -761,7 +795,12 @@ mod imp {
                 app.toast_error(ctx, text);
             }
             Event::Sync(batch) => {
-                if let Err(e) = app.session.apply_linked(*batch) {
+                let albums = batch.albums.is_some();
+                let applied = app.session.apply_linked(*batch);
+                if albums {
+                    app.linked_library.read_only = app.session.linked_read_only();
+                }
+                if let Err(e) = applied {
                     // the token was not kept: the next start finds what is missing
                     app.linked_library.stop();
                     app.session.stop_linked_changes();

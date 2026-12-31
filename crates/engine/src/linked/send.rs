@@ -77,7 +77,7 @@ impl Before {
     /// Queue what command `id` changed of the provider's. When the provider can't keep it, the command is taken back.
     pub(crate) fn note(self, s: &mut Session, id: &str, answer: &mut Value) -> Result<()> {
         let (library, can) = (s.library_generation(), s.linked_outbox.open.clone());
-        let changes = match (differences(&self.catalog, &s.catalog, &FavouritesOf::load(s)), can) {
+        let changes = match (differences(&self.catalog, &s.catalog, &Theirs::load(s)), can) {
             (Ok(changes), _) if changes.is_empty() => return Ok(()),
             (Ok(changes), Some((of, can))) if of == library => match changes.iter().find(|c| !can.contains(&ability(&self.catalog, c))) {
                 None => Ok(changes),
@@ -120,12 +120,17 @@ impl Before {
     }
 }
 
-/// The catalog's album that shows the provider's favourites.
-struct FavouritesOf(Option<AlbumId>);
+/// The catalog's albums that are something else at the provider.
+#[derive(Default)]
+struct Theirs {
+    favourites: Option<AlbumId>,
+    read_only: BTreeSet<u64>,
+}
 
-impl FavouritesOf {
+impl Theirs {
     fn load(s: &Session) -> Self {
-        Self(linked(s).and_then(|dir| State::load(dir).albums.get(FAVOURITES).copied()).map(AlbumId))
+        let Some(state) = linked(s).map(State::load) else { return Self::default() };
+        Self { favourites: state.albums.get(FAVOURITES).copied().map(AlbumId), read_only: state.read_only }
     }
 }
 
@@ -150,6 +155,8 @@ fn ability(before: &Catalog, queued: &Queued) -> Ability {
         Change::Favourite { .. } => Ability::Favourite,
         Change::Caption { .. } => Ability::Caption,
         Change::Keywords { .. } => Ability::Keywords,
+        Change::Created { .. } => Ability::Created,
+        Change::Location { .. } => Ability::Location,
         Change::NewAlbum { folder: true, .. } => Ability::Folders,
         Change::RenameAlbum { album, .. } | Change::DeleteAlbum { album } if folder(album) => Ability::Folders,
         Change::Delete { .. } => Ability::Delete,
@@ -163,17 +170,32 @@ fn assets(cat: &Catalog, photos: impl IntoIterator<Item = PhotoId>) -> Vec<Strin
 }
 
 /// What makes the provider's side of `was` that of `now`. An error says what no provider keeps.
-fn differences(was: &Catalog, now: &Catalog, favourites: &FavouritesOf) -> std::result::Result<Vec<Queued>, &'static str> {
+fn differences(was: &Catalog, now: &Catalog, theirs: &Theirs) -> std::result::Result<Vec<Queued>, &'static str> {
     let (mut ratings, mut captions) = (BTreeMap::<u8, Vec<String>>::new(), BTreeMap::<&str, Vec<String>>::new());
     let mut keywords = BTreeMap::<(Vec<String>, Vec<String>), Vec<String>>::new();
+    let (mut created, mut places) = (Vec::new(), Vec::<(Option<(f64, f64)>, Vec<String>)>::new());
     for photo in now.photos() {
         let Some(old) = was.photo(photo.id).filter(|old| !std::sync::Arc::ptr_eq(old, photo)) else { continue };
         let Some(asset) = asset_of(photo).filter(|_| !photo.deleted) else { continue };
+        if photo.local && (photo.rating, &photo.captured, &photo.meta) != (old.rating, &old.captured, &old.meta) {
+            return Err(super::policy::SHARED);
+        }
+        if photo.captured != old.captured {
+            // (the clock of this Mac's time zone, as the catalog has it from the provider)
+            let at = photo.captured.as_deref().and_then(crate::import::local_instant);
+            created.push((asset.clone(), at.ok_or("that date and time does not exist here")?));
+        }
+        if photo.meta.gps != old.meta.gps {
+            match places.iter_mut().find(|(place, _)| *place == photo.meta.gps) {
+                Some((_, ids)) => ids.push(asset.clone()),
+                None => places.push((photo.meta.gps, vec![asset.clone()])),
+            }
+        }
         if photo.rating != old.rating {
             ratings.entry(photo.rating).or_default().push(asset.clone());
         }
         if !same_but_for_words(photo, old) {
-            return Err("of these fields only captions and keywords can be kept there");
+            return Err("of these fields only caption, keywords and GPS position can be kept there");
         }
         if photo.meta.caption != old.meta.caption {
             captions.entry(&photo.meta.caption).or_default().push(asset.clone());
@@ -198,25 +220,37 @@ fn differences(was: &Catalog, now: &Catalog, favourites: &FavouritesOf) -> std::
     for ((add, remove), ids) in &keywords {
         parts(ids, &|ids| Change::Keywords { ids, add: add.clone(), remove: remove.clone() });
     }
-    out.extend(album_differences(was, now, favourites)?);
+    for (place, ids) in &places {
+        parts(ids, &|ids| Change::Location { ids, place: *place });
+    }
+    for part in created.chunks(PART) {
+        let (ids, at) = part.iter().cloned().unzip();
+        out.push(Queued { change: Change::Created { ids, at }, makes: None });
+    }
+    out.extend(album_differences(was, now, theirs)?);
     Ok(out)
 }
 
 fn same_but_for_words(a: &Photo, b: &Photo) -> bool {
-    let words = lightcraft_catalog::Meta { caption: b.meta.caption.clone(), keywords: b.meta.keywords.clone(), ..a.meta.clone() };
+    let words = lightcraft_catalog::Meta { gps: b.meta.gps, caption: b.meta.caption.clone(), keywords: b.meta.keywords.clone(), ..a.meta.clone() };
     words == b.meta
 }
 
-fn album_differences(was: &Catalog, now: &Catalog, favourites: &FavouritesOf) -> std::result::Result<Vec<Queued>, &'static str> {
+fn album_differences(was: &Catalog, now: &Catalog, theirs: &Theirs) -> std::result::Result<Vec<Queued>, &'static str> {
     let depth = super::sync::depth;
+    const READ_ONLY: &str = "what is in this album or folder is decided there";
+    let fixed = |id: AlbumId| theirs.read_only.contains(&id.0);
     let mut out = Vec::new();
     let mut push = |change, makes| out.push(Queued { change, makes });
     let mut gone: Vec<&Album> = was.albums().filter(|a| now.album(a.id).is_none()).collect();
     // what a folder holds before the folder
     gone.sort_by_key(|a| std::cmp::Reverse(depth(was, a)));
     for album in gone {
-        if favourites.0 == Some(album.id) {
+        if theirs.favourites == Some(album.id) {
             return Err("the favourites are not an album there");
+        }
+        if fixed(album.id) {
+            return Err(READ_ONLY);
         }
         push(Change::DeleteAlbum { album: name(album.id) }, None);
     }
@@ -227,6 +261,9 @@ fn album_differences(was: &Catalog, now: &Catalog, favourites: &FavouritesOf) ->
         if old == Some(album) {
             continue;
         }
+        if fixed(album.id) || old.is_none() && album.parent.is_some_and(fixed) {
+            return Err(READ_ONLY);
+        }
         let id = name(album.id);
         match old {
             None if album.is_smart() || album.quick => return Err("only ordinary albums and folders can be kept there"),
@@ -236,7 +273,7 @@ fn album_differences(was: &Catalog, now: &Catalog, favourites: &FavouritesOf) ->
             }
             Some(old) if old.parent != album.parent => return Err("albums can't be moved there"),
             Some(old) if old.name != album.name => {
-                if favourites.0 == Some(album.id) {
+                if theirs.favourites == Some(album.id) {
                     return Err("the favourites are not an album there");
                 }
                 push(Change::RenameAlbum { album: id.clone(), title: album.name.clone() }, None);
@@ -305,7 +342,12 @@ impl Session {
 
     /// The album that shows the provider's favourites, when it has any such thing.
     pub fn linked_favourites(&self) -> Option<AlbumId> {
-        FavouritesOf::load(self).0.filter(|id| self.catalog.album(*id).is_some())
+        Theirs::load(self).favourites.filter(|id| self.catalog.album(*id).is_some())
+    }
+
+    /// The albums and folders that only the provider changes.
+    pub fn linked_read_only(&self) -> HashSet<AlbumId> {
+        Theirs::load(self).read_only.into_iter().map(AlbumId).collect()
     }
 
     /// What to send now; `None` while an answer is awaited, and when all is done.

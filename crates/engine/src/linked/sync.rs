@@ -4,7 +4,7 @@
 //! change. Applying the same thing twice changes nothing, so a sync that stopped half way is
 //! finished by running it again.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use lightcraft_catalog::{Album, AlbumId, Catalog, MediaKind, Meta, Op, Photo, PhotoId, Source};
@@ -31,6 +31,9 @@ pub struct State {
     pub token: Vec<u8>,
     /// The catalog's album for each of the provider's.
     pub(super) albums: BTreeMap<String, u64>,
+    /// Those of the catalog's albums that only the provider changes.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(super) read_only: BTreeSet<u64>,
     /// The most bytes fetched originals may take; `None`: the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub originals_limit: Option<u64>,
@@ -120,7 +123,10 @@ fn meta(asset: &Asset, old: &Meta) -> Meta {
     // (in the order they have here: a provider may keep its own, and that is no change)
     let set = |words: &[String]| words.iter().cloned().collect::<HashSet<_>>();
     let keywords = if set(&old.keywords) == set(&asset.keywords) { &old.keywords } else { &asset.keywords };
-    Meta { gps: asset.location, caption: asset.caption.clone(), keywords: keywords.clone(), ..old.clone() }
+    // (nor is a place that came back rounded)
+    let near = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6;
+    let gps = if old.gps.zip(asset.location).is_some_and(|(a, b)| near(a, b)) { old.gps } else { asset.location };
+    Meta { gps, caption: asset.caption.clone(), keywords: keywords.clone(), ..old.clone() }
 }
 
 fn record(id: PhotoId, library: &Path, asset: &Asset, now: &str) -> Photo {
@@ -137,6 +143,8 @@ fn record(id: PhotoId, library: &Path, asset: &Asset, now: &str) -> Photo {
     p.content_hash = Some(content(asset));
     p.rating = asset.rating.min(5);
     p.meta = meta(asset, &p.meta);
+    // seen, but not one of the person's own: only its albums show it, and no album of theirs can hold it
+    p.local = asset.read_only;
     p
 }
 
@@ -146,6 +154,9 @@ fn updates(p: &Photo, asset: &Asset) -> Vec<Op> {
     let id = p.id;
     if p.deleted {
         ops.push(Op::SetDeleted { id, deleted: false }); // back from Recently Deleted
+    }
+    if p.local != asset.read_only {
+        ops.push(Op::SetLocal { id, local: asset.read_only });
     }
     // (one being developed is not the provider's picture)
     if !super::edit::is_open(p) && p.content_hash.as_deref() != Some(&content(asset)) {
@@ -180,6 +191,7 @@ pub(super) fn depth(cat: &Catalog, album: &Album) -> usize {
 /// Make the catalog's albums those in `listed`.
 fn album_ops(cat: &mut Catalog, state: &mut State, listed: &[Listed], records: &HashMap<String, PhotoId>) -> Vec<Op> {
     let known = std::mem::take(&mut state.albums);
+    state.read_only.clear();
     // Everything that moves first goes to the top, so that no order of moves makes a loop and no
     // folder that goes away still holds something.
     let (mut lifts, mut makes, mut moves) = (Vec::new(), Vec::new(), Vec::new());
@@ -211,6 +223,9 @@ fn album_ops(cat: &mut Catalog, state: &mut State, listed: &[Listed], records: &
             }
         };
         state.albums.insert(album.id.clone(), id.0);
+        if album.read_only {
+            state.read_only.insert(id.0);
+        }
     }
     // The rest are gone there, or were left by a sync that stopped before it was noted.
     let kept: HashSet<u64> = state.albums.values().copied().collect();
@@ -260,14 +275,21 @@ impl Session {
         if let Some(all) = &batch.all {
             gone.extend(records.keys().filter(|id| !all.contains(*id)).cloned());
         }
+        let mut dropped: Vec<PhotoId> = hidden.iter().filter_map(|a| records.remove(&a.id)).collect();
         for id in gone.iter().filter_map(|a| records.get(a)).copied() {
-            if self.catalog.photo(id).is_some_and(|p| !p.deleted) {
-                ops.push(Op::SetDeleted { id, deleted: true });
-                done.removed += 1;
+            match self.catalog.photo(id) {
+                // no longer shared with the person: not theirs to find in Recently Deleted
+                Some(p) if p.local => dropped.push(id),
+                Some(p) if !p.deleted => {
+                    ops.push(Op::SetDeleted { id, deleted: true });
+                    done.removed += 1;
+                }
+                _ => {}
             }
         }
+        records.retain(|_, id| !dropped.contains(id));
         let mut files = Vec::new();
-        for p in hidden.iter().filter_map(|a| records.remove(&a.id)).filter_map(|id| self.catalog.photo(id)) {
+        for p in dropped.iter().filter_map(|id| self.catalog.photo(*id)) {
             // (one being developed has a stand-in too, under the name it had while shown)
             let was = asset_of(p).and_then(|a| Some(super::edit::shown(p, &library, &a, &state.open.remove(&a)?)));
             files.extend(was.and_then(|p| super::stand_in_path(self, &p)));

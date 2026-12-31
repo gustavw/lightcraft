@@ -93,10 +93,7 @@ pub(super) fn info(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
         if let Some(text) = crate::linked_library::original_note(app, &p) {
             ui.label(egui::RichText::new(text).font(body.clone()).color(t.text_label));
             ui.label(egui::RichText::new(crate::i18n::tr(crate::linked_library::KEPT_HERE)).font(body.clone()).color(t.text_dim));
-            let only = crate::i18n::tr_format!(
-                "Of the fields below, only the caption can be changed in {name} from here",
-                name = crate::linked_library::name(app)
-            );
+            let only = crate::linked_library::fields_note(app);
             ui.label(egui::RichText::new(only).font(body.clone()).color(t.text_dim));
             ui.add_space(space.gap.stack);
         }
@@ -199,7 +196,7 @@ pub(super) fn info(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
                     Icon::Pencil,
                     vec2(20.0, 20.0),
                     false,
-                    !crate::linked_library::is_open(app),
+                    !crate::linked_library::read_only(app, "captured"),
                     "Edit Capture Time…",
                 )
                 .clicked()

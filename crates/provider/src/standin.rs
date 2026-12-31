@@ -140,10 +140,12 @@ impl StandIn {
                 a.keywords.extend_from_slice(add);
                 a.keywords.sort(); // in an order of its own
             }),
+            Change::Created { ids, at } => ids.iter().zip(at).for_each(|(id, at)| self.change_elsewhere(id, |a| a.created = Some(*at as f64))),
+            Change::Location { place, .. } => each(self, &|a| a.location = *place),
             Change::Delete { ids } => ids.iter().for_each(|id| self.delete_elsewhere(id)),
             Change::NewAlbum { title, folder, parent } => {
                 let id = format!("MADE-{}", self.made.len());
-                self.albums.push(Album { id: id.clone(), title: title.clone(), folder: *folder, parent: parent.clone() });
+                self.albums.push(Album { id: id.clone(), title: title.clone(), folder: *folder, parent: parent.clone(), read_only: false });
                 self.members.push((id.clone(), Vec::new()));
                 new = Some(id);
             }
@@ -317,7 +319,7 @@ impl Editor for Shared {
 impl Organizer for Shared {
     fn abilities(&self) -> &[Ability] {
         use Ability::*;
-        &[Rating, Favourite, Caption, Keywords, Albums, Folders, Delete]
+        &[Rating, Favourite, Caption, Keywords, Albums, Folders, Delete, Created, Location]
     }
     fn change(&self, change: &Change) -> Result<Option<String>, EditError> {
         self.edit(|l| l.organize(change))

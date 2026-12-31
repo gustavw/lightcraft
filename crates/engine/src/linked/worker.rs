@@ -31,7 +31,7 @@ pub struct Wanted {
 }
 
 /// What the thread is asked, besides originals.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Ask {
     Picture(Wanted),
     /// Whether this asset's original is on this computer.

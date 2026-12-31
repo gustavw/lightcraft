@@ -57,6 +57,8 @@ pub struct Asset {
     pub favourite: bool,
     /// Kept out of sight by its owner: nothing of it is shown or kept.
     pub hidden: bool,
+    /// Shared by someone else, for example: it can only be looked at. It is listed apart from the person's own photos.
+    pub read_only: bool,
     /// 0 (unrated) to 5.
     pub rating: u8,
     pub caption: String,
@@ -72,6 +74,8 @@ pub struct Album {
     pub folder: bool,
     /// The folder it is in; `None` at the top level.
     pub parent: Option<String>,
+    /// The provider decides what is in it: a smart or a shared album, or the folder that holds them.
+    pub read_only: bool,
 }
 
 /// What changed since a [`PhotoLibrary::change_token`].
@@ -213,10 +217,13 @@ pub enum Ability {
     Albums,
     Folders,
     Delete,
+    /// When a photo was taken.
+    Created,
+    Location,
 }
 
 /// A change to what a provider keeps about its photos, or to its albums.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Change {
     /// 0 (unrated) to 5.
     Rating {
@@ -236,6 +243,16 @@ pub enum Change {
         ids: Vec<String>,
         add: Vec<String>,
         remove: Vec<String>,
+    },
+    /// When each photo was taken, seconds since 1970, in the order of `ids`.
+    Created {
+        ids: Vec<String>,
+        at: Vec<i64>,
+    },
+    /// Latitude and longitude; `None`: none.
+    Location {
+        ids: Vec<String>,
+        place: Option<(f64, f64)>,
     },
     NewAlbum {
         title: String,
@@ -274,6 +291,8 @@ impl Change {
             | Self::Favourite { ids, .. }
             | Self::Caption { ids, .. }
             | Self::Keywords { ids, .. }
+            | Self::Created { ids, .. }
+            | Self::Location { ids, .. }
             | Self::AddToAlbum { ids, .. }
             | Self::RemoveFromAlbum { ids, .. }
             | Self::Delete { ids } => ids,
@@ -281,14 +300,19 @@ impl Change {
         }
     }
 
-    /// The same change for photos `ids`.
+    /// The same change for photos `ids`, which are some of its own.
     pub fn with_ids(&self, ids: Vec<String>) -> Self {
         let mut change = self.clone();
         match &mut change {
+            Self::Created { ids: old, at } => {
+                *at = ids.iter().filter_map(|id| old.iter().position(|o| o == id).and_then(|n| at.get(n)).copied()).collect();
+                *old = ids;
+            }
             Self::Rating { ids: old, .. }
             | Self::Favourite { ids: old, .. }
             | Self::Caption { ids: old, .. }
             | Self::Keywords { ids: old, .. }
+            | Self::Location { ids: old, .. }
             | Self::AddToAlbum { ids: old, .. }
             | Self::RemoveFromAlbum { ids: old, .. }
             | Self::Delete { ids: old } => *old = ids,

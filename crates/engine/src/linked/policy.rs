@@ -67,6 +67,9 @@ const SENDS: &[&str] = &[
     "photo.decreaseRating",
     "photo.increaseRating",
     "photo.rate",
+    "photo.removeGps",
+    "photo.setCaptureTime",
+    "photo.setGps",
     "photo.setMeta",
 ];
 
@@ -112,18 +115,31 @@ pub fn allows(id: &str) -> bool {
     ALLOWED.contains(&id) || find_command(id).is_some_and(|c| c.read_only && !REFUSED_READS.contains(&id))
 }
 
+/// Why a photo that someone else shares can't be changed.
+pub const SHARED: &str = "a photo that others share can only be looked at";
+
 /// Why a photo that is only shown can't be developed.
 pub const CLOSED: &str = "choose Photo > Develop Original first: what is shown is a finished picture";
 
 /// Refuse command `id` when a linked library is open and it has no place there. Called for the
 /// outermost command only: what an allowed command runs is part of it.
 pub(crate) fn check(s: &Session, id: &str, params: Option<&serde_json::Value>) -> Result<()> {
-    if allows(id) || sends(id) {
+    if allows(id) {
         return Ok(());
     }
     let Some(library) = super::linked(s) else { return Ok(()) };
-    if develops(id) {
+    let of_photos = id.starts_with("photo.") || id.starts_with("keyword.") || matches!(id, "album.addPhotos" | "album.removePhotos");
+    if sends(id) && !of_photos {
+        return Ok(());
+    }
+    if sends(id) || develops(id) {
         let photos = s.targets(params.unwrap_or(&serde_json::Value::Null))?;
+        if photos.iter().any(|id| s.catalog.photo(*id).is_some_and(|p| p.local)) {
+            return Err(EngineError::Disabled(id.to_owned(), SHARED.into()));
+        }
+        if sends(id) {
+            return Ok(());
+        }
         let open = |id: &lightcraft_catalog::PhotoId| s.catalog.photo(*id).is_some_and(|p| super::edit::is_open(p));
         // (the active photo as well: some of these act on it whatever is selected)
         if photos.iter().chain(&s.active()).all(open) {

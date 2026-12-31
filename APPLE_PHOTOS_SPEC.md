@@ -4,7 +4,8 @@
 - **Branch:** `apple_photos`
 - **Design:** [docs/apple-photos-integration.md](docs/apple-photos-integration.md) (Phase 0, approved) and
   [docs/photo-provider-design.md](docs/photo-provider-design.md) (the general interface, approved)
-- **Next step:** Phase 5 (section 10). Phases 1 to 4 are done: the user has tried browsing, fetching originals, developing,
+- **Next step:** try capture time, GPS position and read-only albums in the test account, then Phase 5 (section 10). Live
+  Photos are left for later. Phases 1 to 4 are done: the user has tried browsing, fetching originals, developing,
   saving and reverting (2026-12-30), and ratings, words, albums and deletion (2026-12-31) in the test account. iCloud is
   unverified.
 

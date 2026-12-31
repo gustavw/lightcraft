@@ -489,6 +489,7 @@ fn what_the_provider_does_not_take_is_shown_and_not_editable() {
     h.step();
     let field = |h: &Headless, key: &str| h.app.widgets.iter().any(|(w, _)| *w == format!("field:{key}"));
     assert!(field(&h, "caption"));
+    assert!(field(&h, "gps"));
     for key in ["title", "altText", "creator", "copyright", "copyrightStatus", "city", "filmStock"] {
         assert!(!field(&h, key), "{key}");
     }
@@ -506,4 +507,46 @@ fn restoring_a_deleted_photo_says_where_to_do_it() {
     let refused = h.app.run("photo.restore", json!({"ids": ids})).unwrap_err();
     assert!(refused.contains("Recently Deleted") && refused.contains(NAME), "{refused}");
     assert!(gone(&h) && photos.edit(|l| l.items.len()) == 2);
+}
+
+#[test]
+fn a_shared_album_is_marked_and_its_photos_can_only_be_looked_at() {
+    let (_dir, photos, mut h) = ready("shared");
+    photos.edit(|l| {
+        let id = l.add("theirs.jpg", b"", Cloud::Here);
+        l.change_elsewhere(&id, |a| a.read_only = true);
+        let family = lightcraft_provider::Album { id: "family".into(), title: "Family".into(), read_only: true, ..Default::default() };
+        l.set_albums(vec![(family, vec![id])]);
+    });
+    let album = |h: &Headless| h.app.session.catalog.albums().find(|a| a.name == "Family").map(|a| a.id);
+    assert!(h.step_until(WAIT, |h| album(h).is_some()));
+    let family = album(&h).unwrap();
+    assert!(crate::linked_library::read_only_album(&h.app, family));
+    assert!(!crate::linked_library::read_only_album(&h.app, h.app.session.linked_favourites().unwrap()));
+    h.app.run("library.source", json!({"kind": "album", "id": family.0})).unwrap();
+    select(&mut h, &["theirs.jpg"]);
+    h.app.ui.right = crate::state::RightPanel::Info;
+    h.step();
+    h.step();
+    let texts = h.painted_text();
+    assert!(texts.iter().any(|t| t.contains("Shared in")), "{texts:?}");
+    assert!(!h.app.widgets.iter().any(|(w, _)| w == "field:caption"));
+    for id in ["photo.rate", "photo.delete", DEVELOP, FAVOURITE] {
+        assert!(h.app.run(id, json!({"rating": 5})).is_err(), "{id}");
+        assert!(asked(&h).is_none(), "{id} asks nothing");
+    }
+    assert!(photos.edit(|l| l.made.is_empty()));
+}
+
+#[test]
+fn a_new_capture_time_reaches_the_provider_from_its_dialog() {
+    let (_dir, photos, mut h) = ready("time");
+    select(&mut h, &["a.jpg", "b.RW2"]);
+    let times = |photos: &Shared| photos.edit(|l| l.items.iter().map(|i| i.asset.created.unwrap()).collect::<Vec<_>>());
+    let was = times(&photos);
+    h.app.run("dialog.captureTime", json!({"mode": "shift"})).unwrap();
+    let Some(Dialog::CaptureTime { hours, .. }) = &mut h.app.ui.dialog else { panic!("{:?}", h.app.ui.dialog) };
+    *hours = -3;
+    answer_yes(&mut h);
+    assert!(h.step_until(WAIT, |_| times(&photos) == [was[0] - 10_800.0, was[1] - 10_800.0, was[2]]), "{:?}", h.app.ui.toast);
 }

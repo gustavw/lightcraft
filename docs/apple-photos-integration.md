@@ -304,5 +304,23 @@ Two things Photos does not offer to other programs, by the headers of the macOS 
 - **Recovering a deleted photo.** There is a request to delete and none to undo it. The photo is recovered in Photos, and
   comes back here with its marks. Restore says so.
 - **The title of a photo.** A change request takes rating, caption, keywords, favourite, date, location and hidden, but no
-  title. The Info panel shows title and the other fields without letting them be changed. Date and location could be
-  added; LightCraft refuses them today.
+  title. The Info panel shows title and the other fields without letting them be changed. Date and location were
+  added after this, see below.
+
+**Added after that trial, 31 December 2026, and not yet tried in Photos:**
+
+- **Capture time and place** (`creationDate`, `location`). Times are set in whole seconds. Clearing a place sends nil; since
+  nil did not clear a caption, the trial program checks that it does here.
+- **Shared albums**, in a folder of their own. They need iCloud, which the test account does not have, so they are
+  tested against the stand-in only. Whether Photos reports each change of a shared album in its history is not known.
+- **Smart albums**, in a folder of their own: the kinds PhotoKit documents, when they hold something. Left out are hidden
+  photos, Recently Added, the whole library, what could not be uploaded, and any kind this code doesn't know, since that
+  could hold deleted or hidden photos. Whether smart albums that a person made are among them is to be seen.
+
+**Known limitation: Live Photos.** LightCraft doesn't tell them from other photos. What saving an edit does to the moving
+part has not been tried. The original is not changed. To be looked at later, as decided on 31 December 2026.
+
+**The other way to Photos.** Everything this integration reads and changes goes through PhotoKit, in `crates/photokit`.
+LightCraft had one connection to Photos before it: exporting from an ordinary library can add the files to Photos, through
+its scripting interface (`crates/engine/src/apple_photos.rs`). It is not part of this work, and export is refused while a
+linked library is open.
