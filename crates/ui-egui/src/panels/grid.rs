@@ -1693,6 +1693,10 @@ pub fn context_menu(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
     context_menu_file_actions(app, ui);
     context_menu_stack_and_edits(app, ui, id);
     context_menu_locate_and_export(app, ui, id);
+    if crate::menubar::selection_deleted(app) && crate::linked_library::is_open(app) {
+        Row::new(&crate::linked_library::recover_note(app)).enabled(false).show(ui);
+        return;
+    }
     context_menu_delete(app, ui);
 }
 
@@ -1970,10 +1974,6 @@ pub(crate) fn preset_export_done(app: &mut LightcraftApp, ctx: &egui::Context, r
 }
 
 fn context_menu_delete(app: &mut LightcraftApp, ui: &mut egui::Ui) {
-    if crate::menubar::selection_deleted(app) && crate::linked_library::is_open(app) {
-        Row::new(&crate::linked_library::recover_note(app)).enabled(false).show(ui);
-        return;
-    }
     if crate::menubar::selection_deleted(app) {
         if Row::new(crate::i18n::tr("Restore")).show(ui) {
             let _ = app.run("photo.restore", json!({}));

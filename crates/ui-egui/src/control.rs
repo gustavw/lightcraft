@@ -498,6 +498,13 @@ fn ui_set_refusal(app: &LightcraftApp, u: &crate::UiState, asked_for: &Value) ->
 /// Engine commands that look at every photo's file or the other drives, or wait for the GPU device (`app.gpu`), run on
 /// a worker thread and are answered when done, not by holding this thread: `None` when `id` is not one of them (or is asked in a way that runs inline).
 fn on_worker(app: &mut LightcraftApp, ctx: &egui::Context, id: &str, params: &Value, req: &ControlRequest) -> Option<Outcome> {
+    if crate::linked_library::is_open(app) && matches!(id, "library.findSimilar" | crate::find_similar::DUPLICATES) {
+        return None; // (its pictures come from the provider first)
+    }
+    if id == crate::find_similar::DUPLICATES {
+        ctx.request_repaint();
+        return Some(crate::find_similar::ask_duplicates(app, params, req.reply.clone()));
+    }
     if id == "library.missing" {
         // looks at every photo's file: on a worker thread, answered when it is done
         let started = crate::missing_sweep::ask(app, req.reply.clone());
@@ -544,13 +551,6 @@ fn on_worker(app: &mut LightcraftApp, ctx: &egui::Context, id: &str, params: &Va
                 return Some(Outcome::Later);
             }
         }
-    }
-    if crate::linked_library::is_open(app) {
-        return None; // (its pictures come from the provider first)
-    }
-    if id == crate::find_similar::DUPLICATES {
-        ctx.request_repaint();
-        return Some(crate::find_similar::ask_duplicates(app, params, req.reply.clone()));
     }
     if id == "library.findSimilar" {
         // reads every photo: on a worker thread, answered when it is done
@@ -604,6 +604,7 @@ pub fn handle(app: &mut LightcraftApp, ctx: &egui::Context, req: &ControlRequest
         | "engine.executeWithTrash"
         | "engine.executeWithColorArea" => execute(app, ctx, req),
         "engine.commands" => ok(all_commands(app)),
+        "ui.dialog.confirm" if let Err(why) = crate::linked_library::for_a_person(app) => err(why),
         "ui.menu.list" => ok(serde_json::to_value(crate::menus::menu_entries(app)).unwrap_or_default()),
         "ui.menu.tree" => {
             ok(Value::Array(crate::menubar::menu_bar(app).into_iter().map(|(title, items)| json!({"label": title, "children": items})).collect()))
@@ -765,7 +766,6 @@ pub fn handle(app: &mut LightcraftApp, ctx: &egui::Context, req: &ControlRequest
                 Err(e) => err(e),
             }
         }
-        "ui.dialog.confirm" if let Err(why) = crate::linked_library::for_a_person(app) => err(why),
         "ui.dialog.confirm" => match app.ui.dialog.take() {
             Some(mut d) => {
                 let r = crate::dialogs::confirm_open_dialog(app, &mut d);

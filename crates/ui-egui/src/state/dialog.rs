@@ -469,16 +469,16 @@ pub enum Dialog {
         /// meanwhile can have a group of that name.
         library: u64,
     },
+    /// Confirm moving photos to Recently Deleted.
+    ConfirmDelete {
+        count: usize,
+    },
     /// Something of a linked library's that the user decides ([`crate::linked_library::Question`]).
     LinkedLibrary {
         question: crate::linked_library::Question,
         ids: Vec<u64>,
         /// The library it was asked in (`Session::library_generation`).
         library: u64,
-    },
-    /// Confirm moving photos to Recently Deleted.
-    ConfirmDelete {
-        count: usize,
     },
     /// Confirm Empty Recently Deleted: the photos leave the library, their files stay on disk.
     EmptyRecentlyDeleted {

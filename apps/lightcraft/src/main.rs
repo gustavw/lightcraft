@@ -516,13 +516,13 @@ fn app_command(args: &[String], nightly: bool) -> Result<AppCommand, String> {
 }
 
 fn main() -> eframe::Result {
-    let started_at = std::time::Instant::now();
     // before anything is opened: what it would open may be an installed LightCraft's
     #[cfg(target_os = "macos")]
     if let Err(why) = lightcraft_photokit::may_start() {
         eprintln!("{why}");
         std::process::exit(2);
     }
+    let started_at = std::time::Instant::now();
     let Some(args) = prepare_launch() else { return Ok(()) };
     // Windows: the update helper is a copy of this program started with `--finish-update`.
     #[cfg(windows)]
