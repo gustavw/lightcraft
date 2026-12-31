@@ -37,7 +37,7 @@ apply_patches() {
     to=$2
     [ -f "$from/new-files.patch" ] || fail "$1 has no patches: run make first"
     [ -z "$(git -C "$to" status --porcelain)" ] || fail "$to has changes that are not committed"
-    git -C "$to" apply --index "$from/new-files.patch" || fail "the new files don't fit: nothing was changed"
+    git -C "$to" apply --index --whitespace=nowarn "$from/new-files.patch" || fail "the new files don't fit: nothing was changed"
     for patch in "$from"/hooks/*.patch; do
         name=$(basename "$patch" .patch)
         name=${name//__//}
