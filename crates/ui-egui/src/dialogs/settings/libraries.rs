@@ -21,6 +21,7 @@ pub(crate) fn can_switch_library(app: &LightcraftApp) -> Result<(), String> {
     if !app.waiting_import.files.is_empty() {
         return Err("wait for the photos waiting to be imported before switching libraries".into());
     }
+    crate::linked_library::may_leave(app)?;
     Ok(())
 }
 

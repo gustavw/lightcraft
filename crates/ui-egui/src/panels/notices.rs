@@ -194,6 +194,8 @@ pub fn may_close(app: &mut LightcraftApp) -> bool {
     if unlisted && !running.iter().any(|t| t.kind == "import") {
         names.push(crate::i18n::tr("Importing"));
     }
+    let sending = crate::linked_library::sending(app);
+    names.extend(sending.as_deref());
     if !names.is_empty() {
         app.quit_prompt = Some(QuitPrompt::Tasks(tasks_message(names.len(), &names.join(", "))));
         return false;

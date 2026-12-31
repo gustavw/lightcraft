@@ -61,6 +61,20 @@ pub fn changed_text(app: &LightcraftApp, id: &str, answer: &Value) -> Option<Str
     (n > 1).then(|| crate::i18n::tr_format!("Changed in {name}. Photos: {n}", name = name(app), n = n))
 }
 
+/// What is being sent to the provider, as an activity's name; `None`: nothing. Whoever quits now loses it: at the next start
+/// the provider's values win.
+pub fn sending(app: &LightcraftApp) -> Option<String> {
+    (app.session.linked_waiting() > 0).then(|| crate::i18n::tr_format!("Updating {name}", name = name(app)))
+}
+
+/// Refuse to open another library while changes wait for the provider of this one.
+pub fn may_leave(app: &LightcraftApp) -> Result<(), String> {
+    match sending(app) {
+        Some(_) => Err("wait until your changes have been sent before switching libraries".into()),
+        None => Ok(()),
+    }
+}
+
 /// Refuse a program's answer, or its clicks and keys, while the question is one that only a person may answer.
 pub fn for_a_person(app: &LightcraftApp) -> Result<(), String> {
     match app.ui.dialog {

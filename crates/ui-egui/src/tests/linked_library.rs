@@ -768,3 +768,20 @@ fn a_large_library_in_the_window() {
     h.step();
     println!("a rating, with the frame that shows it: {}", ms(at.elapsed()));
 }
+
+#[test]
+fn quitting_or_leaving_asks_while_changes_wait_for_the_provider() {
+    let (dir, photos, mut h) = ready("quit");
+    let id = h.app.session.catalog.photos().next().unwrap().id.0;
+    let own = json!({"path": dir.0.join("own").to_string_lossy()});
+    h.app.run("photo.rate", json!({"ids": [id], "rating": 4})).unwrap();
+    assert!(!crate::panels::notices::may_close(&mut h.app));
+    let asked = h.app.quit_prompt.take().unwrap();
+    assert!(asked.text().contains(NAME), "{}", asked.text());
+    assert!(h.app.run("app.openLibrary", own.clone()).is_err());
+
+    assert!(h.step_until(Duration::from_secs(20), |_| photos.edit(|l| l.items.iter().any(|i| i.asset.rating == 4))));
+    assert!(h.step_until(Duration::from_secs(20), |h| h.app.session.linked_waiting() == 0));
+    assert!(crate::panels::notices::may_close(&mut h.app), "nothing is left to lose");
+    h.app.run("app.openLibrary", own).unwrap();
+}
