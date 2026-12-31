@@ -9,6 +9,7 @@
 //!
 //! * An asset's identifier is part of its record's path ([`asset_of`]): the catalog alone says
 //!   which photo is which asset, and no second list can disagree with it.
+//! * [`state`] and [`records`] are what every part builds on: the file beside the catalog, and which photo is which asset.
 //! * [`known`] holds what is known of the open library, so that nothing is read or looked for twice.
 //! * [`sync`] turns what the provider says into catalog changes. The provider wins for what it
 //!   stores; picks, rejects and colour labels are LightCraft's own.
@@ -30,7 +31,10 @@ mod known;
 #[cfg(not(target_arch = "wasm32"))]
 mod pictures;
 pub mod policy;
+mod records;
 pub mod send;
+mod state;
+mod status;
 pub mod sync;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod worker;
@@ -38,24 +42,30 @@ pub mod worker;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lightcraft_catalog::{Photo, Source};
+use lightcraft_catalog::{Album, Catalog, Photo, Source};
 
 pub use known::Linked;
 pub use lightcraft_provider as provider;
 use provider::{Info, Provider};
+use records::Records;
+pub use state::State;
+pub(crate) use status::status;
 
-use crate::Session;
+use crate::{EngineError, Session};
 
 /// How a linked library's folder name starts; the provider's name follows. A library is linked by
 /// this or by its [`STATE_FILE`], so that losing either doesn't turn it into an ordinary library.
 const PREFIX: &str = "Linked Library - ";
-/// What a linked library keeps beside the catalog ([`sync::State`]).
+/// What a linked library keeps beside the catalog ([`State`]).
 pub const STATE_FILE: &str = "linked.json";
 /// Where originals would be, in the library's folder.
 const ORIGINALS: &str = "Linked Originals";
 /// Where fetched originals are, in the library's folder. A record points here only while its photo
 /// is developed ([`edit`]): otherwise it is shown as the provider shows it.
 const FETCHED: &str = "Fetched Originals";
+
+/// The album that shows the provider's favourites, which are a mark there and no album.
+const FAVOURITES: &str = "favourites";
 
 /// Where the linked library of a provider goes: beside the default library.
 pub fn dir_for(info: &Info) -> Option<PathBuf> {
@@ -79,7 +89,7 @@ pub fn linked(s: &Session) -> Option<&Path> {
 
 /// The provider of the linked library at `dir`, when it is registered in this program.
 pub fn provider_of(s: &Session, dir: &Path) -> Option<Arc<dyn Provider>> {
-    let noted = sync::State::load(dir).provider;
+    let noted = State::load(dir).provider;
     let is = |p: &&Arc<dyn Provider>| {
         let info = p.info();
         if noted.is_empty() { dir.file_name().is_some_and(|n| *n == *folder_name(&info)) } else { info.id == noted }
@@ -89,9 +99,27 @@ pub fn provider_of(s: &Session, dir: &Path) -> Option<Arc<dyn Provider>> {
 
 /// What to call the provider of the linked library at `dir`, registered or not.
 pub fn name_of(dir: &Path) -> String {
-    let named = Some(sync::State::load(dir).name).filter(|n| !n.is_empty());
+    let named = Some(State::load(dir).name).filter(|n| !n.is_empty());
     let folder = || dir.file_name()?.to_string_lossy().strip_prefix(PREFIX).map(str::to_owned);
     named.or_else(folder).unwrap_or_else(|| "the other program".into())
+}
+
+fn none_open() -> EngineError {
+    EngineError::Other("no linked library is open".into())
+}
+
+/// Whether two positions are the same but for rounding.
+fn same_place(a: Option<(f64, f64)>, b: Option<(f64, f64)>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6,
+        (a, b) => a == b,
+    }
+}
+
+/// How many folders `album` is in.
+fn depth(cat: &Catalog, album: &Album) -> usize {
+    // (bounded: a loop in a damaged catalog must not hang this)
+    std::iter::successors(album.parent, |id| cat.album(*id)?.parent).take(1_000).count()
 }
 
 /// `id` as a folder name that [`decode`] turns back.
@@ -165,28 +193,6 @@ pub fn asset_of(photo: &Photo) -> Option<String> {
 pub(crate) fn unread_note(s: &Session, photo: &Photo) -> Option<String> {
     let name = name_of(linked(s).filter(|_| asset_of(photo).is_some())?);
     Some(format!("The original is in {name} and has not been fetched. Use Photo > Metadata > Fetch Originals to read it."))
-}
-
-/// `linkedLibrary.status`.
-pub(crate) fn status(s: &mut Session, _: &serde_json::Value) -> crate::Result<serde_json::Value> {
-    let providers = s.providers.iter().map(|p| {
-        let info = p.info();
-        serde_json::json!({"id": info.id, "name": info.name, "reason": p.available().err()})
-    });
-    let mut out = serde_json::json!({"providers": providers.collect::<Vec<_>>(), "open": linked(s).is_some()});
-    #[cfg(not(target_arch = "wasm32"))]
-    if let Some(library) = linked(s) {
-        let (count, bytes) = cache::usage(&fetched_dir(library));
-        let limit = s.linked_originals_limit().unwrap_or(cache::DEFAULT_LIMIT);
-        out["provider"] = name_of(library).into();
-        out["library"] = library.to_string_lossy().into();
-        out["photos"] = s.catalog.photos().filter(|p| !p.deleted).count().into();
-        let open = s.catalog.photos().filter(|p| edit::is_open(p));
-        out["developing"] = open.map(|p| serde_json::json!({"id": p.id.0, "unsaved": s.unsaved_linked(p.id)})).collect::<Vec<_>>().into();
-        out["sending"] = s.linked_waiting().into();
-        out["fetched"] = serde_json::json!({"originals": count, "bytes": bytes, "limit": limit});
-    }
-    Ok(out)
 }
 
 /// The stand-in file of `photo`, in the open linked library.

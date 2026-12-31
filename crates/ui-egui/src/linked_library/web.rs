@@ -3,13 +3,16 @@
 use lightcraft_catalog::{AlbumId, Photo, PhotoId};
 use serde_json::Value;
 
+use super::Question;
 use crate::LightcraftApp;
+
+const NONE: &str = "linked libraries are not available in the browser";
 
 #[derive(Default)]
 pub struct State;
 
 pub fn run(_: &mut LightcraftApp, id: &str, _: &Value) -> Option<Result<Value, String>> {
-    id.starts_with("linkedLibrary.").then(|| Err("linked libraries are not available in the browser".into()))
+    id.starts_with("linkedLibrary.").then(|| Err(NONE.into()))
 }
 pub fn tick(_: &mut LightcraftApp, _: &egui::Context) {}
 pub fn providers(_: &LightcraftApp) -> &[(String, String)] {
@@ -33,7 +36,11 @@ pub fn original_note(_: &LightcraftApp, _: &Photo) -> Option<String> {
 pub fn waits_for_picture(_: &mut LightcraftApp, _: PhotoId) -> bool {
     false
 }
-pub(super) fn delete_now(_: &mut LightcraftApp, _: &[u64]) -> Result<Value, String> {
-    Ok(Value::Null)
+impl Question {
+    pub fn body(self, app: &LightcraftApp, ui: &mut egui::Ui, ids: &mut Vec<u64>) {
+        ui.label(self.text(app, ids.len()));
+    }
+    pub fn answer(self, _: &mut LightcraftApp, _: &[u64], _: u64) -> Result<Value, String> {
+        Err(NONE.into())
+    }
 }
-pub(super) fn earlier_rows(_: &LightcraftApp, _: &mut egui::Ui, _: &mut Vec<u64>) {}

@@ -12,7 +12,7 @@ use super::provider::Album;
 use super::provider::standin::{Cloud, NAME, Shared};
 use super::provider::{Change, EditError, Edited, Settings};
 use super::send::Next;
-use super::sync::{Applied, State};
+use super::sync::Applied;
 use super::worker::{Event, Live, Wanted};
 use super::*;
 use crate::Result;

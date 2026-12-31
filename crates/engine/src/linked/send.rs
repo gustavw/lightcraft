@@ -12,8 +12,7 @@ use lightcraft_catalog::{Album, AlbumId, Catalog, Op, Photo, PhotoId};
 use serde_json::{Value, json};
 
 use super::provider::{Ability, Change, EditError, PhotoLibrary};
-use super::sync::FAVOURITES;
-use super::{asset_of, linked, name_of};
+use super::{FAVOURITES, asset_of, depth, linked, name_of};
 use crate::{EngineError, Result, Session};
 
 /// The most photos in one change, so that a large selection shows progress and other changes get their turn.
@@ -259,7 +258,6 @@ fn same_but_for_words(a: &Photo, b: &Photo) -> bool {
 }
 
 fn album_differences(was: &Catalog, now: &Catalog, theirs: &Theirs) -> std::result::Result<Vec<Queued>, &'static str> {
-    let depth = super::sync::depth;
     const READ_ONLY: &str = "what is in this album or folder is decided there";
     let fixed = |id: AlbumId| theirs.read_only.contains(&id.0);
     let mut out = Vec::new();

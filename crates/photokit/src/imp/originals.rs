@@ -13,8 +13,6 @@ use objc2::rc::Retained;
 use objc2_foundation::{NSData, NSError};
 use objc2_photos::{PHAsset, PHAssetResource, PHAssetResourceManager, PHAssetResourceRequestOptions, PHAssetResourceType, PHPhotosError};
 
-use crate::pair;
-
 use super::reason;
 
 /// How long a download may be silent.
@@ -137,5 +135,24 @@ pub(super) fn download(
             Err(_) => return stop(FetchError::Interrupted),
         }
         heard = Instant::now();
+    }
+}
+
+/// Which of an asset's originals is the main one and which the raw, for a RAW+JPEG pair: the file
+/// that is not a finished picture is the raw, whichever way round Photos lists them.
+fn pair<T>(main: T, alternate: T, name: impl Fn(&T) -> String) -> (T, T) {
+    let finished = |t: &T| {
+        let name = name(t).to_lowercase();
+        [".jpg", ".jpeg", ".heic", ".heif"].iter().any(|e| name.ends_with(e))
+    };
+    if finished(&alternate) && !finished(&main) { (alternate, main) } else { (main, alternate) }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_raw_of_a_pair_is_found_whichever_is_listed_first() {
+        let raw = |a: &'static str, b| super::pair(a, b, |n| n.to_string()).1;
+        assert_eq!([raw("P1.JPG", "P1.RW2"), raw("P1.RW2", "P1.JPG"), raw("I.HEIC", "I.DNG")], ["P1.RW2", "P1.RW2", "I.DNG"]);
     }
 }

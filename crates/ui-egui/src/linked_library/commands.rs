@@ -13,7 +13,7 @@ use lightcraft_engine::linked::{asset_of, dir_for, fetched_dir, fetched_path, li
 use serde_json::{Value, json};
 
 use super::rules::keeps_edits;
-use super::{CLEAR, CLOSE, DELETE, DEVELOP, EARLIER, FAVOURITE, FETCH, OPEN, Question, REJECTED, REVERT, SAVE, is_open, name};
+use super::{CLEAR, CLOSE, DELETE, DEVELOP, EARLIER, FAVOURITE, FETCH, OPEN, PUT_BACK, Question, REJECTED, REVERT, SAVE, is_open, name};
 use crate::LightcraftApp;
 
 /// Run one of this module's commands; `None`: it isn't one.
@@ -170,8 +170,33 @@ fn delete(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
     question(app, Question::Delete, &ids)
 }
 
+impl Question {
+    /// The dialog's body.
+    pub fn body(self, app: &LightcraftApp, ui: &mut egui::Ui, ids: &mut Vec<u64>) {
+        ui.label(self.text(app, ids.len()));
+        if self == Self::PutBack {
+            earlier_rows(app, ui, ids);
+        }
+    }
+    /// Do it, for photos `ids` of the library it was asked in.
+    pub fn answer(self, app: &mut LightcraftApp, ids: &[u64], library: u64) -> Result<Value, String> {
+        if library != app.session.library_generation() {
+            return Ok(Value::Null); // another one opened meanwhile: the question was not about its photos
+        }
+        match self {
+            Self::Replace => app.run(SAVE, json!({"ids": ids, "replace": true})),
+            Self::Revert => app.run(REVERT, json!({"ids": ids, "confirmed": true})),
+            Self::Discard => app.run(CLOSE, json!({"ids": ids, "discard": true})),
+            // (no command does this: a program can only have the question asked)
+            Self::Delete => delete_now(app, ids),
+            Self::PutBack if ids.is_empty() => Err(crate::i18n::tr("Choose at least one change").into()),
+            Self::PutBack => app.run(PUT_BACK, json!({"ids": ids})),
+        }
+    }
+}
+
 /// The person said yes.
-pub(super) fn delete_now(app: &mut LightcraftApp, ids: &[u64]) -> Result<Value, String> {
+fn delete_now(app: &mut LightcraftApp, ids: &[u64]) -> Result<Value, String> {
     let assets: Vec<String> = ids.iter().filter_map(|id| asset_of(app.session.catalog.photo(PhotoId(*id))?)).collect();
     let title = crate::i18n::tr_format!("Deleting in {name}", name = name(app));
     start(app, &title, Doing::Delete, |_| Job::Delete(assets))?;
@@ -233,7 +258,7 @@ fn earlier(app: &mut LightcraftApp) -> Result<Value, String> {
     Ok(json!({"changes": count}))
 }
 
-pub(super) fn earlier_rows(app: &LightcraftApp, ui: &mut egui::Ui, chosen: &mut Vec<u64>) {
+fn earlier_rows(app: &LightcraftApp, ui: &mut egui::Ui, chosen: &mut Vec<u64>) {
     use craft::ui::choice::Checkbox;
     use craft::ui::contract::{Bind, Props as _, Show as _};
     egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {

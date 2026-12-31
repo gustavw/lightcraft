@@ -2,6 +2,7 @@
 //! follows its provider while it is open, and has it make the pictures that are on screen. The work
 //! itself is in [`lightcraft_engine::linked`]. Nothing here knows which providers there are.
 //!
+//! * [`open`] says which library is open; the rest builds on it.
 //! * [`follow`] runs with every frame, and has the state.
 //! * [`commands`] has the commands that need the window, and [`question`] what they ask first.
 //! * [`pictures`] has the pictures made, and knows where originals are.
@@ -12,20 +13,22 @@ mod commands;
 #[cfg(not(target_arch = "wasm32"))]
 mod follow;
 #[cfg(not(target_arch = "wasm32"))]
+mod open;
+#[cfg(not(target_arch = "wasm32"))]
 mod pictures;
 mod question;
 mod rules;
 #[cfg(target_arch = "wasm32")]
 mod web;
-#[cfg(target_arch = "wasm32")]
-use web as commands;
 
 use lightcraft_engine::linked::journal::PUT_BACK;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use commands::run;
 #[cfg(not(target_arch = "wasm32"))]
-pub use follow::{State, is_open, name, providers, read_only_album, tick};
+pub use follow::{State, tick};
+#[cfg(not(target_arch = "wasm32"))]
+pub use open::{is_open, name, providers, read_only_album};
 #[cfg(not(target_arch = "wasm32"))]
 pub use pictures::{only_in_cloud, original_note, waits_for_picture};
 pub use question::Question;

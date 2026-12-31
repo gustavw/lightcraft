@@ -11,12 +11,11 @@ use std::sync::atomic::AtomicBool;
 
 use lightcraft_catalog::{MediaKind, Op, Photo, PhotoId, Source};
 use lightcraft_develop::DevelopSettings;
-use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::known::none_open;
 use super::provider::{EditError, EditState, Edited, Editor, Settings};
-use super::{FETCHED, asset_of, fetched_path, linked, name_of, original_path};
+use super::state::Open;
+use super::{FETCHED, asset_of, fetched_path, linked, name_of, none_open, original_path};
 use crate::export::{ExportFormat, ExportOptions, MetadataPolicy, PreparedExport};
 use crate::media::ProbeInfo;
 use crate::{EngineError, Result, Session};
@@ -25,20 +24,6 @@ use crate::{EngineError, Result, Session};
 const FORMAT: &str = "1";
 /// JPEG quality of a saved edit.
 const QUALITY: u8 = 95;
-
-/// What is known of an open photo besides its record ([`super::sync::State::open`]).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Open {
-    /// The provider's revision that the settings build on.
-    revision: String,
-    /// That revision is an edit by something else, which saving would replace.
-    elsewhere: bool,
-    /// The settings as they were last saved or read; empty: never.
-    saved: String,
-    /// What the record says of the provider's picture while the photo is shown.
-    pub(super) content: String,
-    pub(super) size: (u32, u32),
-}
 
 /// Whether `photo` of a linked library is open for developing.
 pub fn is_open(photo: &Photo) -> bool {

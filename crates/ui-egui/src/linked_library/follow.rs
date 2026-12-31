@@ -16,6 +16,7 @@ use lightcraft_engine::smart;
 
 use super::commands::Doing;
 use super::pictures::{self, Shown};
+use super::{is_open, name};
 use crate::LightcraftApp;
 
 /// How long changes wait before an activity row says so.
@@ -27,7 +28,7 @@ const IN_A_FRAME: Duration = Duration::from_millis(8);
 #[derive(Default)]
 pub struct State {
     /// Identifier and name of the providers that can be used here, asked once.
-    usable: OnceCell<Vec<(String, String)>>,
+    pub(super) usable: OnceCell<Vec<(String, String)>>,
     /// The library ([`lightcraft_engine::Session::library_generation`]) the rest is about, and the name of its
     /// provider when it is a linked library.
     pub(super) library: Option<(u64, Option<String>)>,
@@ -39,7 +40,7 @@ pub struct State {
     /// Since when changes have waited for the provider, and their activity row once that is long.
     sending: Option<(Instant, Option<TaskGuard>)>,
     /// The albums that only the provider changes, as of the last step of a sync.
-    read_only: HashSet<AlbumId>,
+    pub(super) read_only: HashSet<AlbumId>,
     pub(super) shown: Shown,
     /// A culling command that waits for pictures.
     pub(crate) culling: Option<crate::linked_cull::Waiting>,
@@ -55,33 +56,6 @@ impl State {
         }
         (self.live, self.syncing, self.sending) = (None, None, None);
     }
-}
-
-/// Identifier and name of each provider that can be used in this program.
-pub fn providers(app: &LightcraftApp) -> &[(String, String)] {
-    let usable = || app.session.providers.iter().filter(|p| p.available().is_ok()).map(|p| p.info()).map(|i| (i.id, i.name)).collect();
-    app.linked_library.usable.get_or_init(usable)
-}
-
-/// What is known of the open library, once [`tick`] has seen it.
-fn seen(app: &LightcraftApp) -> Option<&Option<String>> {
-    app.linked_library.library.as_ref().filter(|(library, _)| *library == app.session.library_generation()).map(|(_, name)| name)
-}
-
-/// Whether a linked library is open.
-pub fn is_open(app: &LightcraftApp) -> bool {
-    // (asked every frame: the answer is kept until another library opens)
-    seen(app).map_or_else(|| linked(&app.session).is_some(), Option::is_some)
-}
-
-/// Whether only the provider changes the album or folder.
-pub fn read_only_album(app: &LightcraftApp, id: AlbumId) -> bool {
-    is_open(app) && app.linked_library.read_only.contains(&id)
-}
-
-/// What to call the provider of the open linked library.
-pub fn name(app: &LightcraftApp) -> String {
-    seen(app).cloned().flatten().or_else(|| linked(&app.session).map(name_of)).unwrap_or_default()
 }
 
 /// Every frame: start or stop following the provider with the library, and apply what came.

@@ -15,8 +15,7 @@ use lightcraft_catalog::{Album, AlbumId, Catalog, Op, Photo, PhotoId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::known::Records;
-use super::{asset_of, linked};
+use super::{Records, asset_of, linked, same_place};
 use crate::import::{local_civil, local_instant};
 use crate::{EngineError, Result, Session};
 
@@ -269,7 +268,7 @@ fn slots<'a>(cat: &Catalog, entry: &'a Entry, records: &HashMap<String, PhotoId>
         out.extend(was.rating.map(|(_, new)| (Slot::Rating(asset), p.rating == new)));
         out.extend(was.caption.as_ref().map(|(_, new)| (Slot::Caption(asset), p.meta.caption == *new)));
         out.extend(was.captured.map(|(_, new)| (Slot::Captured(asset), instant(p) == Some(new))));
-        out.extend(was.gps.map(|(_, new)| (Slot::Gps(asset), super::sync::same_place(p.meta.gps, new))));
+        out.extend(was.gps.map(|(_, new)| (Slot::Gps(asset), same_place(p.meta.gps, new))));
         if let Some((went, came)) = &was.keywords {
             out.extend(went.iter().map(|k| (Slot::Keyword(asset, k), !p.meta.keywords.contains(k))));
             out.extend(came.iter().map(|k| (Slot::Keyword(asset, k), p.meta.keywords.contains(k))));
@@ -416,7 +415,7 @@ fn back(cat: &Catalog, entry: &Entry, records: &HashMap<String, PhotoId>) -> (Ve
             meta.keywords.extend(missing(went, &meta.keywords));
         }
         if let Some((old, new)) = was.gps
-            && super::sync::same_place(meta.gps, new)
+            && same_place(meta.gps, new)
         {
             meta.gps = old;
         }

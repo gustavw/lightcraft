@@ -699,3 +699,72 @@ fn a_program_for_linked_libraries_only_touches_no_other() {
     select(&mut h, &["a.jpg"]);
     h.app.run("photo.rate", json!({"rating": 4})).expect("in a linked library, as ever");
 }
+
+/// Not a measurement of any provider: how long the window takes with a large library. Run by hand, `--release --ignored`.
+#[test]
+#[ignore = "a measurement"]
+fn a_large_library_in_the_window() {
+    use std::time::Instant;
+    let count: usize = std::env::var("PHOTOS").ok().and_then(|n| n.parse().ok()).unwrap_or(100_000);
+    let big = lightcraft_raster::Rgba8 {
+        width: 1440,
+        height: 960,
+        data: (0..1440 * 960).map(|n| [(n % 251) as u8, (n / 1440 % 256) as u8, (n / 97 % 256) as u8, 255]).collect(),
+    };
+    let big = lightcraft_codecs::encode_png(&lightcraft_codecs::EncodeImage::rgba8(&big), &Default::default()).unwrap();
+    let (_dir, photos, mut h) = app("large");
+    photos.edit(|l| {
+        (3..count).for_each(|n| drop(l.add(&format!("P{n}.HEIC"), b"", Cloud::Here)));
+        let shown = |n: usize| n < 200 || n + 200 >= count;
+        l.items.iter_mut().enumerate().filter(|(n, _)| shown(*n)).for_each(|(_, i)| i.picture = big.clone());
+        let ids: Vec<String> = l.items.iter().map(|i| i.asset.id.clone()).collect();
+        let album = |n: usize| lightcraft_provider::Album { id: format!("A{n}"), title: format!("Album {n}"), ..Default::default() };
+        l.set_albums(ids.chunks(200).enumerate().map(|(n, ids)| (album(n), ids.to_vec())).collect());
+        l.history.clear();
+    });
+    let ms = |d: Duration| format!("{:.0} ms", d.as_secs_f64() * 1e3);
+    let begin = Instant::now();
+    let mut frames = Vec::new();
+    let (mut first, mut listed) = (None, None);
+    while begin.elapsed() < Duration::from_secs(60) && (first.is_none() || listed.is_none()) {
+        let at = Instant::now();
+        h.step();
+        frames.push(at.elapsed());
+        if first.is_none() && pictures(&h) > 0 {
+            first = Some(begin.elapsed());
+        }
+        if listed.is_none() && h.app.session.catalog.photos().count() >= count && h.app.session.activity.list().is_empty() {
+            listed = Some(begin.elapsed());
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    frames.sort();
+    let of = |frames: &[Duration], part: usize| ms(frames[(frames.len() - 1) * part / 100]);
+    println!("{count} photos: first picture after {}, all listed after {}", ms(first.unwrap()), ms(listed.unwrap()));
+    println!("frames while listing: {}, half under {}, 95 % under {}, longest {}", frames.len(), of(&frames, 50), of(&frames, 95), of(&frames, 100));
+
+    let still: Vec<Duration> = (0..50).map(|_| (Instant::now(), h.step()).0.elapsed()).collect();
+    println!("a frame when all is done: {}", ms(still.iter().sum::<Duration>() / 50));
+
+    // one photo to the next, as when culling: its picture is here already
+    let first = h.app.session.visible()[0];
+    h.app.run("library.select", json!({"ids": [first.0]})).unwrap();
+    h.app.run("view.detail", json!({})).unwrap();
+    let shown = |h: &Headless| h.app.session.active().is_some_and(|id| h.app.renderer.textures.get(&Slot::Main).is_some_and(|t| t.photo == id));
+    assert!(h.step_until(Duration::from_secs(30), shown));
+    h.step_until(Duration::from_secs(10), |h| !h.busy());
+    let mut next = Vec::new();
+    for _ in 0..20 {
+        let at = Instant::now();
+        h.app.run("library.next", json!({})).unwrap();
+        assert!(h.step_until(Duration::from_secs(30), shown));
+        next.push(at.elapsed());
+        h.step_until(Duration::from_secs(10), |h| !h.busy());
+    }
+    next.sort();
+    println!("the next photo: half within {}, longest {}", of(&next, 50), of(&next, 100));
+    let at = Instant::now();
+    h.app.run("photo.rate", json!({"rating": 4})).unwrap();
+    h.step();
+    println!("a rating, with the frame that shows it: {}", ms(at.elapsed()));
+}
