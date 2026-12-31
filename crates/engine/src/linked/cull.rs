@@ -6,9 +6,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use lightcraft_catalog::PhotoId;
+use serde_json::{Value, json};
 
-use crate::Session;
 use crate::media::{SourceLevel, SourceRef, content_key};
+use crate::{EngineError, Result, Session};
 
 /// What culling measures of a picture (`lightcraft_pipeline::cull`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -68,6 +69,24 @@ impl Session {
     pub fn keep_linked_scores(&mut self, found: Vec<(String, Score)>) {
         self.signatures.extend(found.iter().map(|(key, score)| (key.clone(), score.signature)));
         self.linked.scores.extend(found);
+    }
+
+    /// `library.findSimilar {id, ids, similarity?, filter?}` among the photos `ids`, which have been measured: the
+    /// ordinary command would go on to read the rest of the library.
+    pub fn similar_linked(&mut self, p: &Value) -> Result<Value> {
+        let look = |s: &Session, id: PhotoId| s.catalog.photo(id).and_then(|p| s.signatures.get(&content_key(p))).copied();
+        let one = self.targets(&json!({"id": p["id"]}))?.first().and_then(|id| look(self, *id));
+        let one = one.ok_or_else(|| EngineError::Other("the photo's picture can't be read".into()))?;
+        let min = p["similarity"].as_f64().unwrap_or(0.8) as f32;
+        let like = |id: PhotoId| Some((id, lightcraft_pipeline::cull::similarity(&one, &look(self, id)?).clamp(0.0, 1.0)));
+        let mut hits: Vec<(PhotoId, f32)> = self.targets(&json!({"ids": p["ids"]}))?.into_iter().filter_map(like).filter(|h| h.1 >= min).collect();
+        hits.sort_by(|a, b| b.1.total_cmp(&a.1));
+        if p["filter"].as_bool().unwrap_or(true) {
+            self.shelved_filter = None;
+            self.filter.only = hits.iter().map(|h| h.0).collect();
+            self.filter.only_none = hits.is_empty();
+        }
+        Ok(json!({"photos": hits.iter().map(|(id, like)| json!({"id": id.0, "similarity": (like * 1000.0).round() / 1000.0})).collect::<Vec<_>>()}))
     }
 }
 

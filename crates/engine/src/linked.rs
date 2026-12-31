@@ -55,6 +55,15 @@ pub(crate) use status::status;
 
 use crate::{EngineError, Session};
 
+/// The name of the time zone in which [`crate::import::local_civil`] gives dates; empty when it has none.
+fn zone_name() -> String {
+    #[cfg(not(target_arch = "wasm32"))]
+    let name = jiff::tz::TimeZone::system().iana_name().unwrap_or_default().to_owned();
+    #[cfg(target_arch = "wasm32")]
+    let name = String::new();
+    name
+}
+
 /// How a linked library's folder name starts; the provider's name follows. A library is linked by
 /// this or by its [`STATE_FILE`], so that losing either doesn't turn it into an ordinary library.
 const PREFIX: &str = "Linked Library - ";

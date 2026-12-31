@@ -1905,7 +1905,8 @@ fn context_menu_stack_and_edits(app: &mut LightcraftApp, ui: &mut egui::Ui, id: 
 fn context_menu_locate_and_export(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
     // the original moved or its drive is gone: point the photo at the file again
     // (a cached answer, checked off the UI thread)
-    let missing = app.session.catalog.photo(id).is_some_and(|p| crate::thumb::offline_original(app, p).is_some());
+    let missing = matches!(&app.session.catalog.photo(id).map(|p| p.source.clone()), Some(lightcraft_catalog::Source::File { path }) if app.session.media.availability.is_offline(path));
+    let missing = missing && !crate::linked_library::is_open(app);
     if missing && Row::new(crate::i18n::tr("Locate Missing File…")).show(ui) {
         let _ = app.run("photo.locate", json!({}));
     }
@@ -1968,20 +1969,17 @@ pub(crate) fn preset_export_done(app: &mut LightcraftApp, ctx: &egui::Context, r
     }
 }
 
-/// Run a command of the photo menu, and say why when it is refused.
-fn said(app: &mut LightcraftApp, ui: &egui::Ui, id: &str) {
-    if let Err(e) = app.run(id, json!({})) {
-        app.toast_error(ui.ctx(), e);
-    }
-}
-
 fn context_menu_delete(app: &mut LightcraftApp, ui: &mut egui::Ui) {
+    if crate::menubar::selection_deleted(app) && crate::linked_library::is_open(app) {
+        Row::new(&crate::linked_library::recover_note(app)).enabled(false).show(ui);
+        return;
+    }
     if crate::menubar::selection_deleted(app) {
         if Row::new(crate::i18n::tr("Restore")).show(ui) {
-            said(app, ui, "photo.restore");
+            let _ = app.run("photo.restore", json!({}));
         }
         if Row::new(crate::i18n::tr("Delete Permanently")).show(ui) {
-            said(app, ui, "photo.deletePermanently");
+            let _ = app.run("photo.deletePermanently", json!({}));
         }
     } else if Row::new(crate::i18n::tr("Delete Photo")).named("button:contextDeletePhoto").show(ui) {
         let _ = crate::menubar::run_item(app, "photo.delete", json!({}));

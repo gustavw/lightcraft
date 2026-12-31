@@ -30,6 +30,9 @@ pub fn delete_in_album(app: &mut LightcraftApp, ctx: &egui::Context) -> bool {
 /// of deleting; true when it did (the dialog's OK runs `photo.delete`). The dialog counts the
 /// selected photos that are not in Recently Deleted already, the ones that move.
 pub fn confirm_delete(app: &mut LightcraftApp) -> bool {
+    if crate::linked_library::is_open(app) {
+        return false; // the command itself asks, always
+    }
     if !app.ui.settings.confirm_delete {
         return false;
     }

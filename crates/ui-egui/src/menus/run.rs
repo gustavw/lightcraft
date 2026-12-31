@@ -587,6 +587,9 @@ fn theme_command(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
 
 /// Handle UI commands; `None` means "not a UI command — send it to the engine".
 pub fn run_ui_command(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value, String>> {
+    if let Some(done) = crate::linked_library::run(app, id, p) {
+        return Some(done);
+    }
     if matches!(id, "ui.dock" | "ui.dock.reset") {
         return Some(crate::docking::command(app, id == "ui.dock.reset", p));
     }
@@ -611,13 +614,9 @@ pub fn run_ui_command(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Re
         // the files are read in the background (a raw's decode takes a second or more)
         return crate::reload::command(app, p);
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    if let Some(started) = crate::linked_cull::run(app, id, p) {
-        return Some(started);
-    }
-    if crate::find_similar::is_one(id) {
+    if id == "library.findSimilar" {
         // the photos are read in the background (the first search reads the whole library)
-        return Some(crate::find_similar::command(app, id, p));
+        return Some(crate::find_similar::command(app, p));
     }
     // the rating and color-label keys are commands of their own: they run what the Photo menu's rows run
     if let Some((command, mut params)) = crate::shortcuts::culling_command(id) {
@@ -1196,9 +1195,6 @@ fn ui_commands_3(app: &mut LightcraftApp, ctx: &egui::Context, id: &str, p: &Val
 
 /// Part 4 of 12 of the UI commands; `None` means the id is not one of this part's.
 fn ui_commands_4(app: &mut LightcraftApp, _ctx: &egui::Context, id: &str, p: &Value) -> Option<Result<Value, String>> {
-    if let Some(done) = crate::linked_library::run(app, id, p) {
-        return Some(done);
-    }
     let r: Result<Value, String> = match id {
         "app.settings" => {
             let tab = p.get("tab").and_then(Value::as_str).unwrap_or("general");

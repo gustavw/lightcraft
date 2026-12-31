@@ -179,7 +179,7 @@ impl Session {
         // Hidden by their owner, and there perhaps behind a password: nothing of them is kept here.
         let (hidden, shown): (Vec<_>, Vec<_>) = batch.assets.into_iter().partition(|a| a.hidden);
         let mut state = self.linked_state().into_owned();
-        let zone = crate::import::zone_name();
+        let zone = super::zone_name();
         let waiting = self.linked.outbox.assets();
         for asset in shown.iter().filter(|a| !waiting.contains(a.id.as_str())) {
             if let Some(open) = state.open.get_mut(&asset.id) {

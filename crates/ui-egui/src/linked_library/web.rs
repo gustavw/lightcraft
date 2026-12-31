@@ -11,7 +11,10 @@ const NONE: &str = "linked libraries are not available in the browser";
 #[derive(Default)]
 pub struct State;
 
-pub fn run(_: &mut LightcraftApp, id: &str, _: &Value) -> Option<Result<Value, String>> {
+pub fn run(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value, String>> {
+    if id == crate::find_similar::DUPLICATES {
+        return Some(crate::find_similar::duplicates(app, p));
+    }
     id.starts_with("linkedLibrary.").then(|| Err(NONE.into()))
 }
 pub fn tick(_: &mut LightcraftApp, _: &egui::Context) {}

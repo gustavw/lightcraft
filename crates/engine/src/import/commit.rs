@@ -1364,15 +1364,6 @@ fn system_zone() -> jiff::tz::TimeZone {
     jiff::tz::TimeZone::system()
 }
 
-/// The name of the zone [`local_civil`] reads dates in; empty when it has none.
-pub fn zone_name() -> String {
-    #[cfg(not(target_arch = "wasm32"))]
-    let name = system_zone().iana_name().unwrap_or_default().to_owned();
-    #[cfg(target_arch = "wasm32")]
-    let name = String::new();
-    name
-}
-
 /// [`local_civil`] in a given zone. `jiff::TimeZone::system` falls back to a zone that behaves
 /// like UTC when the host has none to read, and an instant outside the range it can represent
 /// (far outside the range of a file date) keeps its UTC reading rather than failing an import.

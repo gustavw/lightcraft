@@ -93,7 +93,7 @@ fn album_tree(app: &mut LightcraftApp, ui: &egui::Ui, reveal: Option<u64>) -> Ar
         if let Some(m) = meta.get(&row.key)
             && crate::linked_library::read_only_album(app, m.album.id)
         {
-            (row.icon, row.tip) = (Some("lock"), Some(read_only_note(app)));
+            (row.icon, row.tip) = (Some("lock"), Some(crate::linked_library::album_note(app)));
         }
     }
     // Revealing a newly created album may have opened its ancestors.
@@ -169,9 +169,10 @@ pub(crate) fn albums_rows(app: &mut LightcraftApp, ui: &mut egui::Ui, reveal: Op
             set_tree_open(ui, open_id, true);
         }
         if crate::linked_library::read_only_album(app, m.album.id) {
-            let why = read_only_note(app);
-            refuse_photos(app, ui, row.rect, crate::i18n::tr("Can't add to this album"), &why);
-        } else if m.album.folder {
+            refuse_photos(app, ui, row.rect, crate::i18n::tr("Can't add to this album"), &crate::linked_library::album_note(app));
+            continue;
+        }
+        if m.album.folder {
             refuse_photos(
                 app,
                 ui,
@@ -323,15 +324,10 @@ pub(super) fn is_within(app: &LightcraftApp, id: AlbumId, ancestor: AlbumId) -> 
     false
 }
 
-/// What a row says of an album that only another program changes.
-fn read_only_note(app: &LightcraftApp) -> String {
-    crate::i18n::tr_format!("Read-only: {name} decides what is in it", name = crate::linked_library::name(app))
-}
-
 /// The context menu of an album or folder row.
 fn folder_menu(app: &mut LightcraftApp, ui: &mut egui::Ui, a: &AlbumInfo) {
     if crate::linked_library::read_only_album(app, a.id) {
-        entry("album", &read_only_note(app)).enabled(false).show(ui);
+        entry("album", &crate::linked_library::album_note(app)).enabled(false).show(ui);
         return;
     }
     if a.folder {

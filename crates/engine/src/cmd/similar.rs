@@ -8,11 +8,10 @@
 //! A search keeps no decoded source and learns nothing from one: it only looks, and in a large library
 //! it would push out of memory what the grid and the loupe are showing.
 
-use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use lightcraft_catalog::{Photo, PhotoId};
+use lightcraft_catalog::PhotoId;
 use serde_json::{Value, json};
 
 use super::bad;
@@ -20,9 +19,7 @@ use crate::media::{SourceLevel, SourceRef, content_key};
 use crate::{Result, Session};
 
 mod duplicates;
-
-pub(super) use duplicates::run_duplicates;
-pub use duplicates::{Duplicates, Groups, duplicates_wanted, group, plan_duplicates, show_duplicates};
+pub use duplicates::{Duplicates, Groups, duplicates_wanted, group, plan_duplicates, run_duplicates, show_duplicates};
 
 const C: &str = "library.findSimilar";
 
@@ -42,8 +39,6 @@ pub fn no_search_running(s: &Session) -> std::result::Result<(), String> {
 #[derive(Debug)]
 pub struct Search {
     id: PhotoId,
-    /// Compared with these only; `None`: the whole library.
-    among: Option<HashSet<PhotoId>>,
     min: f32,
     filter: bool,
 }
@@ -82,27 +77,12 @@ pub fn plan(s: &mut Session, p: &Value) -> Result<(Search, Reads)> {
     let my_key = content_key(photo);
     let me =
         (!s.signatures.contains_key(&my_key)).then(|| Content { sources: vec![s.media.source_ref(photo, SourceLevel::Thumb)], key: my_key.clone() });
-    let among = match p.get("ids") {
-        None | Some(Value::Null) => None,
-        Some(ids) => Some(s.targets(&json!({"ids": ids}))?.into_iter().collect::<HashSet<_>>()),
-    };
-    let photos = s.catalog.photos().filter(|q| compared(q, among.as_ref())).cloned().collect::<Vec<_>>();
-    // (the searched photo's content is known by the time these are read, or the search has ended)
-    let rest = contents(s, &photos, Some(&my_key));
-    Ok((Search { id, among, min, filter }, Reads { me, rest }))
-}
-
-fn compared(photo: &Photo, among: Option<&HashSet<PhotoId>>) -> bool {
-    among.map_or(photo.in_library(), |ids| ids.contains(&photo.id) && !photo.deleted)
-}
-
-/// What has to be read of `photos`, once for each content not known yet. `but`: a content that is read anyway.
-fn contents(s: &mut Session, photos: &[std::sync::Arc<Photo>], but: Option<&str>) -> Vec<Content> {
     let mut rest: Vec<Content> = Vec::new();
     let mut at = std::collections::HashMap::new();
-    for q in photos {
+    for q in s.catalog.photos().filter(|q| q.in_library()) {
         let key = content_key(q);
-        if Some(key.as_str()) == but || s.signatures.contains_key(&key) {
+        // (the searched photo's content is known by the time these are read, or the search has ended)
+        if key == my_key || s.signatures.contains_key(&key) {
             continue;
         }
         let source = s.media.source_ref(q, SourceLevel::Thumb);
@@ -114,7 +94,7 @@ fn contents(s: &mut Session, photos: &[std::sync::Arc<Photo>], but: Option<&str>
             }
         }
     }
-    rest
+    Ok((Search { id, min, filter }, Reads { me, rest }))
 }
 
 /// `content`'s signature, or `None` when none of its photos can be read or `cancel` is set first. A
@@ -187,7 +167,7 @@ pub fn apply(s: &mut Session, search: &Search) -> Result<Value> {
     let known = s.catalog.photo(search.id).and_then(|photo| s.signatures.get(&content_key(photo)));
     let me = *known.ok_or_else(|| bad(C, "can't read the photo"))?;
     let mut hits: Vec<(PhotoId, f32)> = Vec::new();
-    for q in s.catalog.photos().filter(|q| compared(q, search.among.as_ref())) {
+    for q in s.catalog.photos().filter(|q| q.in_library()) {
         if let Some(v) = s.signatures.get(&content_key(q)) {
             let sim = lightcraft_pipeline::cull::similarity(&me, v);
             if sim >= search.min {
@@ -197,16 +177,12 @@ pub fn apply(s: &mut Session, search: &Search) -> Result<Value> {
     }
     hits.sort_by(|a, b| b.1.total_cmp(&a.1));
     if search.filter {
-        show_only(s, hits.iter().map(|h| h.0).collect());
+        s.shelved_filter = None;
+        s.filter.only = hits.iter().map(|h| h.0).collect();
+        // an empty `only` means "no constraint": no hits is its own state that shows no photos
+        s.filter.only_none = s.filter.only.is_empty();
     }
     Ok(json!({"photos": hits.iter().map(|(i, v)| json!({"id": i.0, "similarity": (v * 1000.0).round() / 1000.0})).collect::<Vec<_>>()}))
-}
-
-fn show_only(s: &mut Session, photos: Vec<PhotoId>) {
-    s.shelved_filter = None;
-    s.filter.only = photos;
-    // an empty `only` means "no constraint": no hits is its own state that shows no photos
-    s.filter.only_none = s.filter.only.is_empty();
 }
 
 /// Find Similar: photos that look like `id` (signatures from thumbnail-level sources, cached by
@@ -230,9 +206,9 @@ mod tests {
 
     /// Reads per file, the files that can't be read and the file whose decoder panics.
     #[derive(Default)]
-    pub(super) struct Files {
+    struct Files {
         reads: Mutex<HashMap<String, usize>>,
-        pub(super) unreadable: Mutex<Vec<String>>,
+        unreadable: Mutex<Vec<String>>,
         panics: Mutex<Option<String>>,
         /// Set once this many reads have started.
         cancel_after: Option<(usize, Arc<AtomicBool>)>,
@@ -249,7 +225,7 @@ mod tests {
 
     /// A session of photos `/p/<name>.jpg`, each with its content hash when it has one. Odd numbers
     /// in a name mean a picture that gets brighter to the right, others one that does downwards.
-    pub(super) fn session(photos: &[(&str, Option<&str>)], files: Files) -> (Session, Arc<Files>) {
+    fn session(photos: &[(&str, Option<&str>)], files: Files) -> (Session, Arc<Files>) {
         let files = Arc::new(files);
         let mut s = Session::new();
         for (i, (name, hash)) in photos.iter().enumerate() {
@@ -422,13 +398,5 @@ mod tests {
         });
         assert_eq!(top.load(Ordering::SeqCst), 4);
         assert_eq!(found.len(), 3);
-    }
-
-    #[test]
-    fn similar_photos_are_searched_among_those_named() {
-        let (mut s, files) = session(&[("a1", None), ("b3", None), ("c5", None)], Files::default());
-        let r = s.execute("library.findSimilar", &json!({"id": 1, "ids": [1, 2]})).unwrap();
-        assert_eq!(r["photos"].as_array().unwrap().len(), 2);
-        assert_eq!(files.reads_of("/p/c5.jpg"), 0);
     }
 }

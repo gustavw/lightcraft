@@ -27,7 +27,7 @@ Made by `cargo xtask model --write`. Do not edit it by hand.
 | window | What is open | `crates/ui-egui/src/linked_library.rs`<br>`crates/ui-egui/src/linked_library/open.rs` |
 | window | Pictures | `crates/ui-egui/src/linked_library/pictures.rs` |
 | window | Questions | `crates/ui-egui/src/linked_library/question.rs` |
-| window | Offered or refused | `crates/ui-egui/src/linked_library/rules.rs` |
+| window | Offered or refused | `crates/ui-egui/src/linked_library/fields.rs`<br>`crates/ui-egui/src/linked_library/rules.rs` |
 
 ## Decisions
 

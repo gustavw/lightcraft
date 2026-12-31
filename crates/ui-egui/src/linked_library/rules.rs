@@ -38,6 +38,19 @@ pub(super) fn shared_selected(app: &LightcraftApp) -> bool {
     app.session.selected().iter().chain(&app.session.active()).any(|id| app.session.catalog.photo(*id).is_some_and(|p| p.local))
 }
 
+/// What is said of an album that only the provider changes.
+pub fn album_note(app: &LightcraftApp) -> String {
+    crate::i18n::tr_format!("Read-only: {name} decides what is in it", name = name(app))
+}
+
+/// What to do with photos that were deleted.
+pub fn recover_note(app: &LightcraftApp) -> String {
+    crate::i18n::tr_format!(
+        "Use Recently Deleted in {name} to recover photos or delete them for good. A recovered photo comes back here too.",
+        name = name(app)
+    )
+}
+
 /// What the Info panel says of the fields of the selected photos.
 pub fn fields_note(app: &LightcraftApp) -> String {
     if view_only(app) {
@@ -176,10 +189,7 @@ pub fn check(app: &LightcraftApp, id: &str) -> Result<(), String> {
         return Err(crate::i18n::tr("Choose Photo > Develop Original first: what is shown is a finished picture").into());
     }
     if matches!(id, "photo.restore" | "photo.deletePermanently") {
-        return Err(crate::i18n::tr_format!(
-            "Use Recently Deleted in {name} to recover photos or delete them for good. A recovered photo comes back here too.",
-            name = name(app)
-        ));
+        return Err(recover_note(app));
     }
     Err(crate::i18n::tr_format!("Not available for photos in {name} yet. Nothing was changed.", name = name(app)))
 }

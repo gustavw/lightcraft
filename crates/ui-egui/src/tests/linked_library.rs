@@ -439,8 +439,8 @@ fn photos_are_deleted_only_when_a_person_says_yes() {
     let left = |photos: &Shared| photos.edit(|l| l.items.len());
     let ids = select(&mut h, &["a.jpg", "b.RW2"]);
     // whichever way it is asked for, and also when the setting is not to ask
-    h.app.ui.settings.confirm_delete = false;
     for way in 0..3 {
+        h.app.ui.settings.confirm_delete = way == 1;
         match way {
             0 => drop(h.app.run("photo.delete", json!({"ids": ids, "confirmed": true})).unwrap()),
             1 => drop(crate::menubar::run_item(&mut h.app, "photo.delete", json!({})).unwrap()),
@@ -627,6 +627,11 @@ fn culling_has_the_missing_pictures_made_and_scores_every_photo() {
 
     h.app.run("library.clearFilter", json!({})).unwrap();
     h.app.run("library.findDuplicates", json!({"ids": ids[..3], "similarity": 0.8})).unwrap();
+    assert!(h.step_until(WAIT, |h| h.app.session.filter.only.len() == 2), "{:?}", h.app.ui.toast);
+
+    // among those named, and the rest of the library is not read for it
+    h.app.run("library.clearFilter", json!({})).unwrap();
+    h.app.run("library.findSimilar", json!({"id": ids[0], "ids": ids[1..3], "similarity": 0.8})).unwrap();
     assert!(h.step_until(WAIT, |h| h.app.session.filter.only.len() == 2), "{:?}", h.app.ui.toast);
 
     // stopped, it changes nothing

@@ -153,13 +153,17 @@ fn measure(app: &mut LightcraftApp, waiting: Waiting) -> Result<(), String> {
         }
         if command == "library.findDuplicates" {
             // all is known now, but comparing takes a while too
-            if let Err(e) = crate::find_similar::command(app, command, &params) {
+            if let Err(e) = crate::find_similar::duplicates(app, &params) {
                 app.toast_error(ctx, e);
             }
             return;
         }
         // (the session's own: the window's would begin again)
-        match app.session.execute(command, &params) {
+        let ran = match command {
+            "library.findSimilar" => app.session.execute_fn(command, |s| s.similar_linked(&params)),
+            _ => app.session.execute(command, &params),
+        };
+        match ran {
             Ok(answer) => told(app, ctx, command, &answer),
             Err(e) => app.toast_error(ctx, e.to_string()),
         }
@@ -176,7 +180,8 @@ fn told(app: &mut LightcraftApp, ctx: &egui::Context, command: &str, answer: &Va
         }
         _ => {
             app.ui.view = app.ui.grid();
-            (crate::find_similar::similar_text(count("photos")), 0)
+            let n = count("photos");
+            (crate::i18n::tr_format!("{n} similar photo{} · View → Clear Filters to see all", if n == 1 { "" } else { "s" }, n = n), 0)
         }
     };
     if unread > 0 {

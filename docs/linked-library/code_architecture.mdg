@@ -97,5 +97,6 @@ general.VerticalContainer(code_win_pictures, "Pictures"):
 general.VerticalContainer(code_win_question, "Questions"):
     general.RoundedRectangle(window_linked_library_question, "question.rs")
 general.VerticalContainer(code_win_rules, "Offered or refused"):
+    general.RoundedRectangle(window_linked_library_fields, "fields.rs")
     general.RoundedRectangle(window_linked_library_rules, "rules.rs")
 

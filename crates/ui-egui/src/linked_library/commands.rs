@@ -16,7 +16,7 @@ use super::rules::keeps_edits;
 use super::{CLEAR, CLOSE, DELETE, DEVELOP, EARLIER, FAVOURITE, FETCH, OPEN, PUT_BACK, Question, REJECTED, REVERT, SAVE, is_open, name};
 use crate::LightcraftApp;
 
-/// Run one of this module's commands; `None`: it isn't one.
+/// Run a command of a linked library, or one that is another there than in an ordinary library; `None`: it isn't one.
 pub fn run(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value, String>> {
     Some(match id {
         OPEN => open(app, p),
@@ -30,6 +30,8 @@ pub fn run(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value,
         EARLIER => earlier(app),
         REJECTED => review_rejected(app),
         DELETE if is_open(app) => delete(app, p),
+        _ if is_open(app) => return crate::linked_cull::run(app, id, p),
+        crate::find_similar::DUPLICATES => crate::find_similar::duplicates(app, p),
         _ => return None,
     })
 }

@@ -545,9 +545,16 @@ fn on_worker(app: &mut LightcraftApp, ctx: &egui::Context, id: &str, params: &Va
             }
         }
     }
-    if crate::find_similar::is_one(id) && !crate::linked_library::is_open(app) {
+    if crate::linked_library::is_open(app) {
+        return None; // (its pictures come from the provider first)
+    }
+    if id == crate::find_similar::DUPLICATES {
+        ctx.request_repaint();
+        return Some(crate::find_similar::ask_duplicates(app, params, req.reply.clone()));
+    }
+    if id == "library.findSimilar" {
         // reads every photo: on a worker thread, answered when it is done
-        let started = crate::find_similar::ask(app, id, params, req.reply.clone());
+        let started = crate::find_similar::ask(app, params, req.reply.clone());
         ctx.request_repaint();
         return Some(started);
     }

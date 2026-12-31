@@ -10,6 +10,7 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod commands;
+mod fields;
 #[cfg(not(target_arch = "wasm32"))]
 mod follow;
 #[cfg(not(target_arch = "wasm32"))]
@@ -25,6 +26,7 @@ use lightcraft_engine::linked::journal::PUT_BACK;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use commands::run;
+pub use fields::{info_notes, shown_only};
 #[cfg(not(target_arch = "wasm32"))]
 pub use follow::{State, tick};
 #[cfg(not(target_arch = "wasm32"))]
@@ -32,7 +34,7 @@ pub use open::{is_open, name, providers, read_only_album};
 #[cfg(not(target_arch = "wasm32"))]
 pub use pictures::{only_in_cloud, original_note, waits_for_picture};
 pub use question::Question;
-pub use rules::{changed_text, check, fields_note, for_a_person, may_leave, offers, read_only, sending, view_only};
+pub use rules::{album_note, changed_text, check, fields_note, for_a_person, may_leave, offers, read_only, recover_note, sending, view_only};
 #[cfg(target_arch = "wasm32")]
 pub use web::{State, is_open, name, only_in_cloud, original_note, providers, read_only_album, run, tick, waits_for_picture};
 

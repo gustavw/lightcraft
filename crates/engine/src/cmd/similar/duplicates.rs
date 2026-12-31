@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use lightcraft_catalog::{Photo, PhotoId};
 use serde_json::{Value, json};
 
-use super::{Reads, Signature, bad, content_key, contents, keep, measure, show_only};
+use super::{Content, Reads, Signature, SourceLevel, bad, content_key, keep, measure};
 use crate::{Result, Session};
 
 /// A search for likely duplicates.
@@ -54,7 +54,28 @@ pub fn duplicates_wanted(p: &Value, count: usize) -> Result<f32> {
     }
 }
 
-/// [`plan`] for `library.findDuplicates`.
+/// What has to be read of `photos`, once for each content not known yet.
+fn contents(s: &mut Session, photos: &[Arc<Photo>]) -> Vec<Content> {
+    let mut rest: Vec<Content> = Vec::new();
+    let mut at: HashMap<String, usize> = HashMap::new();
+    for photo in photos {
+        let key = content_key(photo);
+        if s.signatures.contains_key(&key) {
+            continue;
+        }
+        let source = s.media.source_ref(photo, SourceLevel::Thumb);
+        match at.get(&key).and_then(|i| rest.get_mut(*i)) {
+            Some(content) => content.sources.push(source),
+            None => {
+                at.insert(key.clone(), rest.len());
+                rest.push(Content { key, sources: vec![source] });
+            }
+        }
+    }
+    rest
+}
+
+/// [`super::plan`] for `library.findDuplicates`.
 pub fn plan_duplicates(s: &mut Session, p: &Value) -> Result<(Duplicates, Reads)> {
     let filter = p.get("filter").and_then(Value::as_bool).unwrap_or(true);
     let asked = if p.get("ids").is_some() || s.selection.ids.len() > 1 { s.targets(p)? } else { s.visible_cloned() };
@@ -62,7 +83,7 @@ pub fn plan_duplicates(s: &mut Session, p: &Value) -> Result<(Duplicates, Reads)
     let photos = asked.iter().filter_map(|id| s.catalog.photo(*id)).filter(|p| !p.deleted && !p.is_video() && seen.insert(p.id));
     let photos: Vec<_> = photos.cloned().collect();
     let min = duplicates_wanted(p, photos.len())?;
-    let rest = contents(s, &photos, None);
+    let rest = contents(s, &photos);
     let shot = |p: &Arc<Photo>| Shot {
         id: p.id,
         of: p.copy_of.unwrap_or(p.id),
@@ -119,7 +140,10 @@ pub fn show_duplicates(s: &mut Session, search: &Duplicates, found: Groups) -> R
     groups.iter_mut().for_each(|g| g.retain(|id| s.catalog.photo(*id).is_some_and(|p| !p.deleted)));
     groups.retain(|g| g.len() > 1);
     if search.filter {
-        show_only(s, groups.iter().flatten().copied().collect());
+        s.shelved_filter = None;
+        s.filter.only = groups.iter().flatten().copied().collect();
+        // (an empty `only` would mean "no constraint")
+        s.filter.only_none = s.filter.only.is_empty();
     }
     let ids = |g: &Vec<PhotoId>| g.iter().map(|id| id.0).collect::<Vec<_>>();
     Ok(json!({"groups": groups.iter().map(ids).collect::<Vec<_>>(), "unread": unread}))
@@ -136,14 +160,33 @@ pub fn run_duplicates(s: &mut Session, p: &Value) -> Result<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{Files, session};
+    use lightcraft_catalog::{Op, Source};
+    use lightcraft_raster::Rgb32f;
+
     use super::*;
-    use lightcraft_catalog::Op;
+
+    /// Photos `/p/<name>.jpg`: odd numbers get brighter to the right, the others downwards, and `e7` can't be read.
+    fn session(names: &[&str]) -> Session {
+        let mut s = Session::new();
+        for (i, name) in names.iter().enumerate() {
+            let source = Source::File { path: format!("/p/{name}.jpg") };
+            let p = Photo::new(PhotoId(i as u64 + 1), source, &format!("{name}.jpg"), "JPEG", 64, 64, "2026-01-01T00:00:00");
+            s.catalog.apply(Op::AddPhoto { photo: Box::new(p) }).unwrap();
+        }
+        s.media.file_loader = Some(Arc::new(|path: &str, _, _| {
+            if path.contains("e7") {
+                return Err("gone".into());
+            }
+            let across = path.bytes().filter(u8::is_ascii_digit).any(|b| b % 2 == 1);
+            let image = Rgb32f::from_fn(64, 64, |x, y| [if across { x } else { y } as f32 / 64.0; 3]);
+            Ok((image, Default::default()))
+        }));
+        s
+    }
 
     #[test]
     fn likely_duplicates_are_grouped_whenever_they_were_taken_and_nothing_is_marked() {
-        let (mut s, files) = session(&[("a1", None), ("b2", None), ("c3", None), ("d5", None), ("e7", None)], Files::default());
-        *files.unreadable.lock().unwrap() = vec!["/p/e7.jpg".into()];
+        let mut s = session(&["a1", "b2", "c3", "d5", "e7"]);
         let op = |id, captured: &str| Op::SetCaptured { id: PhotoId(id), captured: Some(captured.into()) };
         s.catalog.apply(op(3, "2020-05-01T12:00:00")).unwrap();
         // the same look in other proportions is another picture

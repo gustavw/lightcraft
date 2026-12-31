@@ -11,6 +11,8 @@
 use egui::{Align2, Painter, Rect, Sense, Stroke, pos2, vec2};
 use lightcraft_catalog::{Flag, Photo, PhotoId, StackId};
 
+mod cloud;
+
 use crate::{
     LightcraftApp,
     icons::{Icon, paint},
@@ -522,12 +524,9 @@ pub(crate) fn overlay(app: &mut LightcraftApp, ui: &mut egui::Ui, th: &Thumb) ->
     if th.failure.is_none()
         && let Some(smart) = offline_original(app, photo)
     {
-        let tip = format!("{}\n{}", offline_headline(smart), crate::i18n::tr("Right-click → Locate Missing File… to find it again."));
-        hard.extend(offline_mark(ui, th, &t, (Icon::Warning, t.photo_caution, &tip), copy, stack_rect));
-    } else if crate::linked_library::only_in_cloud(app, photo) {
-        let look = (Icon::Cloud, t.photo_text, crate::i18n::tr(crate::linked_library::IN_CLOUD));
-        hard.extend(offline_mark(ui, th, &t, look, copy, stack_rect));
+        hard.extend(offline_mark(ui, th, &t, smart, copy, stack_rect));
     }
+    hard.extend(cloud::mark(app, ui, th, &t, copy, stack_rect));
     if let Some(why) = &photo.preview_only {
         preview_pill(ui, th, &t, why, stack_rect, &hard, bar.as_slice());
     }
@@ -567,7 +566,8 @@ fn failure_mark(app: &LightcraftApp, ui: &mut egui::Ui, th: &Thumb, t: &Tokens, 
     paint(&clipped(ui, th), icon, mark, t.text);
     let target = icon.expand(4.0).intersect(th.rect);
     register(ui, th.surface.widget(Mark::Failed, id), target);
-    let offline = offline_original(app, th.photo).is_some();
+    let offline = matches!(&th.photo.source, lightcraft_catalog::Source::File { path } if app.session.media.availability.is_offline(path));
+    let offline = offline && !crate::linked_library::is_open(app);
     let text = failure_text(th.surface, offline, error);
     let resp = ui.interact(target, egui::Id::unique((th.surface, "thumb-failed", id.0)), Sense::hover()).on_hover_text(&text);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text.replace('\n', ": ")));
@@ -610,25 +610,19 @@ fn offline_mark_rect(tile: Rect, m: &Metrics, copy: Option<Rect>, stack: Option<
         .find(|r| tile.contains_rect(*r) && !stack.is_some_and(|s| s.expand(2.0).intersects(*r)) && !copy.is_some_and(|c| c.intersects(*r)))
 }
 
-fn offline_mark(
-    ui: &mut egui::Ui,
-    th: &Thumb,
-    t: &Tokens,
-    (sign, ink, tip): (Icon, egui::Color32, &str),
-    copy: Option<Rect>,
-    stack: Option<Rect>,
-) -> Option<Rect> {
+fn offline_mark(ui: &mut egui::Ui, th: &Thumb, t: &Tokens, smart: bool, copy: Option<Rect>, stack: Option<Rect>) -> Option<Rect> {
     let m = th.surface.metrics();
     let side = m.badge;
     let br = offline_mark_rect(th.rect, &m, copy, stack)?;
     let p = clipped(ui, th);
     p.rect_filled(br, side / 2.0, t.shade(165));
     let icon = side * 0.62;
-    paint(&p, Rect::from_center_size(br.center(), vec2(icon, icon)), sign, ink);
+    paint(&p, Rect::from_center_size(br.center(), vec2(icon, icon)), Icon::Warning, t.photo_caution);
     let id = th.photo.id;
     register(ui, th.surface.widget(Mark::Offline, id), br);
+    let tip = format!("{}\n{}", offline_headline(smart), crate::i18n::tr("Right-click → Locate Missing File… to find it again."));
     ui.interact(br, egui::Id::unique((th.surface, "offline-mark", id.0)), Sense::hover())
-        .on_hover_text(tip)
+        .on_hover_text(&tip)
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, tip.replace('\n', ": ")));
     Some(br)
 }

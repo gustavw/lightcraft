@@ -435,7 +435,8 @@ pub fn specs() -> Vec<CommandSpec> {
             } {
                 Ok(bytes) => bytes,
                 // what LightCraft saved is still worth showing when the original is offline or gone
-                Err(e) => return Ok(json!({"catalog": catalog, "exif": [], "xmp": [], "note": crate::linked::unread_note(s, &ph).unwrap_or_else(|| format!("the file can't be read: {e}"))})),
+                Err(_) if let Some(why) = crate::linked::unread_note(s, &ph) => return Ok(json!({"catalog": catalog, "exif": [], "xmp": [], "note": why})),
+                Err(e) => return Ok(json!({"catalog": catalog, "exif": [], "xmp": [], "note": format!("the file can't be read: {e}")})),
             };
             let exif: Vec<Value> = lightcraft_meta::file_tag_rows(&bytes)
                 .into_iter()

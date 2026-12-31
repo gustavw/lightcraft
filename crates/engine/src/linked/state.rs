@@ -54,7 +54,7 @@ impl State {
     /// Note whose photos the library at `dir` shows.
     pub fn note(dir: &Path, info: &Info) -> Result<State> {
         let mut state = State { provider: info.id.clone(), name: info.name.clone(), ..Self::load(dir) };
-        if std::mem::take(&mut state.waiting) || state.zone != crate::import::zone_name() {
+        if std::mem::take(&mut state.waiting) || state.zone != super::zone_name() {
             state.token.clear(); // kept so until the listing is through
         }
         state.save(dir)?;
@@ -63,7 +63,7 @@ impl State {
 
     /// Whether the capture times in the catalog are by the clock of this computer as it is now.
     pub(super) fn times_are_right(&self) -> bool {
-        self.zone == crate::import::zone_name()
+        self.zone == super::zone_name()
     }
 
     pub fn save(&self, dir: &Path) -> Result<()> {
