@@ -84,6 +84,7 @@ general.Text(code_window_title, "<b>window: which file has what</b>")
 
 general.VerticalContainer(code_win_commands, "Commands"):
     general.RoundedRectangle(window_linked_library_commands, "commands.rs")
+    general.RoundedRectangle(window_linked_library_developing, "developing.rs")
     general.RoundedRectangle(window_linked_library_web, "web.rs")
 general.VerticalContainer(code_win_cull, "Culling"):
     general.RoundedRectangle(window_linked_cull, "linked_cull.rs")

@@ -138,7 +138,7 @@ pub const LINKED_ONLY: &str = "this program only shows photos that another progr
 pub const SHARED: &str = "a photo that others share can only be looked at";
 
 /// Why a photo that is only shown can't be developed.
-pub const CLOSED: &str = "choose Photo > Develop Original first: what is shown is a finished picture";
+pub const CLOSED: &str = "its original has to be opened first (linkedLibrary.develop): what is shown is a finished picture";
 
 /// Refuse command `id` when a linked library is open and it has no place there. Called for the
 /// outermost command only: what an allowed command runs is part of it.

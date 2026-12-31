@@ -191,7 +191,7 @@
         <mxCell id="save_photos_name" value="&lt;b&gt;Apple Photos&lt;/b&gt;" style="whiteSpace=wrap;html=1;strokeColor=none;fillColor=none;align=left;" vertex="1" parent="1">
           <mxGeometry x="8.0" y="514.0" width="110.0" height="116.0" as="geometry" />
         </mxCell>
-        <mxCell id="save_1" value="1. Develops, and chooses Save" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFE8C2;strokeColor=none;fontColor=#202124;" vertex="1" parent="1">
+        <mxCell id="save_1" value="1. Develops, and goes to another photo" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFE8C2;strokeColor=none;fontColor=#202124;" vertex="1" parent="1">
           <mxGeometry x="130.0" y="68.0" width="166.0" height="80.0" as="geometry" />
         </mxCell>
         <mxCell id="save_2" value="2. Render the picture from the original" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D7D9E3;strokeColor=none;fontColor=#202124;" vertex="1" parent="1">

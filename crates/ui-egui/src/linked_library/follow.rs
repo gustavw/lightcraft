@@ -42,6 +42,7 @@ pub struct State {
     /// The albums that only the provider changes, as of the last step of a sync.
     pub(super) read_only: HashSet<AlbumId>,
     pub(super) shown: Shown,
+    pub(super) developing: super::developing::Developing,
     /// A culling command that waits for pictures.
     pub(crate) culling: Option<crate::linked_cull::Waiting>,
     /// The rows of [`Question::PutBack`], as they were when it was asked.
@@ -67,6 +68,7 @@ pub fn tick(app: &mut LightcraftApp, ctx: &egui::Context) {
         live.stop();
         live.shown = Shown::default();
         live.culling = None;
+        live.developing = Default::default();
         live.library = Some((library, dir.as_deref().map(name_of)));
         app.session.stop_linked_changes();
         app.linked_library.read_only = app.session.linked_read_only();
@@ -86,6 +88,7 @@ pub fn tick(app: &mut LightcraftApp, ctx: &egui::Context) {
     }
     pictures::retry(app);
     crate::linked_cull::tick(app, ctx);
+    super::developing::tick(app, ctx);
     // a large library arrives in many steps, of which a frame takes only what fits in it
     let begin = Instant::now();
     while begin.elapsed() < IN_A_FRAME {
@@ -201,7 +204,7 @@ fn apply(app: &mut LightcraftApp, ctx: &egui::Context, event: Event) {
         Event::Develop(asset, info, edit) => {
             app.linked_library.shown.fetched(asset.clone());
             match app.session.develop_linked(&asset, &info, edit) {
-                Ok(false) => app.toast(ctx, crate::i18n::tr("Open for developing. Save from the Photo menu")),
+                Ok(false) => app.toast(ctx, crate::i18n::tr("Open for developing. Saved when you leave the photo")),
                 Ok(true) => {
                     let text =
                         crate::i18n::tr_format!("Its edit in {name} was made by another program: you start from the original", name = name(app));

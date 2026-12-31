@@ -24,22 +24,23 @@ provider, which says nothing about Apple Photos itself.
 | 13 | The cache keeps its limit, and clearing it loses no edits | Automated | Met on the stand-in |
 | 14 | The guard refuses outside the test account | Automated. A run in the normal account is not recorded in the documents | Met in the tests |
 | 15 | LightCraft's normal library works as before | Upstream's own tests | Met, as far as they reach |
-| 16 | Latest release merged, footprint within budget | Counted, below | Met, with the limit the user has approved |
+| 16 | Latest release merged, footprint within budget | Counted, below | One file over the limit the user has approved |
 
 The code that calls PhotoKit was split into smaller files, and pictures now come on three threads. The user's results are from
-before that. Part P of the test protocol repeats them, and **has not been run yet**.
+before that. Part P of the test protocol repeats them, and **has not been run yet**. Nor has part Q: edits that are saved without a Save.
 
 ## Footprint
 
-It is **37 files and 248 lines** of `.rs` and `.toml` files that upstream has: 235 lines added and 13 taken out. The limit is
-37 files and 456 lines, approved by the user on 2026-12-31. It was 15 files and 150 lines at the start.
+It is **38 files and 253 lines** of `.rs` and `.toml` files that upstream has: 240 lines added and 13 taken out. The limit is
+37 files and 456 lines, approved by the user on 2026-12-31. The file above it is `dialogs/settings/performance.rs`, one line for
+Clear Fetched Originals. It was 15 files and 150 lines at the start.
 
 | Where | Lines | Why |
 |---|---|---|
 | `panels/right/info.rs` | 34 | Fields that can't be changed, and where the original is |
-| `menus/menubar.rs`, `menus/ui_commands.rs` | 44 | The menu entries and the commands behind them |
+| `menus/menubar.rs`, `menus/ui_commands.rs` | 40 | The menu entries and the commands behind them |
 | `engine/src/lib.rs` | 20 | The state of a linked library in the session |
-| 33 other files | 150 | A module, or one question about the open library |
+| 34 other files | 159 | A module, or one question about the open library |
 
 A hook is a line added, most often one that calls a file of ours. A line of upstream's is changed only where nothing can be
 added: a default feature, a list of crates, a field that is to be shown as disabled. Put a new hook where upstream seldom

@@ -4,12 +4,15 @@
 //!
 //! * [`open`] says which library is open; the rest builds on it.
 //! * [`follow`] runs with every frame, and has the state.
+//! * [`developing`] opens a photo when it is changed, and saves it when it is left.
 //! * [`commands`] has the commands that need the window, and [`question`] what they ask first.
 //! * [`pictures`] has the pictures made, and knows where originals are.
 //! * [`rules`] says what is offered and what is refused.
 
 #[cfg(not(target_arch = "wasm32"))]
 mod commands;
+#[cfg(not(target_arch = "wasm32"))]
+mod developing;
 mod fields;
 #[cfg(not(target_arch = "wasm32"))]
 mod follow;
@@ -26,7 +29,9 @@ use lightcraft_engine::linked::journal::PUT_BACK;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use commands::run;
-pub use fields::{info_notes, shown_only};
+#[cfg(not(target_arch = "wasm32"))]
+pub use developing::{before_quitting, may_leave};
+pub use fields::{info_notes, originals_setting, shown_only};
 #[cfg(not(target_arch = "wasm32"))]
 pub use follow::{State, tick};
 #[cfg(not(target_arch = "wasm32"))]
@@ -34,9 +39,11 @@ pub use open::{is_open, name, providers, read_only_album};
 #[cfg(not(target_arch = "wasm32"))]
 pub use pictures::{only_in_cloud, original_note, waits_for_picture};
 pub use question::Question;
-pub use rules::{album_note, changed_text, check, fields_note, for_a_person, may_leave, offers, read_only, recover_note, sending, view_only};
+pub use rules::{album_note, changed_text, check, fields_note, for_a_person, offers, read_only, recover_note, sending, shown_entries, view_only};
 #[cfg(target_arch = "wasm32")]
-pub use web::{State, is_open, name, only_in_cloud, original_note, providers, read_only_album, run, tick, waits_for_picture};
+pub use web::{
+    State, before_quitting, is_open, may_leave, name, only_in_cloud, original_note, providers, read_only_album, run, tick, waits_for_picture,
+};
 
 /// The command that opens a provider's linked library.
 pub const OPEN: &str = "linkedLibrary.open";

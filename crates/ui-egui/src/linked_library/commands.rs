@@ -30,7 +30,7 @@ pub fn run(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value,
         EARLIER => earlier(app),
         REJECTED => review_rejected(app),
         DELETE if is_open(app) => delete(app, p),
-        _ if is_open(app) => return crate::linked_cull::run(app, id, p),
+        _ if is_open(app) => return super::developing::hold(app, id, p).or_else(|| crate::linked_cull::run(app, id, p)),
         crate::find_similar::DUPLICATES => crate::find_similar::duplicates(app, p),
         _ => return None,
     })
@@ -68,7 +68,7 @@ fn fetch(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
 }
 
 /// Fetch the originals of `ids`, to `develop` them or to read them. How many.
-fn originals(app: &mut LightcraftApp, ids: &[PhotoId], develop: bool) -> Result<usize, String> {
+pub(super) fn originals(app: &mut LightcraftApp, ids: &[PhotoId], develop: bool) -> Result<usize, String> {
     let library = linked(&app.session).ok_or("no linked library is open")?.to_path_buf();
     let photos = ids.iter().filter_map(|id| app.session.catalog.photo(*id));
     // (a shared one can be fetched, but there is nowhere to save an edit of it)
@@ -117,8 +117,13 @@ fn save(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
     if !theirs.is_empty() {
         return question(app, Question::Replace, &theirs);
     }
+    save_edits(app, &ids, flag(p, "replace"))
+}
+
+/// Start saving the edits of open photos `ids`.
+pub(super) fn save_edits(app: &mut LightcraftApp, ids: &[PhotoId], replace: bool) -> Result<Value, String> {
     idle(app)?;
-    let saves = app.session.save_linked(&ids, flag(p, "replace")).map_err(|e| e.to_string())?;
+    let saves = app.session.save_linked(ids, replace).map_err(|e| e.to_string())?;
     let title = crate::i18n::tr_format!("Saving to {name}", name = name(app));
     start(app, &title, Doing::Save, |cancel| Job::Save(saves, cancel))?;
     Ok(json!({"started": ids.len()}))
@@ -299,7 +304,7 @@ fn review_rejected(app: &mut LightcraftApp) -> Result<Value, String> {
 
 const NOT_FOLLOWED: &str = "the photos can't be reached; choose the library again in File > Browse Another Photo Library";
 
-fn idle(app: &LightcraftApp) -> Result<(), String> {
+pub(super) fn idle(app: &LightcraftApp) -> Result<(), String> {
     if app.linked_library.originals.is_some() {
         return Err(crate::i18n::tr("Wait until the originals being fetched, saved or cleared are done").into());
     }
@@ -347,6 +352,13 @@ fn start(app: &mut LightcraftApp, title: &str, doing: Doing, job: impl FnOnce(Ar
 /// Say how a job for originals went.
 pub(super) fn fetched(app: &mut LightcraftApp, ctx: &egui::Context, done: &Fetched) {
     let Some((job, ..)) = app.linked_library.originals.take() else { return };
+    say(app, ctx, job, done);
+    if job == Doing::Develop {
+        super::developing::opened(app, ctx);
+    }
+}
+
+fn say(app: &mut LightcraftApp, ctx: &egui::Context, job: Doing, done: &Fetched) {
     if !done.conflicts.is_empty() {
         let ids: Vec<PhotoId> = done.conflicts.iter().filter_map(|asset| app.session.linked_photo(asset)).collect();
         if app.ui.dialog.is_none() {
@@ -355,7 +367,11 @@ pub(super) fn fetched(app: &mut LightcraftApp, ctx: &egui::Context, done: &Fetch
             // (never in the place of what the user is answering)
             app.toast_error(
                 ctx,
-                crate::i18n::tr_format!("Not saved, as {name} has other edits: {n}. Save again to choose", name = name(app), n = ids.len()),
+                crate::i18n::tr_format!(
+                    "Not saved, as {name} has other edits: {n}. You are asked when you next leave them",
+                    name = name(app),
+                    n = ids.len()
+                ),
             );
         }
     }

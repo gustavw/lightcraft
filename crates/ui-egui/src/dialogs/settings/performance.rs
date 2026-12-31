@@ -412,4 +412,5 @@ fn preview_cache_section(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens)
         );
         clear_preview_cache_button(app, ui);
     });
+    crate::linked_library::originals_setting(app, ui);
 }

@@ -177,7 +177,6 @@ const LAYOUT: &[(&str, &[&str])] = &[
             "app.newLibrary",
             "app.openLibrary",
             "@Browse Another Photo Library",
-            crate::linked_library::CLEAR,
             crate::linked_library::EARLIER,
             "@Open Recent Library",
             "file.backupLibrary",
@@ -286,10 +285,7 @@ const LAYOUT: &[(&str, &[&str])] = &[
     (
         "Photo",
         &[
-            crate::linked_library::DEVELOP,
-            crate::linked_library::SAVE,
             crate::linked_library::REVERT,
-            crate::linked_library::CLOSE,
             crate::linked_library::FAVOURITE,
             "@Edit In",
             "---",
@@ -431,7 +427,6 @@ const SUBMENUS: &[(&str, &str, &[&str])] = &[
         "Metadata",
         &[
             "dialog.allMetadata",
-            crate::linked_library::FETCH,
             "photo.copyMetadata",
             "photo.pasteMetadata",
             "@Metadata Preset",
@@ -1257,6 +1252,7 @@ pub fn menu_bar(app: &LightcraftApp) -> Vec<(String, Vec<MenuNode>)> {
             items.push(MenuNode::Separator);
             items.extend(last);
         }
+        let items = crate::linked_library::shown_entries(app, items);
         bar.push((title.to_string(), tidy(items)));
     }
     bar

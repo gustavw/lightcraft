@@ -1809,6 +1809,9 @@ fn context_menu_albums(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) 
 }
 
 fn context_menu_file_actions(app: &mut LightcraftApp, ui: &mut egui::Ui) {
+    if crate::linked_library::is_open(app) {
+        return; // the files are not ours
+    }
     if Row::new(crate::i18n::tr("Rename…")).show(ui) {
         let _ = app.run("dialog.rename", json!({}));
     }
@@ -1907,10 +1910,15 @@ fn context_menu_stack_and_edits(app: &mut LightcraftApp, ui: &mut egui::Ui, id: 
 }
 
 fn context_menu_locate_and_export(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
+    if crate::linked_library::is_open(app) {
+        if Row::new(crate::i18n::tr("Show in Map")).show(ui) {
+            let _ = app.run("photo.showInMap", json!({"id": id.0}));
+        }
+        return divider(ui);
+    }
     // the original moved or its drive is gone: point the photo at the file again
     // (a cached answer, checked off the UI thread)
     let missing = matches!(&app.session.catalog.photo(id).map(|p| p.source.clone()), Some(lightcraft_catalog::Source::File { path }) if app.session.media.availability.is_offline(path));
-    let missing = missing && !crate::linked_library::is_open(app);
     if missing && Row::new(crate::i18n::tr("Locate Missing File…")).show(ui) {
         let _ = app.run("photo.locate", json!({}));
     }

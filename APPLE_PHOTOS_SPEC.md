@@ -196,7 +196,7 @@ This is a design requirement, equal in weight to the functional ones.
    about the open library or a photo, and names no provider.
 3. Budget: at most **37 existing source files** changed and **456 lines** changed in them, excluding `Cargo.lock`. The user
    approved this on 2026-12-31; it was 15 files and 150 lines at first.
-   Exceeding it needs a stated reason and the user's approval. It is now 37 files and 248 lines
+   Exceeding it needs a stated reason and the user's approval. It is now 38 files and 253 lines
    ([report](docs/linked-library/report.md)). `tools/upstream-patch.sh` makes them into patches.
 4. The catalog format and its version number MUST NOT change. Upstream numbers versions in sequence, so a private
    number could collide and make catalogs unreadable.

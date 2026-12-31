@@ -44,7 +44,7 @@
           <mxGeometry x="12.0" y="230.0" width="280.0" height="52.0" as="geometry" />
         </mxCell>
         <mxCell id="truth" value="One truth, and a quick window" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
-          <mxGeometry x="660.0" y="60.0" width="322.0" height="248.0" as="geometry" />
+          <mxGeometry x="660.0" y="60.0" width="322.0" height="396.0" as="geometry" />
         </mxCell>
         <mxCell id="d11" value="D11: The provider wins for everything it keeps" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="truth">
           <mxGeometry x="12.0" y="38.0" width="280.0" height="52.0" as="geometry" />
@@ -54,6 +54,9 @@
         </mxCell>
         <mxCell id="d13" value="D13: The window never waits for a provider" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="truth">
           <mxGeometry x="12.0" y="166.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d14" value="D14: Every change goes to the open library, without a Save" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="truth">
+          <mxGeometry x="12.0" y="230.0" width="280.0" height="52.0" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

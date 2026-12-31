@@ -166,11 +166,26 @@ The flow in the engine and the window:
    ordinary raw in LightCraft, with every tool. The identifier stays part of the path. Nothing is written to the provider.
 2. **Opening an edit.** When the state holds LightCraft's settings, they are put on the record. Settings from a newer
    version, or another program's edit, are left alone and reported.
-3. **Save.** Only on command. State is read, the original must be here, the picture is rendered in full size, and the
+3. **Save.** When the photo is left, or on command (see below). State is read, the original must be here, the picture is rendered in full size, and the
    provider is told which revision it builds on. The state is then read back, and only a match counts as saved. No answer
    in time is reported as unknown.
 4. **Conflict.** Another edit since LightCraft last looked stops the save. The user chooses to keep it, replace it or cancel.
 5. **Revert.** Asks first, then goes back to the original there and resets the settings here.
+
+**Without a Save.** The open library is where every change goes, so the menus have neither Develop Original, Save nor Close.
+`linked_library/developing.rs` in the window does what they did:
+
+- The first change to a photo fetches its original, and is made once that is here. Until then the command answers
+  `{opening: [ids]}`. Sliders, rotation, presets, paste and the like are run again. A crop, a mask or a brush stroke was drawn
+  on another picture, and is not: LightCraft asks for it again. Choosing a tool opens the photo too.
+- A slider that is moved on a photo with saved settings brings those back, and is not moved itself. It showed no value when
+  it was moved.
+- The edit is saved and the photo closed when another photo is chosen, or in the grid after 5 seconds without a change. A
+  save makes a whole new picture, so it is not made for each change. Nothing is saved when the settings are those it began with.
+- Quitting saves first. What can't be saved stays, and is tried when the photo is next left or the library opened again.
+- A change to more than 20 photos that are not open is refused, since it would fetch all their originals.
+
+These are the commands for scripts:
 
 | Command | What it does |
 |---|---|
@@ -187,7 +202,8 @@ Choices made while building:
 - A raw file that LightCraft can only show from its embedded preview is not opened: the saved picture would be worse than
   the provider's.
 - The saved picture is a JPEG of quality 95 in Display P3, in full size and with the photo's metadata.
-- Opening, reverting and closing clear the undo steps, since those would bring back settings that no longer fit.
+- Opening, reverting and closing a photo clear the undo steps that change its settings, since those would bring back
+  settings that no longer fit. Steps for other photos stay.
 
 An original in use, or with settings that are not saved yet, is never cleared from the cache. While a photo is being
 developed, its provider's rating and other facts are still followed, but not its picture.

@@ -21,7 +21,7 @@ Made by `cargo xtask model --write`. Do not edit it by hand.
 | provider | Interface | `crates/provider/src/lib.rs` |
 | provider | Stand-in provider | `crates/provider/src/standin.rs` |
 | provider | Trial | `crates/provider/src/trial.rs` |
-| window | Commands | `crates/ui-egui/src/linked_library/commands.rs`<br>`crates/ui-egui/src/linked_library/web.rs` |
+| window | Commands | `crates/ui-egui/src/linked_library/commands.rs`<br>`crates/ui-egui/src/linked_library/developing.rs`<br>`crates/ui-egui/src/linked_library/web.rs` |
 | window | Culling | `crates/ui-egui/src/linked_cull.rs` |
 | window | Every frame | `crates/ui-egui/src/linked_library/follow.rs` |
 | window | What is open | `crates/ui-egui/src/linked_library.rs`<br>`crates/ui-egui/src/linked_library/open.rs` |
@@ -46,3 +46,4 @@ Made by `cargo xtask model --write`. Do not edit it by hand.
 | D11: The provider wins for everything it keeps | Taking in |
 | D12: The catalog alone says which photo is which asset | Foundation |
 | D13: The window never waits for a provider | Provider threads, Every frame |
+| D14: Every change goes to the open library, without a Save | Commands |

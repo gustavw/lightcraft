@@ -277,19 +277,19 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     ("view.theme", "Theme", None, ""),
     ("dialog.allMetadata", "All Metadata…", None, "Photo>Metadata"),
     // {ids?}: copy the selected photos' originals from the linked library's provider, to read their metadata
-    (crate::linked_library::FETCH, "Fetch Originals", None, "Photo>Metadata"),
+    (crate::linked_library::FETCH, "Fetch Originals", None, ""),
     // {ids?}: fetch originals and open the photos for developing; LightCraft's saved settings come back
-    (crate::linked_library::DEVELOP, "Develop Original", None, "Photo"),
+    (crate::linked_library::DEVELOP, "Develop Original", None, ""),
     // {ids?, replace?}: save the edits of open photos to the provider; asks before replacing another program's edit
-    (crate::linked_library::SAVE, "Save Edit to Photo Library", None, "Photo"),
+    (crate::linked_library::SAVE, "Save Edit to Photo Library", None, ""),
     // {ids?, confirmed?}: remove the edits at the provider; asks first unless `confirmed`
     (crate::linked_library::REVERT, "Revert to Original…", None, "Photo"),
     // {ids?, discard?}: show the provider's picture again; asks before losing unsaved settings
-    (crate::linked_library::CLOSE, "Close Original", None, "Photo"),
+    (crate::linked_library::CLOSE, "Close Original", None, ""),
     // {ids?, on?}: mark photos as favourites at the provider; without `on`, off when all of them are
     (crate::linked_library::FAVOURITE, "Favorite", None, "Photo"),
     // {limit?}: delete the copies; with `limit`, only bring them within that many bytes, now and from here on
-    (crate::linked_library::CLEAR, "Clear Fetched Originals", None, "File"),
+    (crate::linked_library::CLEAR, "Clear Fetched Originals", None, ""),
     // {}: choose changes whose earlier values to put back at the provider
     (crate::linked_library::EARLIER, "Put Back Earlier Values…", None, "File"),
     // {}: show the rejected photos of the linked library and select them, to look through before they are deleted

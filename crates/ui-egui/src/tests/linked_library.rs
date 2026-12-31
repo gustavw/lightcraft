@@ -303,8 +303,6 @@ fn developing(name: &str) -> (Dir, Shared, Headless, u64) {
     assert!(h.step_until(WAIT, |h| pictures(h) == 2));
     let id = h.app.session.catalog.photos().find(|p| p.file_name == "a.jpg").unwrap().id.0;
     h.app.run("library.select", json!({"ids": [id]})).unwrap();
-    assert!(h.app.run("develop.set", json!({"control": "light.exposure", "value": 1.0})).is_err());
-    assert!(h.app.run("tool.brush", json!({})).is_err(), "nothing to paint on");
     h.app.run(DEVELOP, json!({})).unwrap();
     assert!(h.step_until(WAIT, |h| unsaved(h).is_some() && idle(h)), "{:?}", h.app.ui.toast);
     h.app.run("develop.set", json!({"control": "light.exposure", "value": 1.0})).unwrap();
@@ -394,7 +392,6 @@ fn settings_that_are_not_saved_are_not_lost_in_silence() {
     assert_eq!(unsaved(&h), Some(true));
     answer_yes(&mut h);
     assert!(unsaved(&h).is_none());
-    assert!(h.app.run("develop.set", json!({"control": "light.exposure", "value": 1.0})).is_err());
 }
 
 fn select(h: &mut Headless, names: &[&str]) -> Vec<u64> {
@@ -789,4 +786,189 @@ fn quitting_or_leaving_asks_while_changes_wait_for_the_provider() {
     assert!(h.step_until(Duration::from_secs(20), |h| h.app.session.linked_waiting() == 0));
     assert!(crate::panels::notices::may_close(&mut h.app), "nothing is left to lose");
     h.app.run("app.openLibrary", own).unwrap();
+}
+
+fn expose(h: &mut Headless, value: f64) -> serde_json::Value {
+    h.app.run("develop.set", json!({"control": "light.exposure", "value": value})).unwrap()
+}
+
+fn exposure(h: &Headless, id: u64) -> f64 {
+    let photo = h.app.session.catalog.photo(lightcraft_catalog::PhotoId(id)).unwrap();
+    f64::from(photo.develop.light.exposure)
+}
+
+/// The app in Detail with its first photo chosen, and the ids of its two photos that can be developed.
+fn in_detail(name: &str) -> (Dir, Shared, Headless, [u64; 2]) {
+    let (dir, photos, mut h) = ready(name);
+    photos.edit(|l| l.items.iter_mut().for_each(|i| i.original = picture()));
+    let other = select(&mut h, &["b.RW2"])[0];
+    let first = select(&mut h, &["a.jpg"])[0];
+    h.app.run("view.detail", json!({})).unwrap();
+    h.step();
+    (dir, photos, h, [first, other])
+}
+
+fn edit_of(photos: &Shared, n: usize) -> Edited {
+    photos.edit(|l| l.items[n].edited.clone())
+}
+
+#[test]
+fn a_change_opens_the_photo_and_is_saved_when_the_photo_is_left() {
+    let (_dir, photos, mut h, [id, other]) = in_detail("by-itself");
+    h.app.run("photo.rate", json!({"ids": [other], "rating": 2})).unwrap();
+    // a slider that is dragged while the original comes: where it ends counts
+    h.app.run("develop.beginInteraction", json!({"label": "Exposure"})).unwrap();
+    assert!(unsaved(&h).is_none() && idle(&h), "a press is no change");
+    assert_eq!(expose(&mut h, 0.5), json!({"opening": [id]}));
+    expose(&mut h, 1.5);
+    assert_eq!(exposure(&h, id), 0.0);
+    assert!(h.step_until(WAIT, |h| exposure(h, id) == 1.5), "{:?}", h.app.ui.toast);
+    assert!(!h.step_until(Duration::from_secs(1), |_| edit_of(&photos, 0) != Edited::No), "not while it is worked on");
+    assert!(h.app.session.undo.iter().any(|e| e.label.contains("Rat")), "what was done to others can be undone");
+
+    select(&mut h, &["b.RW2"]);
+    assert!(h.step_until(WAIT, |h| matches!(edit_of(&photos, 0), Edited::Here(_)) && unsaved(h).is_none()), "{:?}", h.app.ui.toast);
+
+    // its settings come back with the next change, which was made without seeing them
+    select(&mut h, &["a.jpg"]);
+    expose(&mut h, 0.2);
+    assert!(h.step_until(WAIT, |h| unsaved(h).is_some() && idle(h)));
+    assert_eq!(exposure(&h, id), 1.5);
+    // looked at only: nothing is saved
+    let saves = photos.edit(|l| l.items[0].asset.modified);
+    select(&mut h, &["b.RW2"]);
+    assert!(h.step_until(WAIT, |h| unsaved(h).is_none()));
+    assert_eq!(photos.edit(|l| l.items[0].asset.modified), saves);
+}
+
+#[test]
+fn looking_at_a_photo_opens_nothing_and_a_tool_does() {
+    let (_dir, _photos, mut h, _) = in_detail("looking");
+    for panel in ["panel.edit", "panel.presets", "panel.crop", "panel.masking", "panel.remove", "panel.info", "panel.edit"] {
+        h.app.run(panel, json!({})).unwrap();
+        (0..5).for_each(|_| h.step());
+        assert!(unsaved(&h).is_none() && h.app.linked_library.originals.is_none(), "{panel}");
+    }
+    h.app.run("tool.brush", json!({})).unwrap();
+    assert!(h.step_until(WAIT, |h| h.app.ui.tool == "brush"), "{:?}", h.app.ui.toast);
+    assert_eq!(unsaved(&h), Some(false));
+}
+
+#[test]
+fn a_change_is_not_made_to_a_photo_that_was_chosen_later() {
+    let (_dir, _photos, mut h, [id, other]) = in_detail("moved-on");
+    expose(&mut h, 1.0);
+    select(&mut h, &["b.RW2"]);
+    let said = |h: &Headless| h.app.ui.toast.as_ref().is_some_and(|t| t.0.contains("other photos"));
+    assert!(h.step_until(WAIT, said));
+    assert!(h.step_until(WAIT, |h| unsaved(h).is_none() && idle(h)));
+    assert_eq!((exposure(&h, id), exposure(&h, other)), (0.0, 0.0));
+}
+
+#[test]
+fn leaving_a_photo_that_another_program_edited_asks_once() {
+    let (_dir, photos, mut h, [id, _]) = in_detail("asks-once");
+    expose(&mut h, 1.0);
+    assert!(h.step_until(WAIT, |h| exposure(h, id) == 1.0));
+    photos.edit(|l| {
+        let id = l.items[0].asset.id.clone();
+        l.edit_elsewhere(&id, &picture(), Edited::Elsewhere);
+    });
+    select(&mut h, &["b.RW2"]);
+    assert!(h.step_until(WAIT, |h| asked(h).is_some()), "{:?}", h.app.ui.toast);
+    assert_eq!(asked(&h), Some(Question::Replace));
+    h.app.ui.dialog = None; // no
+    assert!(!h.step_until(Duration::from_secs(1), |h| asked(h).is_some()));
+    assert!(edit_of(&photos, 0) == Edited::Elsewhere && unsaved(&h) == Some(true), "neither edit is lost");
+}
+
+#[test]
+fn an_edit_is_saved_before_the_program_ends_or_leaves_the_library() {
+    let (dir, photos, mut h, [id, _]) = in_detail("quit-edit");
+    expose(&mut h, 1.0);
+    assert!(!crate::panels::notices::may_close(&mut h.app), "the change waits for its original");
+    h.app.quit_prompt = None;
+    assert!(h.step_until(WAIT, |h| exposure(h, id) == 1.0 && idle(h)));
+    assert!(!crate::panels::notices::may_close(&mut h.app));
+    h.app.quit_prompt = None;
+    assert!(h.app.run("app.openLibrary", json!({"path": dir.0.join("own").to_string_lossy()})).is_err());
+    assert!(h.step_until(WAIT, |h| matches!(edit_of(&photos, 0), Edited::Here(_)) && idle(h)), "{:?}", h.app.ui.toast);
+    assert!(crate::panels::notices::may_close(&mut h.app), "nothing is left to lose");
+}
+
+#[test]
+fn a_photo_turned_in_the_grid_is_saved_once_nothing_more_is_done() {
+    let (_dir, photos, mut h) = ready("turned");
+    photos.edit(|l| l.items[0].original = picture());
+    select(&mut h, &["a.jpg"]);
+    h.app.run("view.photoGrid", json!({})).unwrap();
+    h.app.run("photo.rotateRight", json!({})).unwrap();
+    assert!(h.step_until(WAIT, |h| matches!(edit_of(&photos, 0), Edited::Here(_)) && unsaved(h).is_none()), "{:?}", h.app.ui.toast);
+}
+
+/// Per menu and submenu that is drawn, the labels in its order. A submenu's name ends with an arrow.
+type Menus = Vec<(String, Vec<String>)>;
+
+/// The menus on page `n` of the drawing, whose names begin with `prefix`.
+fn drawn(n: usize, prefix: &str) -> Menus {
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/linked-library/user_interface.mdg");
+    let text = std::fs::read_to_string(file).unwrap().replace("\r\n", "\n");
+    let page = text.split("\npage: ").nth(n).unwrap();
+    let mut menus = Menus::new();
+    for line in page.lines().filter_map(|l| l.strip_prefix(&format!("general.Rectangle({prefix}_m"))) {
+        let (id, label) = line.split_once(", \"").unwrap();
+        let label = label.trim_end_matches("\")");
+        if id.ends_with("_name") {
+            menus.push((label.replace("<b>", "").replace("</b>", ""), Vec::new()));
+        } else if !label.is_empty() {
+            menus.last_mut().unwrap().1.push(label.to_owned());
+        }
+    }
+    menus
+}
+
+/// The same menus as the program shows them now.
+fn shown(h: &Headless, which: &Menus) -> Menus {
+    use crate::menubar::MenuNode;
+    let labels = |nodes: &[MenuNode]| {
+        let label = |n: &MenuNode| match n {
+            MenuNode::Item { label, .. } => Some(label.clone()),
+            MenuNode::Submenu { label, .. } => Some(format!("{label} ▸")),
+            MenuNode::Separator => None,
+        };
+        nodes.iter().filter_map(label).collect::<Vec<_>>()
+    };
+    let bar = crate::menubar::menu_bar(&h.app);
+    let of = |name: &String| {
+        let (menu, inside) = name.split_once(" ▸ ").map_or((name.as_str(), None), |(m, s)| (m, Some(s)));
+        let nodes = &bar.iter().find(|(title, _)| title == menu).unwrap().1;
+        let sub = |n: &MenuNode| match n {
+            MenuNode::Submenu { label, children, .. } if Some(label.as_str()) == inside => Some(labels(children)),
+            _ => None,
+        };
+        (name.clone(), if inside.is_some() { nodes.iter().find_map(sub).unwrap_or_default() } else { labels(nodes) })
+    };
+    which.iter().map(|(name, _)| of(name)).collect()
+}
+
+/// docs/linked-library/user_interface.mdg: page 1 has the menus of a linked library, and page 2 what an ordinary
+/// library has besides.
+#[test]
+fn the_menus_are_those_of_the_drawing() {
+    let (dir, _photos, mut h) = ready("drawn");
+    h.app.services.pick_folder = Some(Box::new(|| None));
+    select(&mut h, &["a.jpg"]);
+    let menus = drawn(1, "now");
+    assert_eq!(menus.len(), 4);
+    let linked = shown(&h, &menus);
+    assert_eq!(linked, menus, "correct the drawing: docs/linked-library/README.md, Changing something");
+
+    h.step_until(WAIT, |h| h.app.session.linked_waiting() == 0);
+    h.app.run("app.openLibrary", json!({"path": dir.0.join("own").to_string_lossy()})).unwrap();
+    let left_out = drawn(2, "not");
+    let ordinary = shown(&h, &left_out);
+    for (((name, drawn), (_, all)), (_, here)) in left_out.iter().zip(&ordinary).zip(&linked) {
+        let missing: Vec<&String> = all.iter().filter(|l| !here.contains(l)).collect();
+        assert_eq!(missing, drawn.iter().collect::<Vec<_>>(), "{name}");
+    }
 }

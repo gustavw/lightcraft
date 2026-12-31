@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use super::{DELETE, PUT_BACK, Question, is_open, name};
 use crate::LightcraftApp;
+use crate::menubar::MenuNode;
 
 /// Whether the Info panel only shows the field `key` (its `photo.setMeta` name): the provider does not take it.
 pub fn read_only(app: &LightcraftApp, key: &str) -> bool {
@@ -14,6 +15,20 @@ pub fn read_only(app: &LightcraftApp, key: &str) -> bool {
 /// Whether the menus offer `id`, a command of this module.
 pub fn offers(app: &LightcraftApp, id: &str) -> bool {
     is_open(app) && (matches!(id, super::FETCH | super::CLEAR | super::REJECTED) || !view_only(app))
+}
+
+/// Of the menu entries `nodes`, those that do something in the open library. In an ordinary one: all.
+pub fn shown_entries(app: &LightcraftApp, nodes: Vec<MenuNode>) -> Vec<MenuNode> {
+    if !is_open(app) {
+        return nodes;
+    }
+    let shown = |node| match node {
+        // (Restore says where to do it; without the builds there is none to stop)
+        MenuNode::Item { ref id, .. } if id != "photo.restore" && (id == "library.cancelPreviews" || check(app, id).is_err()) => None,
+        MenuNode::Submenu { id, label, children } => Some(MenuNode::Submenu { id, label, children: shown_entries(app, children) }),
+        node => Some(node),
+    };
+    nodes.into_iter().filter_map(shown).collect()
 }
 
 /// Whether the provider of the open linked library lets nothing be changed.
@@ -80,14 +95,6 @@ pub fn sending(app: &LightcraftApp) -> Option<String> {
     (app.session.linked_waiting() > 0).then(|| crate::i18n::tr_format!("Updating {name}", name = name(app)))
 }
 
-/// Refuse to open another library while changes wait for the provider of this one.
-pub fn may_leave(app: &LightcraftApp) -> Result<(), String> {
-    match sending(app) {
-        Some(_) => Err("wait until your changes have been sent before switching libraries".into()),
-        None => Ok(()),
-    }
-}
-
 /// Refuse a program's answer, or its clicks and keys, while the question is one that only a person may answer.
 pub fn for_a_person(app: &LightcraftApp) -> Result<(), String> {
     match app.ui.dialog {
@@ -97,6 +104,9 @@ pub fn for_a_person(app: &LightcraftApp) -> Result<(), String> {
         _ => Ok(()),
     }
 }
+
+/// Tools that put keywords on photos, which don't need an original.
+const PAINTS_WORDS: &[&str] = &["tool.enablePainting", "tool.keywordPainter"];
 
 /// Window commands that are right while a linked library is open: the view, the panels, the app itself. By prefix, or whole.
 const ALLOWED: &[&str] = &[
@@ -124,6 +134,7 @@ const ALLOWED: &[&str] = &[
     "app.systemInfo",
     "app.website",
     "app.whatsNew",
+    "brush.",
     "compare.",
     "dialog.allMetadata",
     "dialog.autoStack",
@@ -170,7 +181,7 @@ const ALLOWED: &[&str] = &[
 /// small picture that stands in for the original.
 pub fn check(app: &LightcraftApp, id: &str) -> Result<(), String> {
     let allowed = || ALLOWED.iter().any(|a| if a.ends_with('.') { id.starts_with(a) } else { id == *a });
-    use lightcraft_engine::linked::{edit, policy};
+    use lightcraft_engine::linked::policy;
     if app.session.linked_only {
         // (nor another library, which may be an installed LightCraft's)
         if matches!(id, "app.openLibrary" | "app.newLibrary") || !(is_open(app) || policy::allows(id) || allowed()) {
@@ -180,13 +191,8 @@ pub fn check(app: &LightcraftApp, id: &str) -> Result<(), String> {
     if !is_open(app) || policy::allows(id) || policy::sends(id) || id == DELETE || allowed() {
         return Ok(());
     }
-    if policy::develops(id) || id.starts_with("tool.") {
-        // (the engine looks at the photos its own commands are for)
-        let open = || app.session.active().and_then(|id| app.session.catalog.photo(id)).is_some_and(|p| edit::is_open(p));
-        if lightcraft_engine::find_command(id).is_some() || open() {
-            return Ok(());
-        }
-        return Err(crate::i18n::tr("Choose Photo > Develop Original first: what is shown is a finished picture").into());
+    if policy::develops(id) || id.starts_with("tool.") && !PAINTS_WORDS.contains(&id) {
+        return keeps_edits(app); // (its original is opened first)
     }
     if matches!(id, "photo.restore" | "photo.deletePermanently") {
         return Err(recover_note(app));

@@ -201,9 +201,24 @@ impl Session {
             Op::SetDevelop { id, settings, label: "Open".into(), edited },
         ])?;
         // a step back would bring settings of before
-        self.undo.clear();
-        self.redo.clear();
+        self.forget_develop_steps(id);
+        // (what it starts from needn't be saved)
+        if let Some((asset, start)) = self.catalog.photo(id).and_then(|p| Some((asset_of(p)?, mark(&kept(&p.develop).ok()?)))) {
+            self.change_linked_state(|state| state.open.get_mut(&asset).map(|open| open.saved = start))?;
+        }
         self.persist_linked()
+    }
+
+    /// Forget the undo steps that change the settings of photo `id`; those of others stay.
+    fn forget_develop_steps(&mut self, id: PhotoId) {
+        self.undo.retain(|e| !crate::sets_develop(&e.op, id));
+        self.redo.retain(|e| !crate::sets_develop(&e.op, id));
+    }
+
+    /// The photos that are open for developing.
+    pub fn developing_linked(&mut self) -> Vec<PhotoId> {
+        let assets: Vec<String> = self.linked_state().open.keys().cloned().collect();
+        assets.iter().filter_map(|asset| self.linked_photo(asset)).collect()
     }
 
     /// The edit of `asset` was reverted: the provider shows `now`. An open photo starts over.
@@ -274,10 +289,9 @@ impl Session {
             closed += 1;
         }
         self.apply_outside_history(ops)?;
-        if closed > 0 {
-            // a step back would put settings on a picture that has them already
-            self.undo.clear();
-            self.redo.clear();
+        // a step back would put settings on a picture that has them already
+        for id in ids {
+            self.forget_develop_steps(*id);
         }
         self.persist_linked()?;
         self.change_linked_state(|state| state.open = open)?;

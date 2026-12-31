@@ -78,7 +78,7 @@ c4.Component_DiagramTitle(window_title, "[Components] Window", "crates/ui-egui/s
 c4.Container_Boundary(window_box, "Window"):
     c4.Component(win_follow, "Every frame", "Hands over what was changed, and applies what came, for at most 8 ms.", technology="follow")
     c4.Component(win_open, "What is open", "Whether a linked library is open, and whose photos it shows.", technology="linked_library, open")
-    c4.Component(win_commands, "Commands", "Those that ask a person or need the threads.", technology="commands, web")
+    c4.Component(win_commands, "Commands", "Those that ask a person or need the threads. Opens a photo when it is changed, and saves it when it is left.", technology="commands, developing, web")
     c4.Component(win_question, "Questions", "What is asked before something is lost.", technology="question")
     c4.Component(win_pictures, "Pictures", "Asks for those on screen.", technology="pictures")
     c4.Component(win_rules, "Offered or refused", "What the window shows as possible.", technology="rules, fields")
@@ -158,6 +158,7 @@ trace win_open -> code.window_linked_library_open : realized-by
 trace win_open -> code.window_linked_library : realized-by
 trace win_follow -> code.window_linked_library_follow : realized-by
 trace win_commands -> code.window_linked_library_commands : realized-by
+trace win_commands -> code.window_linked_library_developing : realized-by
 trace win_commands -> code.window_linked_library_web : realized-by
 trace win_question -> code.window_linked_library_question : realized-by
 trace win_pictures -> code.window_linked_library_pictures : realized-by
@@ -186,6 +187,7 @@ trace pk_viewer -> decisions.d03 : satisfies
 trace journal -> decisions.d04 : satisfies
 trace send -> decisions.d04 : satisfies
 trace win_commands -> decisions.d05 : satisfies
+trace win_commands -> decisions.d14 : satisfies
 trace win_rules -> decisions.d05 : satisfies
 trace develop -> decisions.d06 : satisfies
 trace pk_calls -> decisions.d06 : satisfies

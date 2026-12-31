@@ -24,6 +24,12 @@ pub fn providers(_: &LightcraftApp) -> &[(String, String)] {
 pub fn name(_: &LightcraftApp) -> String {
     String::new()
 }
+pub fn before_quitting(_: &mut LightcraftApp) -> Option<String> {
+    None
+}
+pub fn may_leave(_: &LightcraftApp) -> Result<(), String> {
+    Ok(())
+}
 pub fn is_open(_: &LightcraftApp) -> bool {
     false
 }

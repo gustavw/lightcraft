@@ -22,3 +22,4 @@ general.VerticalContainer(truth, "One truth, and a quick window"):
     general.RoundedRectangle(d11, "D11: The provider wins for everything it keeps")
     general.RoundedRectangle(d12, "D12: The catalog alone says which photo is which asset")
     general.RoundedRectangle(d13, "D13: The window never waits for a provider")
+    general.RoundedRectangle(d14, "D14: Every change goes to the open library, without a Save")
