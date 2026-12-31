@@ -1,6 +1,6 @@
 <mxfile host="app.diagrams.net" modified="2024-01-01T00:00:00.000Z" agent="mdg-drawio" type="device">
   <diagram id="diagram-0" name="Decisions">
-    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1062" pageHeight="797" math="0" shadow="0">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="990" pageHeight="534" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -8,7 +8,7 @@
           <mxGeometry x="0.0" y="0.0" width="900.0" height="34.0" as="geometry" />
         </mxCell>
         <mxCell id="safety" value="Nothing is lost" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
-          <mxGeometry x="0.0" y="60.0" width="322.0" height="440.0" as="geometry" />
+          <mxGeometry x="0.0" y="60.0" width="304.0" height="424.0" as="geometry" />
         </mxCell>
         <mxCell id="d01" value="D01: Photos is reached through PhotoKit only" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="safety">
           <mxGeometry x="12.0" y="38.0" width="280.0" height="52.0" as="geometry" />
@@ -29,7 +29,7 @@
           <mxGeometry x="12.0" y="358.0" width="280.0" height="52.0" as="geometry" />
         </mxCell>
         <mxCell id="shape" value="The parts stay apart" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
-          <mxGeometry x="330.0" y="60.0" width="322.0" height="312.0" as="geometry" />
+          <mxGeometry x="330.0" y="60.0" width="304.0" height="296.0" as="geometry" />
         </mxCell>
         <mxCell id="d07" value="D07: Apple Photos is one provider, and only the app names it" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="shape">
           <mxGeometry x="12.0" y="38.0" width="280.0" height="52.0" as="geometry" />
@@ -44,7 +44,7 @@
           <mxGeometry x="12.0" y="230.0" width="280.0" height="52.0" as="geometry" />
         </mxCell>
         <mxCell id="truth" value="One truth, and a quick window" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
-          <mxGeometry x="660.0" y="60.0" width="322.0" height="248.0" as="geometry" />
+          <mxGeometry x="660.0" y="60.0" width="304.0" height="232.0" as="geometry" />
         </mxCell>
         <mxCell id="d11" value="D11: The provider wins for everything it keeps" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="truth">
           <mxGeometry x="12.0" y="38.0" width="280.0" height="52.0" as="geometry" />

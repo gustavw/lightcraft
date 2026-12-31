@@ -2,7 +2,7 @@
 //!
 //! `c4_architecture.mdg` is drawn by hand; its last page's `trace` lines say which file and which decision belongs to
 //! which component. From them `--write` makes `code_architecture.mdg` and `traceability.md`.
-//! What is compared is what files import. A method that one file adds to `Session` and another calls is not seen.
+//! What is compared is what files import, and the methods that one adds to `Session` and another calls.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -266,7 +266,36 @@ fn imports(modules: &[Module]) -> BTreeMap<&str, BTreeSet<&str>> {
     out
 }
 
-/// Components that import each other in a circle, if any do.
+/// Which modules call a method that another one adds to `Session`, by id.
+fn calls(modules: &[Module]) -> BTreeSet<(&str, &str)> {
+    let texts: Vec<(&str, Vec<String>)> = modules.iter().map(|m| (m.id.as_str(), without_tests(tokens(&m.text)))).collect();
+    let mut owner: BTreeMap<&str, &str> = BTreeMap::new();
+    for (id, tokens) in &texts {
+        let mut deep = None;
+        for (i, token) in tokens.iter().enumerate() {
+            match (token.as_str(), deep) {
+                ("{", None) if i > 1 && tokens[i - 2..i] == ["impl", "Session"] => deep = Some(1_usize),
+                ("{", Some(n)) => deep = Some(n + 1),
+                ("}", Some(n)) => deep = (n > 1).then(|| n - 1),
+                ("fn", Some(1)) => drop(tokens.get(i + 1).map(|name| owner.insert(name, id))),
+                _ => {}
+            }
+        }
+    }
+    let mut out = BTreeSet::new();
+    for (id, tokens) in &texts {
+        for at in tokens.windows(3) {
+            let called = at[0] == "." && matches!(at[2].as_str(), "(" | "::") || at[0] == "Session" && at[1] == "::";
+            let name = if at[0] == "." { &at[1] } else { &at[2] };
+            if let Some(of) = owner.get(name.as_str()).filter(|of| called && *of != id) {
+                out.insert((*id, *of));
+            }
+        }
+    }
+    out
+}
+
+/// Components that use each other in a circle, if any do.
 fn circle(real: &BTreeSet<(String, String)>) -> Option<Vec<String>> {
     let starts: BTreeSet<&String> = real.iter().map(|e| &e.0).collect();
     starts.into_iter().find_map(|start| {
@@ -422,7 +451,7 @@ fn disagreements(modules: &[Module], d: &Drawn, uses: &BTreeMap<&str, BTreeSet<&
     let shown: BTreeSet<_> = d.relations.iter().filter(compared).cloned().collect();
     let untold = real.difference(&shown).filter(|(_, to)| !d.foundations.contains(to));
     out.extend(untold.map(|(a, b)| format!("`{a}` uses `{b}`, and {C4} doesn't draw it")));
-    out.extend(shown.difference(&real).map(|(a, b)| format!("{C4} draws `{a}` → `{b}`, and the code has no such import")));
+    out.extend(shown.difference(&real).map(|(a, b)| format!("{C4} draws `{a}` → `{b}`, and the code has no such use")));
     out.extend(circle(&real).map(|c| format!("these use each other in a circle: {}", c.join(" → "))));
     out.extend(parts.iter().filter(|p| !d.containers.contains(**p)).map(|p| format!("{C4}: no container `{p}`")));
     out
@@ -452,7 +481,10 @@ fn checked(root: &Path, write: bool) -> Result<Vec<String>, String> {
     let dir = root.join(DIR);
     let read = |name: &str| std::fs::read_to_string(dir.join(name)).map(|t| t.replace("\r\n", "\n")).map_err(|e| format!("{DIR}/{name}: {e}"));
     let modules = modules(root)?;
-    let uses = imports(&modules);
+    let mut uses = imports(&modules);
+    for (from, to) in calls(&modules) {
+        uses.entry(from).or_default().insert(to);
+    }
     let d = drawn(&read(C4)?);
     let decisions: Vec<(String, String)> = read(DECISIONS)?
         .lines()
@@ -526,5 +558,16 @@ mod tests {
         let round = disagreements(&back, &drawn(&page), &imports(&back), &[]);
         assert!(round.iter().any(|w| w.contains("circle")), "{round:?}");
         assert!(told(&right.replace("trace z", "trace nobody")).len() >= 2);
+    }
+
+    #[test]
+    fn a_method_of_the_session_is_a_use_of_the_file_that_adds_it() {
+        let module = |id: &str, text: &str| Module { part: "engine", id: id.into(), file: String::new(), path: Vec::new(), text: text.into() };
+        let modules = [
+            module("a", "impl Session { pub fn held(&self) { if x { y } } fn own(&self) {} } impl Other { fn len(&self) {} }"),
+            module("b", "fn f(s: &Session) { s.held(); s.len(); }"),
+            module("c", "fn g(s: &Session) { Session::own(s) } // s.held()"),
+        ];
+        assert_eq!(calls(&modules), [("b", "a"), ("c", "a")].into());
     }
 }

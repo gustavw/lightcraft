@@ -7,8 +7,8 @@ Made by `cargo xtask model --write`. Do not edit it by hand.
 | engine | Culling | `crates/engine/src/linked/cull.rs` |
 | engine | Developing | `crates/engine/src/linked/edit.rs` |
 | engine | Earlier values | `crates/engine/src/linked/journal.rs` |
-| engine | The open library | `crates/engine/src/linked/known.rs`<br>`crates/engine/src/linked/status.rs` |
-| engine | Foundation | `crates/engine/src/linked.rs`<br>`crates/engine/src/linked/records.rs`<br>`crates/engine/src/linked/state.rs` |
+| engine | Held by the session | `crates/engine/src/linked/session.rs`<br>`crates/engine/src/linked/status.rs` |
+| engine | Foundation | `crates/engine/src/linked.rs`<br>`crates/engine/src/linked/known.rs`<br>`crates/engine/src/linked/records.rs`<br>`crates/engine/src/linked/state.rs` |
 | engine | Allowed commands | `crates/engine/src/linked/policy.rs` |
 | engine | Sending | `crates/engine/src/linked/send.rs` |
 | engine | Taking in | `crates/engine/src/linked/sync.rs` |
@@ -20,6 +20,7 @@ Made by `cargo xtask model --write`. Do not edit it by hand.
 | photokit | Viewer | `crates/photokit/src/viewer.rs` |
 | provider | Interface | `crates/provider/src/lib.rs` |
 | provider | Stand-in provider | `crates/provider/src/standin.rs` |
+| provider | Trial | `crates/provider/src/trial.rs` |
 | window | Commands | `crates/ui-egui/src/linked_library/commands.rs`<br>`crates/ui-egui/src/linked_library/web.rs` |
 | window | Culling | `crates/ui-egui/src/linked_cull.rs` |
 | window | Every frame | `crates/ui-egui/src/linked_library/follow.rs` |
@@ -41,7 +42,7 @@ Made by `cargo xtask model --write`. Do not edit it by hand.
 | D07: Apple Photos is one provider, and only the app names it | Interface |
 | D08: What a provider can do is optional, and said when it is missing | Interface, Offered or refused |
 | D09: A command that is not listed is refused | Allowed commands, Offered or refused |
-| D10: All logic runs on a stand-in provider in the tests | Stand-in provider, Stand-in |
+| D10: All logic runs on a stand-in provider in the tests | Stand-in provider, Stand-in, Trial |
 | D11: The provider wins for everything it keeps | Taking in |
 | D12: The catalog alone says which photo is which asset | Foundation |
 | D13: The window never waits for a provider | Provider threads, Every frame |

@@ -12,11 +12,12 @@ general.VerticalContainer(code_develop, "Developing"):
     general.RoundedRectangle(engine_linked_edit, "edit.rs")
 general.VerticalContainer(code_journal, "Earlier values"):
     general.RoundedRectangle(engine_linked_journal, "journal.rs")
-general.VerticalContainer(code_known, "The open library"):
-    general.RoundedRectangle(engine_linked_known, "known.rs")
+general.VerticalContainer(code_known, "Held by the session"):
+    general.RoundedRectangle(engine_linked_session, "session.rs")
     general.RoundedRectangle(engine_linked_status, "status.rs")
 general.VerticalContainer(code_library, "Foundation"):
     general.RoundedRectangle(engine_linked, "linked.rs")
+    general.RoundedRectangle(engine_linked_known, "known.rs")
     general.RoundedRectangle(engine_linked_records, "records.rs")
     general.RoundedRectangle(engine_linked_state, "state.rs")
 general.VerticalContainer(code_policy, "Allowed commands"):
@@ -70,6 +71,8 @@ general.VerticalContainer(code_iface, "Interface"):
     general.RoundedRectangle(provider_root, "lib.rs")
 general.VerticalContainer(code_standin, "Stand-in provider"):
     general.RoundedRectangle(provider_standin, "standin.rs")
+general.VerticalContainer(code_trial, "Trial"):
+    general.RoundedRectangle(provider_trial, "trial.rs")
 
 ---
 page: "window"

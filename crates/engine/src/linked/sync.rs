@@ -313,16 +313,4 @@ impl Session {
             self.redo.clear();
         }
     }
-
-    /// Apply `ops` without an undo step, logged for saving like any change.
-    pub(super) fn apply_outside_history(&mut self, ops: Vec<Op>) -> Result<()> {
-        if ops.is_empty() {
-            return Ok(());
-        }
-        let op = Op::Batch { ops };
-        self.apply_through(op.clone(), Catalog::apply, true, None)?;
-        self.pending_log.push(op);
-        self.commits = self.commits.wrapping_add(1);
-        Ok(())
-    }
 }

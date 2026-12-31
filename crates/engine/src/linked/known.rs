@@ -4,27 +4,15 @@
 //! costs doesn't grow with the library. Only [`Session::change_linked_state`] writes the file of an open library.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
 
-use lightcraft_catalog::PhotoId;
+use lightcraft_catalog::{Catalog, Op, PhotoId};
 
 use super::provider::Info;
-use super::send::Outbox;
 use super::{Records, State, linked, none_open};
 use crate::{Result, Session};
 
-/// What a [`Session`] keeps for the open linked library.
-#[derive(Default)]
-pub struct Linked {
-    known: Option<Known>,
-    /// What was changed here and waits for the provider.
-    pub(super) outbox: Outbox,
-    /// Pictures measured for Assisted Culling before the command runs, by the key of their content.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) scores: HashMap<String, super::cull::Score>,
-}
-
-struct Known {
+/// What is known of one library.
+pub struct Known {
     /// The library ([`Session::library_generation`]) it is about.
     library: u64,
     state: State,
@@ -105,5 +93,17 @@ impl Session {
         let found = records.get(asset).copied();
         self.keep_linked_records(records);
         found
+    }
+
+    /// Apply `ops` without an undo step, logged for saving like any change.
+    pub(super) fn apply_outside_history(&mut self, ops: Vec<Op>) -> Result<()> {
+        if ops.is_empty() {
+            return Ok(());
+        }
+        let op = Op::Batch { ops };
+        self.apply_through(op.clone(), Catalog::apply, true, None)?;
+        self.pending_log.push(op);
+        self.commits = self.commits.wrapping_add(1);
+        Ok(())
     }
 }

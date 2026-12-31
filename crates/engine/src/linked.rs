@@ -10,7 +10,8 @@
 //! * An asset's identifier is part of its record's path ([`asset_of`]): the catalog alone says
 //!   which photo is which asset, and no second list can disagree with it.
 //! * [`state`] and [`records`] are what every part builds on: the file beside the catalog, and which photo is which asset.
-//! * [`known`] holds what is known of the open library, so that nothing is read or looked for twice.
+//! * [`known`] has what is known of the open library, so that nothing is read or looked for twice. [`session`] holds it
+//!   for the session, with what waits to be sent.
 //! * [`sync`] turns what the provider says into catalog changes. The provider wins for what it
 //!   stores; picks, rejects and colour labels are LightCraft's own.
 //! * [`worker`] talks to the provider on threads of its own, never the window's.
@@ -33,6 +34,7 @@ mod pictures;
 pub mod policy;
 mod records;
 pub mod send;
+mod session;
 mod state;
 mod status;
 pub mod sync;
@@ -44,10 +46,10 @@ use std::sync::Arc;
 
 use lightcraft_catalog::{Album, Catalog, Photo, Source};
 
-pub use known::Linked;
 pub use lightcraft_provider as provider;
 use provider::{Info, Provider};
 use records::Records;
+pub use session::Linked;
 pub use state::State;
 pub(crate) use status::status;
 

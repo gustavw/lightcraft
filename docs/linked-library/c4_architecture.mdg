@@ -41,11 +41,11 @@ mode: layered
 direction: TB
 ---
 
-c4.Component_DiagramTitle(engine_title, "[Components] Engine", "crates/engine/src/linked. An arrow means: imports. Every part also uses Foundation, which uses none of them.")
+c4.Component_DiagramTitle(engine_title, "[Components] Engine", "crates/engine/src/linked. An arrow means: uses. Every part also uses Foundation, which uses none of them.")
 c4.Container_Boundary(engine_box, "Engine"):
     c4.Component(threads, "Provider threads", "One lists and follows, a few make pictures, one downloads originals.", technology="worker, follow, pictures, cache")
-    c4.Component(known, "The open library", "What the session keeps while it is open.", technology="known, status")
-    c4.Component(library, "Foundation", "Where its files are, its state file, and which photo is which asset.", technology="linked, state, records")
+    c4.Component(known, "Held by the session", "What each part keeps while a library is open, and what programs are told of it.", technology="session, status")
+    c4.Component(library, "Foundation", "Where its files are, its state, and which photo is which asset.", technology="linked, state, records, known")
     c4.Component(sync, "Taking in", "Turns what the provider says into catalog changes.", technology="sync")
     c4.Component(send, "Sending", "Finds what a command changed, and queues it for the provider.", technology="send")
     c4.Component(journal, "Earlier values", "Writes down what a change replaces, and puts it back.", technology="journal")
@@ -74,7 +74,7 @@ mode: layered
 direction: TB
 ---
 
-c4.Component_DiagramTitle(window_title, "[Components] Window", "crates/ui-egui/src/linked_library. An arrow means: imports. Every part also uses What is open, which uses none of them.")
+c4.Component_DiagramTitle(window_title, "[Components] Window", "crates/ui-egui/src/linked_library. An arrow means: uses. Every part also uses What is open, which uses none of them.")
 c4.Container_Boundary(window_box, "Window"):
     c4.Component(win_follow, "Every frame", "Hands over what was changed, and applies what came, for at most 8 ms.", technology="follow")
     c4.Component(win_open, "What is open", "Whether a linked library is open, and whose photos it shows.", technology="linked_library, open")
@@ -121,12 +121,14 @@ mode: layered
 direction: TB
 ---
 
-c4.Component_DiagramTitle(provider_title, "[Components] Provider interface", "crates/provider. A new provider implements the first. Only tests use the second.")
+c4.Component_DiagramTitle(provider_title, "[Components] Provider interface", "crates/provider. A new provider implements the first, and has to pass the last. Only tests use the other two.")
 c4.Container_Boundary(provider_box, "Provider interface"):
     c4.Component(iface, "Interface", "Provider, PhotoLibrary, and the optional Editor and Organizer.", technology="lib")
     c4.Component(standin, "Stand-in provider", "Photos in memory, with downloads that are slow or fail.", technology="standin")
+    c4.Component(trial, "Trial", "What every provider must do. Runs on the stand-in, and on Photos in the test account.", technology="trial")
 
 c4.Rel(standin, iface, "Implements", description="")
+c4.Rel(trial, iface, "Tries out", description="")
 
 # What makes this a model: which file realizes a component, and which decision it keeps.
 # cargo xtask model compares this with the code.
@@ -141,7 +143,8 @@ trace threads -> code.engine_linked_cache : realized-by
 trace library -> code.engine_linked : realized-by
 trace library -> code.engine_linked_state : realized-by
 trace library -> code.engine_linked_records : realized-by
-trace known -> code.engine_linked_known : realized-by
+trace library -> code.engine_linked_known : realized-by
+trace known -> code.engine_linked_session : realized-by
 trace known -> code.engine_linked_status : realized-by
 trace sync -> code.engine_linked_sync : realized-by
 trace send -> code.engine_linked_send : realized-by
@@ -173,6 +176,7 @@ trace pk_calls -> code.photokit_imp_originals : realized-by
 trace pk_standin -> code.photokit_standin : realized-by
 trace iface -> code.provider_root : realized-by
 trace standin -> code.provider_standin : realized-by
+trace trial -> code.provider_trial : realized-by
 trace pk_calls -> decisions.d01 : satisfies
 trace pk_guard -> decisions.d02 : satisfies
 trace pk_viewer -> decisions.d03 : satisfies
@@ -189,6 +193,7 @@ trace policy -> decisions.d09 : satisfies
 trace win_rules -> decisions.d09 : satisfies
 trace standin -> decisions.d10 : satisfies
 trace pk_standin -> decisions.d10 : satisfies
+trace trial -> decisions.d10 : satisfies
 trace sync -> decisions.d11 : satisfies
 trace library -> decisions.d12 : satisfies
 trace threads -> decisions.d13 : satisfies

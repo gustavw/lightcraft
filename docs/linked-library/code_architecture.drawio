@@ -25,26 +25,29 @@
         <mxCell id="engine_linked_journal" value="journal.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_journal">
           <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
         </mxCell>
-        <mxCell id="code_known" value="The open library" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+        <mxCell id="code_known" value="Held by the session" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
           <mxGeometry x="0.0" y="174.0" width="242.0" height="144.0" as="geometry" />
         </mxCell>
-        <mxCell id="engine_linked_known" value="known.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_known">
+        <mxCell id="engine_linked_session" value="session.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_known">
           <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
         </mxCell>
         <mxCell id="engine_linked_status" value="status.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_known">
           <mxGeometry x="12.0" y="82.0" width="200.0" height="32.0" as="geometry" />
         </mxCell>
         <mxCell id="code_library" value="Foundation" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
-          <mxGeometry x="250.0" y="174.0" width="242.0" height="188.0" as="geometry" />
+          <mxGeometry x="250.0" y="174.0" width="242.0" height="232.0" as="geometry" />
         </mxCell>
         <mxCell id="engine_linked" value="linked.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_library">
           <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
         </mxCell>
-        <mxCell id="engine_linked_records" value="records.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_library">
+        <mxCell id="engine_linked_known" value="known.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_library">
           <mxGeometry x="12.0" y="82.0" width="200.0" height="32.0" as="geometry" />
         </mxCell>
-        <mxCell id="engine_linked_state" value="state.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_library">
+        <mxCell id="engine_linked_records" value="records.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_library">
           <mxGeometry x="12.0" y="126.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked_state" value="state.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_library">
+          <mxGeometry x="12.0" y="170.0" width="200.0" height="32.0" as="geometry" />
         </mxCell>
         <mxCell id="code_policy" value="Allowed commands" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
           <mxGeometry x="500.0" y="174.0" width="242.0" height="100.0" as="geometry" />
@@ -65,7 +68,7 @@
           <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
         </mxCell>
         <mxCell id="code_threads" value="Provider threads" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
-          <mxGeometry x="250.0" y="376.0" width="242.0" height="232.0" as="geometry" />
+          <mxGeometry x="500.0" y="402.0" width="242.0" height="232.0" as="geometry" />
         </mxCell>
         <mxCell id="engine_linked_cache" value="cache.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_threads">
           <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
@@ -165,6 +168,12 @@
           <mxGeometry x="250.0" y="60.0" width="242.0" height="100.0" as="geometry" />
         </mxCell>
         <mxCell id="provider_standin" value="standin.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_standin">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_trial" value="Trial" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="500.0" y="60.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="provider_trial" value="trial.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_trial">
           <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
         </mxCell>
       </root>
