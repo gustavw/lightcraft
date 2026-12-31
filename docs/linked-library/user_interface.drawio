@@ -1,0 +1,773 @@
+<mxfile host="app.diagrams.net" modified="2024-01-01T00:00:00.000Z" agent="mdg-drawio" type="device">
+  <diagram id="diagram-0" name="1. Menus today">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1606" pageHeight="1232" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="now_title" value="&lt;b&gt;The menus today, with Apple Photos open&lt;/b&gt;" style="whiteSpace=wrap;html=1;fontColor=#202124;fontSize=20;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="1300" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="now_sub" value="Blue: added for linked libraries. Red: LightCraft's own, refused here, though most look as if they can be chosen. Yellow: only after Develop Original. White: works." style="whiteSpace=wrap;html=1;fontColor=#202124;fontSize=13;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="0" y="32" width="1300" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="0" y="90" width="290" height="873" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_name" value="&lt;b&gt;File&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#D7D9E3;strokeColor=#5F6368;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="0" y="90" width="290" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_0" value="Import Photos…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="124" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_1" value="Import from Folder…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="148" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_2" value="Import from Device  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="172" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_3" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="10" y="200" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_4" value="New Library…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="205" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_5" value="Open Library…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="229" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_6" value="Browse Another Photo Library  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="253" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_7" value="Clear Fetched Originals" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="277" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_8" value="Put Back Earlier Values…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="301" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_9" value="Open Recent Library  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="325" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_10" value="Back Up Library…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="349" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_11" value="Restore Library…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="373" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_12" value="Find Missing Photos…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="397" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_13" value="Find Missing Photos on Other Drives" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="421" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_14" value="Find Likely Duplicates" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="445" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_15" value="Optimize Library" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="469" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_16" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="10" y="497" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_17" value="New Album…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="502" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_18" value="New Folder…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="526" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_19" value="New Smart Album…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="550" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_20" value="New Smart Album from Filter…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="574" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_21" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="10" y="602" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_22" value="Import Profiles &amp; Presets…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="607" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_23" value="Export Presets…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="631" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_24" value="Import Keywords…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="655" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_25" value="Export Keywords…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="679" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_26" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="10" y="707" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_27" value="Export…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="712" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_28" value="Copy Photo to Clipboard" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="736" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_29" value="Export with Previous" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="760" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_30" value="Export with Preset  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="784" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_31" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="10" y="812" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_32" value="Print…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="817" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_33" value="Contact Sheet PDF…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="841" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_34" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="10" y="869" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_35" value="Automatically Write Changes into XMP" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="874" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_36" value="Previews  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="898" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_37" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="10" y="926" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m0_38" value="Quit LightCraft" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="931" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="314" y="90" width="290" height="414" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_name" value="&lt;b&gt;Edit&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#D7D9E3;strokeColor=#5F6368;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="314" y="90" width="290" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_0" value="Undo" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="124" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_1" value="Redo" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="148" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_2" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="324" y="176" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_3" value="Copy Edit Settings" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="181" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_4" value="Choose Edit Settings to Copy…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="205" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_5" value="Paste Edit Settings" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="229" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_6" value="Paste Selected Settings…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="253" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_7" value="Paste Settings from Previous" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="277" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_8" value="Auto Sync" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="301" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_9" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="324" y="329" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_10" value="Select All" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="334" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_11" value="Deselect All" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="358" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_12" value="Select Only Active Photo" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="382" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_13" value="Select by  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="406" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_14" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="324" y="434" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_15" value="Find…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="439" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_16" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="324" y="467" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m1_17" value="Settings…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="472" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="628" y="90" width="290" height="1122" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_name" value="&lt;b&gt;Photo&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#D7D9E3;strokeColor=#5F6368;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="628" y="90" width="290" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_0" value="Develop Original" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="124" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_1" value="Save Edit to Photo Library" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="148" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_2" value="Revert to Original…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="172" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_3" value="Close Original" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="196" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_4" value="Favorite" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="220" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_5" value="Edit In  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="244" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_6" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="272" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_7" value="Add to Album  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="277" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_8" value="Add to My Photos" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="301" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_9" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="329" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_10" value="Set Rating  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="334" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_11" value="Set Flag  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="358" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_12" value="Set Color Label  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="382" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_13" value="Auto Advance" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="406" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_14" value="Assisted Culling…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="430" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_15" value="Find Similar Photos" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="454" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_16" value="Review Rejected Photos" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="478" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_17" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="506" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_18" value="Rotate Left" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="511" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_19" value="Rotate Right" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="535" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_20" value="Flip Horizontal" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="559" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_21" value="Flip Vertical" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="583" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_22" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="611" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_23" value="Create Version" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="616" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_24" value="Create Virtual Copy" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="640" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_25" value="Duplicate" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="664" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_26" value="Stack  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="688" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_27" value="Photo Merge  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="712" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_28" value="Convert to DNG" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="736" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_29" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="764" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_30" value="Auto Settings" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="769" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_31" value="Auto Fix" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="793" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_32" value="Black &amp; White" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="817" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_33" value="Convert Negative" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="841" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_34" value="Reset Edits" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="865" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_35" value="Match Total Exposures" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="889" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_36" value="Update to Current Process" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="913" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_37" value="Create Preset…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="937" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_38" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="965" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_39" value="Metadata  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="970" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_40" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="998" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_41" value="Show in Finder" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="1003" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_42" value="Show in Folders" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="1027" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_43" value="Show in Map" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="1051" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_44" value="Rename Photos…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="1075" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_45" value="Remove GPS Coordinates" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="1099" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_46" value="Reload from Disk" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="1123" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_47" value="Enable Painting" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="1147" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_48" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="1175" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m2_49" value="Delete Photo" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="1180" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="942" y="90" width="290" height="453" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_name" value="&lt;b&gt;Photo ▸ Metadata&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#D7D9E3;strokeColor=#5F6368;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="942" y="90" width="290" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_0" value="All Metadata…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="124" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_1" value="Fetch Originals" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="148" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_2" value="Copy Metadata" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="172" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_3" value="Paste Metadata" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="196" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_4" value="Metadata Preset  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="220" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_5" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="952" y="248" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_6" value="Save Metadata to File" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="253" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_7" value="Read Metadata from File" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="277" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_8" value="Read Focus Points" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="301" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_9" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="952" y="329" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_10" value="Edit Capture Time…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="334" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_11" value="Auto-Tag from Tracklog…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="358" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_12" value="Copy Coordinates" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="382" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_13" value="Paste Coordinates" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="406" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_14" value="Fill Location from GPS" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="430" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_15" value="Fill Locations in Current View" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="454" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_16" value="Download Place Names (GeoNames)" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="478" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_17" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="952" y="506" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="now_m3_18" value="Detect Faces" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="511" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="now_note0" value="&lt;b&gt;What the count says&lt;/b&gt;&lt;br&gt;Of 364 entries in all menus, 66 look available and are refused, and 16 need Develop Original first. 11 are ours." style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F1F1F1;strokeColor=none;align=left;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1256" y="90" width="330" height="84" as="geometry" />
+        </mxCell>
+        <mxCell id="now_note1" value="&lt;b&gt;Red also in other menus&lt;/b&gt;&lt;br&gt;View: Refresh View, Export Slideshow…&lt;br&gt;Window ▸ Tools: brush, gradients, white balance&lt;br&gt;Window ▸ Map: Load Tracklog…" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1256" y="186" width="330" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="now_note2" value="&lt;b&gt;Already sent by itself&lt;/b&gt;&lt;br&gt;Stars, caption, keywords, capture time, place, albums. No Save is needed for these." style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DCE79B;strokeColor=none;align=left;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1256" y="290" width="330" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="now_note3" value="&lt;b&gt;Not sent by itself&lt;/b&gt;&lt;br&gt;Develop settings. They need Develop Original, then Save Edit to Photo Library, then Close Original." style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;align=left;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1256" y="374" width="330" height="84" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="diagram-1" name="2. Menus suggested">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1606" pageHeight="824" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="next_title" value="&lt;b&gt;Suggested: the open library is where every change goes&lt;/b&gt;" style="whiteSpace=wrap;html=1;fontColor=#202124;fontSize=20;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="1300" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="next_sub" value="Not built. What can't be done here isn't shown, and there is no Save: a change goes to Photos by itself." style="whiteSpace=wrap;html=1;fontColor=#202124;fontSize=13;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="0" y="32" width="1300" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m0" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="0" y="90" width="290" height="252" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m0_name" value="&lt;b&gt;File&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#D7D9E3;strokeColor=#5F6368;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="0" y="90" width="290" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m0_0" value="New Library…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="124" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m0_1" value="Open Library…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="148" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m0_2" value="Browse Another Photo Library  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="172" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m0_3" value="Put Back Earlier Values…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="196" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m0_4" value="Open Recent Library  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="220" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m0_5" value="Find Likely Duplicates" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="244" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m0_6" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="10" y="272" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m0_7" value="New Album…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="277" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m0_8" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="10" y="305" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m0_9" value="Quit LightCraft" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="5" y="310" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="314" y="90" width="290" height="366" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_name" value="&lt;b&gt;Edit&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#D7D9E3;strokeColor=#5F6368;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="314" y="90" width="290" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_0" value="Undo" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="124" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_1" value="Redo" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="148" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_2" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="324" y="176" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_3" value="Copy Edit Settings" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="181" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_4" value="Paste Edit Settings" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="205" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_5" value="Paste Settings from Previous" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="229" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_6" value="Auto Sync" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="253" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_7" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="324" y="281" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_8" value="Select All" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="286" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_9" value="Deselect All" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="310" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_10" value="Select Only Active Photo" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="334" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_11" value="Select by  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="358" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_12" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="324" y="386" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_13" value="Find…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="391" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_14" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="324" y="419" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m1_15" value="Settings…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="319" y="424" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="628" y="90" width="290" height="714" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_name" value="&lt;b&gt;Photo&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#D7D9E3;strokeColor=#5F6368;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="628" y="90" width="290" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_0" value="Revert to Original…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="124" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_1" value="Favorite" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="148" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_2" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="176" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_3" value="Add to Album  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="181" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_4" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="209" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_5" value="Set Rating  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="214" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_6" value="Set Flag  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="238" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_7" value="Set Color Label  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="262" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_8" value="Auto Advance" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="286" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_9" value="Assisted Culling…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="310" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_10" value="Find Similar Photos" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="334" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_11" value="Review Rejected Photos" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="358" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_12" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="386" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_13" value="Rotate Left" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="391" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_14" value="Rotate Right" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="415" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_15" value="Flip Horizontal" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="439" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_16" value="Flip Vertical" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="463" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_17" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="491" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_18" value="Stack  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="496" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_19" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="524" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_20" value="Auto Settings" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="529" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_21" value="Auto Fix" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="553" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_22" value="Black &amp; White" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="577" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_23" value="Reset Edits" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="601" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_24" value="Match Total Exposures" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="625" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_25" value="Update to Current Process" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="649" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_26" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="677" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_27" value="Metadata  ▸" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="682" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_28" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="710" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_29" value="Show in Map" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="715" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_30" value="Remove GPS Coordinates" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="739" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_31" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="638" y="767" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m2_32" value="Delete Photo" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="633" y="772" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m3" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="942" y="90" width="290" height="123" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m3_name" value="&lt;b&gt;Photo ▸ Metadata&lt;/b&gt;" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#D7D9E3;strokeColor=#5F6368;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="942" y="90" width="290" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m3_0" value="All Metadata…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="124" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m3_1" value="" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DADCE0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="952" y="152" width="270" height="1" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m3_2" value="Edit Capture Time…" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="157" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_m3_3" value="Copy Coordinates" style="rounded=0;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFFFFF;strokeColor=none;align=left;spacingLeft=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="947" y="181" width="280" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="next_note0" value="&lt;b&gt;Develop Original&lt;/b&gt; goes&lt;br&gt;The original opens when something is changed in Edit" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F1F1F1;strokeColor=none;align=left;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1256" y="90" width="330" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="next_note1" value="&lt;b&gt;Save Edit to Photo Library&lt;/b&gt; goes&lt;br&gt;Saved when the photo is left" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F1F1F1;strokeColor=none;align=left;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1256" y="166" width="330" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="next_note2" value="&lt;b&gt;Close Original&lt;/b&gt; goes&lt;br&gt;Closed when the photo is left" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F1F1F1;strokeColor=none;align=left;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1256" y="242" width="330" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="next_note3" value="&lt;b&gt;Fetch Originals&lt;/b&gt; goes from the menu&lt;br&gt;A button in the Info panel, where camera and lens are missing" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F1F1F1;strokeColor=none;align=left;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1256" y="318" width="330" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="next_note4" value="&lt;b&gt;Clear Fetched Originals&lt;/b&gt; goes from the menu&lt;br&gt;In Settings, with the limit that already clears them" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F1F1F1;strokeColor=none;align=left;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1256" y="404" width="330" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="next_note5" value="&lt;b&gt;Red entries are not shown&lt;/b&gt;&lt;br&gt;In a library of LightCraft's own, every menu is as before" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F6C9C4;strokeColor=none;align=left;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1256" y="490" width="330" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="next_note6" value="&lt;b&gt;Left of ours: 6 of 11&lt;/b&gt;&lt;br&gt;Browse, Put Back, Find Likely Duplicates, Revert, Favorite, Review Rejected" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1256" y="566" width="330" height="74" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="diagram-2" name="3. Developing a photo">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1330" pageHeight="664" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="dev_title" value="&lt;b&gt;Developing a photo: today and suggested&lt;/b&gt;" style="whiteSpace=wrap;html=1;fontColor=#202124;fontSize=20;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="1300" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="dev_sub" value="Yellow: the person does it. Grey: LightCraft does it. Green: Photos has it." style="whiteSpace=wrap;html=1;fontColor=#202124;fontSize=13;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="0" y="32" width="1300" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="old_name" value="&lt;b&gt;Today&lt;/b&gt;" style="whiteSpace=wrap;html=1;fontColor=#202124;fontSize=15;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="0" y="100" width="130" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="old_1" value="Choose Photo ▸ Develop Original" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="140" y="100" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="old_2" value="Fetch the original" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#D7D9E3;strokeColor=none;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="340" y="100" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="old_3" value="Develop" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="540" y="100" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="old_4" value="Choose Photo ▸ Save Edit to Photo Library" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="740" y="100" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="old_5" value="The picture and its settings are in Photos" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DCE79B;strokeColor=none;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="940" y="100" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="old_6" value="Choose Photo ▸ Close Original" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1140" y="100" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="new_name" value="&lt;b&gt;Suggested&lt;/b&gt;" style="whiteSpace=wrap;html=1;fontColor=#202124;fontSize=15;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="0" y="240" width="130" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="new_1" value="Change something in Edit" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="140" y="240" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="new_2" value="Fetch the original, and then make the change" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#D7D9E3;strokeColor=none;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="340" y="240" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="new_3" value="Go on developing" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="540" y="240" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="new_4" value="Go to another photo, leave Edit, or quit" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#FFE8C2;strokeColor=none;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="740" y="240" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="new_5" value="Save once, only if something has changed, and close" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#D7D9E3;strokeColor=none;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="940" y="240" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="new_6" value="The picture and its settings are in Photos" style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#DCE79B;strokeColor=none;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1140" y="240" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="dev_note0" value="&lt;b&gt;Kept as it is&lt;/b&gt;&lt;br&gt;Photos keeps the original, and Revert to Original brings it back. A picture that another program has edited is never replaced without a question. Deleting always asks." style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#CFE3F7;strokeColor=none;align=left;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="140" y="380" width="570" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="dev_note1" value="&lt;b&gt;What it costs&lt;/b&gt;&lt;br&gt;Each save makes a whole new picture, which iCloud Photos then sends. So it is made when a photo is left, not for each change of a slider." style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F1F1F1;strokeColor=none;align=left;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="140" y="472" width="570" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="dev_note2" value="&lt;b&gt;If a save fails&lt;/b&gt;&lt;br&gt;The settings stay in LightCraft, the photo is marked, and it is said why. It is tried again the next time the photo is left." style="rounded=1;whiteSpace=wrap;html=1;fontColor=#202124;fillColor=#F1F1F1;strokeColor=none;align=left;spacingLeft=10;spacingRight=8;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="140" y="564" width="570" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="old_1-old_2" style="endArrow=block;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#5F6368;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="old_1" target="old_2" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="old_2-old_3" style="endArrow=block;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#5F6368;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="old_2" target="old_3" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="old_3-old_4" style="endArrow=block;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#5F6368;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="old_3" target="old_4" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="old_4-old_5" style="endArrow=block;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#5F6368;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="old_4" target="old_5" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="old_5-old_6" style="endArrow=block;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#5F6368;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="old_5" target="old_6" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="new_1-new_2" style="endArrow=block;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#5F6368;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="new_1" target="new_2" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="new_2-new_3" style="endArrow=block;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#5F6368;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="new_2" target="new_3" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="new_3-new_4" style="endArrow=block;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#5F6368;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="new_3" target="new_4" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="new_4-new_5" style="endArrow=block;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#5F6368;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="new_4" target="new_5" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="new_5-new_6" style="endArrow=block;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;strokeColor=#5F6368;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="new_5" target="new_6" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -11,6 +11,8 @@ const DIR: &str = "docs/linked-library";
 const C4: &str = "c4_architecture.mdg";
 const CODE: &str = "code_architecture.mdg";
 const DECISIONS: &str = "decisions.mdg";
+const UI: &str = "user_interface.mdg";
+const UI_COMMANDS: &str = "crates/ui-egui/src/menus/ui_commands.rs";
 const TRACES: &str = "traceability.md";
 /// Files that are not part of the product's design: tests, and what only they use.
 const NOT_DRAWN: &[&str] = &["tests"];
@@ -457,6 +459,13 @@ fn disagreements(modules: &[Module], d: &Drawn, uses: &BTreeMap<&str, BTreeSet<&
     out
 }
 
+/// The menu entries of linked libraries in the table `commands` that the page of today's menus in `mdg` doesn't show.
+fn not_in_menus(commands: &str, mdg: &str) -> Vec<String> {
+    let today = mdg.split("\n---\n").take(2).collect::<String>();
+    let ours = commands.lines().filter(|l| l.trim().starts_with("(crate::linked_library::")).map(quoted);
+    ours.filter(|title| !today.contains(&format!("\"{title}"))).collect()
+}
+
 /// The first name of every call that draws something with an identifier.
 fn ids(mdg: &str) -> Vec<String> {
     let calls = mdg.lines().map(str::trim).filter(|l| ["c4.", "general."].iter().any(|p| l.starts_with(p)));
@@ -500,6 +509,8 @@ fn checked(root: &Path, write: bool) -> Result<Vec<String>, String> {
             wrong.push(format!("{DIR}/{name} is older than the code. Run `cargo xtask model --write`"));
         }
     }
+    let commands = std::fs::read_to_string(root.join(UI_COMMANDS)).map_err(|e| format!("{UI_COMMANDS}: {e}"))?;
+    wrong.extend(not_in_menus(&commands, &read(UI)?).into_iter().map(|t| format!("{UI} doesn't show the menu entry `{t}` on its first page")));
     let mut files: Vec<PathBuf> = std::fs::read_dir(&dir).map_err(|e| e.to_string())?.filter_map(|e| Some(e.ok()?.path())).collect();
     files.sort();
     for file in files.iter().filter(|f| f.extension().is_some_and(|e| e == "mdg")) {
@@ -569,5 +580,13 @@ mod tests {
             module("c", "fn g(s: &Session) { Session::own(s) } // s.held()"),
         ];
         assert_eq!(calls(&modules), [("b", "a"), ("c", "a")].into());
+    }
+
+    #[test]
+    fn a_menu_entry_that_is_not_drawn_among_todays_is_told() {
+        let commands =
+            "(crate::linked_library::A, \"Open It\", None, \"File\"),\n(crate::linked_library::B, \"Close It\", None, \"File\"),\n(\"x\", \"X\")";
+        let mdg = "---\npage: \"1\"\n---\ngeneral.Rectangle(a, \"Open It\")\n\n---\npage: \"2\"\n---\ngeneral.Rectangle(b, \"Close It\")\n";
+        assert_eq!(not_in_menus(commands, mdg), ["Close It"]);
     }
 }
