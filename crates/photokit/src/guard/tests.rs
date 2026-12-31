@@ -25,6 +25,9 @@ impl Host for FakeHost {
     fn account(&self) -> Option<Account> {
         Some(self.account.clone())
     }
+    fn has_own_settings(&self) -> bool {
+        true
+    }
 }
 
 /// A home folder that goes away with the test.
@@ -100,6 +103,7 @@ fn a_wrong_process_or_account_never_reaches_photokit() {
 #[test]
 fn this_process_is_refused() {
     assert_eq!(crate::open().err(), Some(Refusal::NotTestBuild));
+    assert_eq!(crate::open_viewer().err(), Some(Refusal::NotViewer));
     assert_eq!(crate::set_up(yes()).err(), Some(Refusal::NotTestBuild));
     // the way LightCraft takes
     use lightcraft_provider::Provider;

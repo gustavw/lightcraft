@@ -48,12 +48,17 @@ pub trait Host {
     fn has_usage_description(&self) -> bool;
     /// The account the process runs as, from the system's records and not the environment.
     fn account(&self) -> Option<Account>;
+    /// Whether it was started with the viewer's own folders for settings and libraries, and not an installed LightCraft's.
+    fn has_own_settings(&self) -> bool;
 }
 
 /// Why PhotoKit was not, or is no longer, reachable.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
     NotTestBuild,
+    /// Not the build that looks at a person's own library ([`crate::viewer`]).
+    NotViewer,
+    SharedSettings,
     OldMacOs,
     NoUsageDescription,
     WrongAccount,
@@ -77,6 +82,8 @@ impl Refusal {
         matches!(
             self,
             Self::NotTestBuild
+                | Self::NotViewer
+                | Self::SharedSettings
                 | Self::OldMacOs
                 | Self::NoUsageDescription
                 | Self::WrongAccount
@@ -91,6 +98,8 @@ impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotTestBuild => f.write_str("this is not the LightCraft Photos test build"),
+            Self::NotViewer => f.write_str("this is not the LightCraft viewer for Apple Photos"),
+            Self::SharedSettings => f.write_str("the viewer has no settings folder of its own; start it by opening the application"),
             Self::OldMacOs => write!(f, "macOS {MIN_MACOS} or later is needed"),
             Self::NoUsageDescription => f.write_str("this build has no NSPhotoLibraryUsageDescription"),
             Self::WrongAccount => write!(f, "this is not the test account “{TEST_ACCOUNT}”"),

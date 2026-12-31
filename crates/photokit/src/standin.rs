@@ -8,7 +8,7 @@ pub use lightcraft_provider::standin::Cloud;
 use lightcraft_provider::standin::StandIn as Items;
 use lightcraft_provider::{Album, Asset, Change, Changes, EditError, EditState, FetchError, PhotoLibrary, Settings};
 
-use crate::{Access, Clear, PhotosLibrary};
+use crate::{Access, AskAccess, Clear, PhotosLibrary};
 
 #[derive(Clone, Debug)]
 pub struct StandIn {
@@ -26,10 +26,16 @@ impl Default for StandIn {
     }
 }
 
-impl PhotosLibrary for StandIn {
+impl AskAccess for StandIn {
     fn request_access(&mut self) -> Access {
         self.access
     }
+    fn access(&self) -> Access {
+        self.access
+    }
+}
+
+impl PhotosLibrary for StandIn {
     fn asset_count(&self) -> usize {
         self.lib.items.len()
     }

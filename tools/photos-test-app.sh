@@ -2,14 +2,34 @@
 # Build the Phase 1 test application for the guard (docs/apple-photos-integration.md, 10) and put
 # it with its launchers in FOLDER. It has its own name, bundle identifier and data folder, so it
 # never replaces LightCraft. With `lightcraft`, build LightCraft itself as a test build instead: the
-# guard lets it, too, open only the registered test library. This script starts neither.
+# guard lets it, too, open only the registered test library.
 #
-#   tools/photos-test-app.sh FOLDER [lightcraft]
+# With `viewer`, build LightCraft to look at the photos of the person who runs this script. It can't
+# change them (crates/photokit/src/viewer.rs), and keeps its settings and libraries in a folder of its
+# own, away from an installed LightCraft. This script starts none of them.
+#
+#   tools/photos-test-app.sh FOLDER [lightcraft|viewer]
 set -eu
-[ -d "${1:-}" ] && [ "${2:-lightcraft}" = lightcraft ] || { echo "usage: $0 EXISTING_FOLDER [lightcraft]" >&2; exit 2; }
+usage() { echo "usage: $0 EXISTING_FOLDER [lightcraft|viewer]" >&2; exit 2; }
+[ -d "${1:-}" ] || usage
+case "${2:-}" in ""|lightcraft|viewer) ;; *) usage ;; esac
 out=$(cd "$1" && pwd)
 cd "$(dirname "$0")/.."
-if [ "${2:-}" = lightcraft ]; then
+bundle=io.github.gustavw.lightcraft-photos-test
+why="Shows and edits the photos of the disposable LightCraft test library."
+environment=
+if [ "${2:-}" = viewer ]; then
+    name="LightCraft Viewer for Apple Photos" program=lightcraft built=lightcraft
+    bundle=io.github.gustavw.lightcraft-photos-viewer
+    why="Shows your photos. This build of LightCraft can not change them."
+    own="$HOME/Library/Application Support/LightCraft Photos Viewer"
+    case "$own" in *[\&\<\>]*) echo "the name of the home folder can't be written in Info.plist" >&2; exit 1 ;; esac
+    environment="  <key>LSEnvironment</key><dict>
+    <key>LIGHTCRAFT_CONFIG_DIR</key><string>$own/Settings</string>
+    <key>LIGHTCRAFT_LIBRARY</key><string>$own/LightCraft Library</string>
+  </dict>"
+    cargo build --release --locked -p lightcraft
+elif [ "${2:-}" = lightcraft ]; then
     name="LightCraft for Apple Photos Test" program=lightcraft built=lightcraft
     cargo build --release --locked -p lightcraft
 else
@@ -28,14 +48,15 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key><string>$program</string>
-  <key>CFBundleIdentifier</key><string>io.github.gustavw.lightcraft-photos-test</string>
+  <key>CFBundleIdentifier</key><string>$bundle</string>
   <key>CFBundleName</key><string>$name</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>27.0</string>
 $([ $program = lightcraft ] || echo '  <key>LSUIElement</key><true/>')
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSPhotoLibraryUsageDescription</key><string>Shows and edits the photos of the disposable LightCraft test library.</string>
+  <key>NSPhotoLibraryUsageDescription</key><string>$why</string>
+$environment
 </dict>
 </plist>
 PLIST

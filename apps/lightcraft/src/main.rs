@@ -517,6 +517,12 @@ fn app_command(args: &[String], nightly: bool) -> Result<AppCommand, String> {
 
 fn main() -> eframe::Result {
     let started_at = std::time::Instant::now();
+    // before anything is opened: what it would open may be an installed LightCraft's
+    #[cfg(target_os = "macos")]
+    if let Err(why) = lightcraft_photokit::may_start() {
+        eprintln!("{why}");
+        std::process::exit(2);
+    }
     let Some(args) = prepare_launch() else { return Ok(()) };
     // Windows: the update helper is a copy of this program started with `--finish-update`.
     #[cfg(windows)]
@@ -758,6 +764,10 @@ fn main() -> eframe::Result {
                     // The SDK needs the same menu choice at install time as the desktop host uses below.
                     app.native_menu = std::env::var_os("LIGHTCRAFT_NO_NATIVE_MENU").is_none();
                     app.session.providers.push(std::sync::Arc::new(lightcraft_photokit::ApplePhotos));
+                    if lightcraft_photokit::is_guarded_build() {
+                        app.session.apple_photos = None;
+                        app.session.linked_only = lightcraft_photokit::is_viewer();
+                    }
                 }
                 #[cfg(all(unix, not(target_os = "macos")))]
                 {

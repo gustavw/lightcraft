@@ -1,10 +1,14 @@
 //! The System Photo Library through Apple's PhotoKit (docs/apple-photos-integration.md).
 //!
-//! **Every way to PhotoKit goes through the guard** ([`guard`], APPLE_PHOTOS_SPEC.md 3.3): this
-//! code may only ever reach a registered, disposable test library in the dedicated test account.
-//! [`Library`] can't be made without passing it, and the PhotoKit side is not even created before
-//! the checks that need no PhotoKit have passed. In any other build or account every entry point
-//! answers a [`Refusal`].
+//! **Every way to PhotoKit goes through a check of the process.** There are two:
+//!
+//! * [`guard`] (APPLE_PHOTOS_SPEC.md 3.3): the test build, which can change photos, only ever reaches a
+//!   registered, disposable test library in the dedicated test account.
+//! * [`viewer`] (3.4): the viewer build shows a person's own library and can't change it.
+//!
+//! Neither [`Library`] nor [`Viewer`] can be made without passing, and the PhotoKit side is not even
+//! created before the checks that need no PhotoKit have passed. In any other build or account every
+//! entry point answers a [`Refusal`].
 //!
 //! The Objective-C calls are in `imp`, the only module here that allows `unsafe`.
 
@@ -13,6 +17,7 @@
 pub mod guard;
 #[cfg(test)]
 mod standin;
+pub mod viewer;
 
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
@@ -22,6 +27,7 @@ pub use guard::{Library, Refusal};
 use lightcraft_provider::{Asset, Change, EditError, EditState, Info, PhotoLibrary, Provider, Settings};
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
+pub use viewer::Viewer;
 
 /// What the user allowed (`PHAuthorizationStatus` for read-write access).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,11 +54,17 @@ fn pair<T>(main: T, alternate: T, name: impl Fn(&T) -> String) -> (T, T) {
     if finished(&alternate) && !finished(&main) { (alternate, main) } else { (main, alternate) }
 }
 
-/// What the guard needs besides the provider interface. PhotoKit is one implementation, the
-/// stand-in library of the tests the other.
-pub trait PhotosLibrary: PhotoLibrary {
+/// The person's leave to use Photos.
+pub trait AskAccess {
     /// Asks the user when they haven't answered yet.
     fn request_access(&mut self) -> Access;
+    /// What they allow now. Asks nothing.
+    fn access(&self) -> Access;
+}
+
+/// What the guard needs besides the provider interface. PhotoKit is one implementation, the
+/// stand-in library of the tests the other.
+pub trait PhotosLibrary: PhotoLibrary + AskAccess {
     /// Every asset, hidden ones too.
     fn asset_count(&self) -> usize;
     /// Up to `limit` assets from `start`, newest first, hidden ones too.
@@ -85,7 +97,10 @@ impl Provider for ApplePhotos {
     }
     fn open(&self) -> Result<Box<dyn PhotoLibrary>, String> {
         #[cfg(target_os = "macos")]
-        return Ok(Box::new(open().map_err(|e| e.to_string())?));
+        return match open_viewer() {
+            Err(Refusal::NotViewer) => Ok(Box::new(open().map_err(|e| e.to_string())?)),
+            viewer => Ok(Box::new(viewer.map_err(|e| e.to_string())?)),
+        };
         #[cfg(not(target_os = "macos"))]
         self.available().and(Err("Apple Photos is only available on macOS".into()))
     }
@@ -97,10 +112,40 @@ pub fn open() -> Result<Library<impl PhotosLibrary + 'static>, Refusal> {
     Library::open(imp::ThisProcess, imp::PhotoKit::new)
 }
 
-/// Whether [`open`] is worth trying in this process: the checks that need no PhotoKit.
+/// Open the library that is open in Photos, only to look at, or say why not.
+#[cfg(target_os = "macos")]
+pub fn open_viewer() -> Result<Viewer<impl PhotoLibrary + AskAccess + 'static>, Refusal> {
+    Viewer::open(&imp::ThisProcess, imp::PhotoKit::new)
+}
+
+/// [`viewer::may_start`] for this process.
+#[cfg(target_os = "macos")]
+pub fn may_start() -> Result<(), String> {
+    viewer::may_start(&imp::ThisProcess, std::env::args_os().len().saturating_sub(1)).map_err(|why| why.to_string())
+}
+
+/// Whether this process is the viewer, which has no business with photos of any other library.
+#[cfg(target_os = "macos")]
+pub fn is_viewer() -> bool {
+    use guard::Host;
+    imp::ThisProcess.bundle_id().as_deref() == Some(viewer::VIEWER_BUNDLE)
+}
+
+/// Whether this process is a test build or the viewer. Nothing else in it may reach Photos then: LightCraft can also
+/// add exported files to Photos by a script, which no check here would see.
+#[cfg(target_os = "macos")]
+pub fn is_guarded_build() -> bool {
+    use guard::Host;
+    imp::ThisProcess.bundle_id().is_some_and(|b| b == guard::TEST_BUNDLE || b == viewer::VIEWER_BUNDLE)
+}
+
+/// Whether [`open`] or [`open_viewer`] is worth trying in this process: the checks that need no PhotoKit.
 #[cfg(target_os = "macos")]
 pub fn preflight() -> Result<(), Refusal> {
-    guard::preflight(&imp::ThisProcess)
+    match viewer::preflight(&imp::ThisProcess) {
+        Err(Refusal::NotViewer) => guard::preflight(&imp::ThisProcess),
+        viewer => viewer,
+    }
 }
 
 /// Register the empty library of the test account ([`guard::set_up`]).

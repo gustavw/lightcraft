@@ -42,7 +42,7 @@ use objc2_photos::{
 };
 
 use crate::guard::{Account, Host, WritePass};
-use crate::{Access, Clear, PhotosLibrary, pair};
+use crate::{Access, AskAccess, Clear, PhotosLibrary, pair};
 
 /// How long to wait for the user to answer the permission prompt.
 const PROMPT_WAIT: Duration = Duration::from_secs(600);
@@ -61,6 +61,13 @@ const MAX_FOLDER_DEPTH: usize = 64;
 pub struct ThisProcess;
 
 impl Host for ThisProcess {
+    fn has_own_settings(&self) -> bool {
+        let Some(account) = self.account() else { return false };
+        let (settings, library) = crate::viewer::own_folders(&account.home);
+        let is = |name, own: &Path| std::env::var_os(name).is_some_and(|d| Path::new(&d) == own);
+        is("LIGHTCRAFT_CONFIG_DIR", &settings) && is("LIGHTCRAFT_LIBRARY", &library)
+    }
+
     fn macos_major(&self) -> Option<u32> {
         objc2::available!(macos = 27).then_some(27)
     }
@@ -96,7 +103,7 @@ impl Host for ThisProcess {
     }
 }
 
-/// The System Photo Library. Only the guard makes one.
+/// The System Photo Library. Only [`crate::guard`] and [`crate::viewer`] are handed one.
 pub struct PhotoKit(());
 
 impl PhotoKit {
@@ -826,6 +833,30 @@ fn prepare(change: &Change, outcome: &Outcome) -> Result<Make, EditError> {
     })
 }
 
+impl AskAccess for PhotoKit {
+    fn request_access(&mut self) -> Access {
+        let now = self.access();
+        if now != Access::NotDetermined {
+            return now;
+        }
+        let (tx, rx) = mpsc::channel();
+        let handler = RcBlock::new(move |status: PHAuthorizationStatus| {
+            // nobody listens any more after a timeout
+            let _ = tx.send(access(status));
+        });
+        // SAFETY: the block has the declared signature, PhotoKit copies it before returning, and it
+        // only sends a plain value on a channel. Whoever made this value has checked that the usage
+        // description is there.
+        unsafe { PHPhotoLibrary::requestAuthorizationForAccessLevel_handler(PHAccessLevel::ReadWrite, &handler) };
+        rx.recv_timeout(PROMPT_WAIT).unwrap_or(Access::NotDetermined)
+    }
+
+    fn access(&self) -> Access {
+        // SAFETY: a class method taking an access level and returning an integer status.
+        access(unsafe { PHPhotoLibrary::authorizationStatusForAccessLevel(PHAccessLevel::ReadWrite) })
+    }
+}
+
 impl PhotosLibrary for PhotoKit {
     fn organize(&self, change: &Change, clear: Clear<'_>) -> Result<Option<String>, EditError> {
         autoreleasepool(|_| {
@@ -905,24 +936,6 @@ impl PhotosLibrary for PhotoKit {
                 }
             })
         })
-    }
-
-    fn request_access(&mut self) -> Access {
-        // SAFETY: a class method taking an access level and returning an integer status. The guard
-        // has checked that the usage description is there.
-        let now = access(unsafe { PHPhotoLibrary::authorizationStatusForAccessLevel(PHAccessLevel::ReadWrite) });
-        if now != Access::NotDetermined {
-            return now;
-        }
-        let (tx, rx) = mpsc::channel();
-        let handler = RcBlock::new(move |status: PHAuthorizationStatus| {
-            // nobody listens any more after a timeout
-            let _ = tx.send(access(status));
-        });
-        // SAFETY: the block has the declared signature, PhotoKit copies it before returning, and it
-        // only sends a plain value on a channel.
-        unsafe { PHPhotoLibrary::requestAuthorizationForAccessLevel_handler(PHAccessLevel::ReadWrite, &handler) };
-        rx.recv_timeout(PROMPT_WAIT).unwrap_or(Access::NotDetermined)
     }
 
     fn asset_count(&self) -> usize {
