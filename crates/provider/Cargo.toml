@@ -11,3 +11,5 @@ workspace = true
 [features]
 # An in-memory provider with simulated download states, for the tests of the crates above.
 standin = []
+# What every provider must do, as a trial to run on a real one.
+trial = []

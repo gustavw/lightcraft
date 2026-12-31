@@ -70,7 +70,7 @@ objc2-photos = { version = "0.3", default-features = false, features = [
 ] }
 
 [dev-dependencies]
-lightcraft-provider = { workspace = true, features = ["standin"] }
+lightcraft-provider = { workspace = true, features = ["standin", "trial"] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDate", "NSRunLoop"] }

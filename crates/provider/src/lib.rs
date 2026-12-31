@@ -18,8 +18,10 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-#[cfg(feature = "standin")]
+#[cfg(any(test, feature = "standin"))]
 pub mod standin;
+#[cfg(any(test, feature = "trial"))]
+pub mod trial;
 
 /// What a provider is, without contacting it.
 #[derive(Clone, Debug, PartialEq, Eq)]
