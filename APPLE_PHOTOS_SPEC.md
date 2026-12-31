@@ -62,6 +62,19 @@ by selector from the PhotoKit crate, after checking that the object responds to 
 
 ## 3. Data protection and test isolation
 
+### 3.0 Principles
+
+Decided by the user on 31 December 2026. They hold for test builds and for a release.
+
+1. **Never do to a library what can't be put right.** This comes before every feature.
+2. **Reach Photos through PhotoKit only.** Nothing reads or writes the Photos database or a file inside the library package,
+   and no script drives Photos. PhotoKit keeps the library sound, the originals unchanged, and asks before a deletion.
+3. **PhotoKit is not a backup.** It carries out what it is asked to: a rating, caption, keyword, date or place that is
+   replaced is gone at the provider. Undo brings it back only while LightCraft runs. A deleted album is not in Recently
+   Deleted. With iCloud Photos, every change reaches the person's other devices. So what can't be recovered in Photos
+   MUST be asked about or be possible to undo, a change to many photos MUST show how many, and a new kind of change MUST be
+   tried in the test library first.
+
 ### 3.1 Absolute rules
 
 During development and testing, neither the agent nor any build or test may:
