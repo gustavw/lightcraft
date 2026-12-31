@@ -14,7 +14,7 @@ The drawings are a model: `cargo xtask model` fails when they and the code diffe
 | [decisions.drawio](decisions.drawio) | What must always hold? |
 
 [traceability.md](traceability.md) has the same as tables: part to file, decision to part. Open the `.drawio` files in
-draw.io. The reasons behind the design are in [photo-provider-design.md](../photo-provider-design.md), and what is
+draw.io. What has been shown to work, and measured, is in [report.md](report.md). The reasons behind the design are in [photo-provider-design.md](../photo-provider-design.md), and what is
 Apple's in [apple-photos-integration.md](../apple-photos-integration.md).
 
 ## The parts, in short

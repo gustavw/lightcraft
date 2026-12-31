@@ -195,8 +195,8 @@ This is a design requirement, equal in weight to the functional ones.
 2. Existing files get only small hooks, such as a module declaration, a command registration or one call. A hook asks
    about the open library or a photo, and names no provider.
 3. Budget: at most **15 existing source files** changed and **150 lines** changed in them, excluding `Cargo.lock`.
-   Exceeding it needs a stated reason and the user's approval. After Phase 2 it is 19 files and 111 lines, which the user
-   has been told.
+   Exceeding it needs a stated reason and the user's approval. After Phase 6 it is 37 files and 456 lines
+   ([report](docs/linked-library/report.md)). The user has yet to approve that.
 4. The catalog format and its version number MUST NOT change. Upstream numbers versions in sequence, so a private
    number could collide and make catalogs unreadable.
 5. No new `Source` variant. It would touch many files and be written into catalogs.

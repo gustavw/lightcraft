@@ -357,8 +357,7 @@ What it does all the same, which is worth knowing:
 
 Build it with `tools/photos-test-app.sh FOLDER viewer`, in the account of the person whose photos it is to show.
 
-**Measured with the stand-in library, which says nothing about PhotoKit:** 100,000 photos in 500 albums were listed in 13.5 s.
-The first were there after 0.1 s, and no step kept the window longer than 47 ms (Apple silicon, test build).
+Measurements are in the [report](linked-library/report.md).
 
 **Bursts and kinds of picture.** Photos shows one photo of a burst and keeps the others, and PhotoKit lists it the same way.
 LightCraft shows that one. Screenshots, panoramas, selfies, bursts and the like are found as smart albums.
