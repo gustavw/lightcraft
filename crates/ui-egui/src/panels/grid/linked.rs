@@ -10,7 +10,7 @@ pub(super) fn rest_of_context_menu(app: &mut LightcraftApp, ui: &mut egui::Ui, i
     }
     divider(ui);
     if crate::menubar::selection_deleted(app) {
-        Row::new(&crate::linked_library::recover_note(app)).enabled(false).show(ui);
+        Row::new(crate::linked_library::recover_note(app)).enabled(false).show(ui);
     } else {
         context_menu_delete(app, ui);
     }

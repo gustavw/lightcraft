@@ -794,7 +794,7 @@ fn expose(h: &mut Headless, value: f64) -> serde_json::Value {
 
 fn exposure(h: &Headless, id: u64) -> f64 {
     let photo = h.app.session.catalog.photo(lightcraft_catalog::PhotoId(id)).unwrap();
-    f64::from(photo.develop.light.exposure)
+    photo.develop.light.exposure
 }
 
 /// The app in Detail with its first photo chosen, and the ids of its two photos that can be developed.

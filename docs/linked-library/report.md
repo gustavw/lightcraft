@@ -60,10 +60,10 @@ Tried on 2026-12-31:
 
 | On | Fit | Merged by git | By hand |
 |---|---|---|---|
-| `v0.24.0`, which the fork is based on | 39 | 0 | 0 |
-| upstream's `main` at `859d8b5f8`, 2219 commits later | 19 | 15 | 5 |
+| `v0.24.0`, which the fork is based on | 41 | 0 | 0 |
+| upstream's `main` at `75c9d31d9`, 2258 commits later | 23 | 14 | 4 |
 
-The five are `AGENTS.md`, `docs/background-tasks.md`, `xtask/src/roots.rs`, `panels/grid.rs` and `panels/notices.rs`. On `main`
+The four are `AGENTS.md`, `docs/background-tasks.md`, `xtask/src/roots.rs` and `panels/notices.rs`. On `main`
 the result **has not been compiled**: that a hook fits doesn't show that what it calls is still there.
 
 ## Measured
