@@ -1393,3 +1393,70 @@ fn notes_of_a_later_version_are_kept_when_a_photo_leaves() {
     assert!(text.contains("kind of note") && !text.contains(&ids[0]), "{text}");
     assert_eq!(changes(&mut s)[0]["photos"], 1);
 }
+
+#[test]
+fn values_that_went_back_and_forth_are_put_back_one_step_at_a_time() {
+    let dir = Dir::new("journal-back-and-forth");
+    let (lib, ids, mut s, live) = changing(&dir);
+    let one = numbers(&s, &ids[..1]);
+    let facts = |lib: &Shared| lib.edit(|l| (l.items[0].asset.rating, l.items[0].asset.keywords.clone()));
+    let mut were = Vec::new();
+    for (rating, words) in [(5, "addKeywords"), (0, "removeKeywords"), (5, "addKeywords"), (3, "removeKeywords")] {
+        for (id, p) in [("photo.rate", json!({"ids": one, "rating": rating})), ("photo.setMeta", json!({"ids": one, words: ["w"]}))] {
+            were.push(facts(&lib));
+            s.execute(id, &p).unwrap();
+            assert!(settle(&mut s, &live).is_empty());
+        }
+    }
+    drop((s, live));
+    let (mut s, mut live) = restarted(&dir, &lib);
+    while let Some(was) = were.pop() {
+        let noted = changes(&mut s);
+        // (the rating and the word are independent of each other)
+        assert!(noted.len() <= 2, "one for each value: {noted:?}");
+        // what is refused, or undone, is offered again
+        lib.edit(|l| l.refuses = Some(EditError::Declined));
+        put_back(&mut s, &noted[0]).unwrap();
+        assert!(!settle(&mut s, &live).is_empty());
+        lib.edit(|l| l.refuses = None);
+        assert_eq!(changes(&mut s), noted);
+        put_back(&mut s, &noted[0]).unwrap();
+        assert!(settle(&mut s, &live).is_empty());
+        assert_eq!(facts(&lib), was);
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert!(settle(&mut s, &live).is_empty());
+        assert_eq!(changes(&mut s)[0]["values"], noted[0]["values"]);
+        let again = changes(&mut s);
+        put_back(&mut s, &again[0]).unwrap();
+        assert!(settle(&mut s, &live).is_empty());
+        drop((s, live));
+        (s, live) = restarted(&dir, &lib);
+    }
+    assert!(changes(&mut s).is_empty(), "{:?}", changes(&mut s));
+}
+
+#[test]
+fn an_album_brought_back_is_not_offered_to_be_emptied() {
+    let dir = Dir::new("journal-returned");
+    let (lib, ids, mut s, live) = changing(&dir);
+    let album = s.execute("album.create", &json!({"name": "Restart test"})).unwrap()["id"].clone();
+    s.execute("album.addPhotos", &json!({"id": album, "ids": numbers(&s, &ids[..2])})).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    assert_eq!(changes(&mut s)[0]["values"], "−2");
+    s.execute("album.delete", &json!({"id": album})).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    drop((s, live));
+    let (mut s, live) = restarted(&dir, &lib);
+    let noted = changes(&mut s);
+    assert_eq!(noted.len(), 1);
+    put_back(&mut s, &noted[0]).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    drop((s, live));
+    let (mut s, live) = restarted(&dir, &lib);
+    assert!(changes(&mut s).is_empty(), "{:?}", changes(&mut s));
+    // what comes to it from now on can be taken back
+    let id = s.catalog.albums().find(|a| a.name == "Restart test").unwrap().id.0;
+    s.execute("album.addPhotos", &json!({"id": id, "ids": numbers(&s, &ids[2..3])})).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    assert_eq!(changes(&mut s)[0]["values"], "−1");
+}

@@ -259,7 +259,8 @@ A value that is replaced at the provider is gone there, and Undo lasts only whil
 what a command is about to replace to `linked-changes.jsonl` in the linked library's folder. This is done before anything is
 sent. When it can't be written, the command is taken back and nothing is sent.
 
-- `linkedLibrary.changes {limit?}` lists the changes that can be put back, latest first.
+- `linkedLibrary.changes {limit?}` lists the changes that can be put back, latest first, with what happens to the
+  values (`3 → 5`).
 - `linkedLibrary.putBack {ids}` puts them back, as one undo step that is sent like any change.
 - File > Put Back Earlier Values… shows the same list.
 
@@ -269,7 +270,9 @@ it (favourites too), and a deleted album or folder with its photos.
 | Situation | What happens |
 |---|---|
 | The value was changed again since, here or there | It stays. Such a change is not listed |
-| Several changes of one value | The latest is listed first. Once that is put back, the one before it is |
+| Several changes of one value | Only the latest is listed. Once that is put back, the one before it is. What was put back is noted in the file, so a value that went back and forth does not do so forever |
+| A deleted album was brought back | That its photos once came to it is no longer listed: taking that back would empty it |
+| Putting back was refused, or undone | The change is listed again |
 | There is an album of that name in that place again, with those photos | No second one is made |
 | There is one of that name with other photos | The deleted one comes back beside it: a provider may have two of one name |
 | Its folder was made again | It comes back into that one |

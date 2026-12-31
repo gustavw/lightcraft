@@ -677,7 +677,9 @@ mod imp {
             let more = count.saturating_sub(names.len() as u64);
             let more = if more > 0 { format!(" +{more}") } else { String::new() };
             let at = c["at"].as_str()?.replace('T', " ");
-            Some((c["id"].as_u64()?, format!("{at} · {} · {}{more}", crate::i18n::tr(c["title"].as_str()?), names.join(", "))))
+            // (what happens to the values tells two changes of one photo apart)
+            let values = c["values"].as_str().map(|v| format!(" · {v}")).unwrap_or_default();
+            Some((c["id"].as_u64()?, format!("{at} · {} · {}{more}{values}", crate::i18n::tr(c["title"].as_str()?), names.join(", "))))
         };
         let rows: Vec<_> = answer["changes"].as_array().into_iter().flatten().filter_map(row).collect();
         if rows.is_empty() {
