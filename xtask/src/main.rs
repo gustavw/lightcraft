@@ -14,6 +14,7 @@ mod ci_quick;
 mod ci_report;
 mod ico;
 mod layers;
+mod model;
 mod parity;
 mod roots;
 mod shard;
@@ -46,6 +47,8 @@ commands:
   ico <out.ico> <in.png>...
                   pack square PNGs (<= 256 px) into a Windows .ico (see packaging/icons.sh)
   layers          enforce the crate dependency layering (plan/architecture.md §3)
+  model [--write] the drawn design of linked libraries (docs/linked-library) is that of the code; --write makes
+                  its code view and traceability table again
   roots           every production crate root carries #![forbid(unsafe_code)] and the six-lint
                   deny list (AGENTS.md; crates/sysmem is exempt from the forbid only)
   parity [--write]
@@ -120,6 +123,7 @@ fn main() -> ExitCode {
         Some("version") => version::run(&root(), &rest),
         Some("layers") => cmd_layers(),
         Some("roots") => roots::run(),
+        Some("model") => model::run(&root(), rest.contains(&"--write")),
         Some("assets") => assets::run(&root()),
         Some("bench") => bench::run(&root(), &rest),
         Some("parity") => parity::run(&root(), rest.contains(&"--write")),

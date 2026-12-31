@@ -1,0 +1,195 @@
+---
+title: "Linked libraries"
+page: "Context"
+mode: layered
+direction: LR
+---
+
+c4.Context_DiagramTitle(context_title, "[System Context] Linked libraries", "LightCraft shows and changes photos that another program keeps, without copying them in.")
+c4.Person(person, "Photographer", "Browses, culls, develops and sorts photos.", technology="")
+c4.System(lightcraft, "LightCraft", "Keeps a record of each photo, and the marks only it has.", technology="Rust")
+c4.System_Ext(photos, "Apple Photos", "Keeps the originals, edits, albums, ratings and words.", technology="macOS, through PhotoKit")
+c4.System_Ext(icloud, "iCloud Photos", "Brings the same library to the person's other devices. LightCraft never talks to it.", technology="Apple")
+c4.Rel(person, lightcraft, "Works in", description="")
+c4.Rel(person, photos, "Also works in", description="")
+c4.Rel(lightcraft, photos, "Reads, and asks for changes", description="")
+c4.Rel(photos, icloud, "Synchronizes", description="")
+
+---
+page: "Containers"
+mode: layered
+direction: TB
+---
+
+c4.Container_DiagramTitle(container_title, "[Containers] Linked libraries", "An arrow means: imports. cargo xtask model compares the arrows between these crates with the code.")
+c4.Container(app, "The desktop app", "Registers the providers. The only place that names Apple Photos.", technology="apps/lightcraft")
+c4.Container(window, "Window", "What a person sees, is asked and is refused.", technology="ui-egui: linked_library")
+c4.Container(engine, "Engine", "Follows the provider, sends changes, and keeps what they replaced.", technology="engine: linked")
+c4.Container(photokit, "Apple Photos as a provider", "Apple's rules and calls, behind the guard.", technology="photokit")
+c4.Container(provider, "Provider interface", "Traits and plain data. Uses nothing else.", technology="provider")
+c4.System_Ext(photokit_api, "PhotoKit", "Apple's framework for the Photos library.", technology="macOS 27")
+c4.Rel(app, photokit, "Registers", description="")
+c4.Rel(window, engine, "Hands work to, and hears from", description="")
+c4.Rel(window, provider, "Uses the plain data of", description="")
+c4.Rel(engine, provider, "Calls", description="")
+c4.Rel(photokit, provider, "Implements", description="")
+c4.Rel(photokit, photokit_api, "Calls", description="")
+
+---
+page: "Engine"
+mode: layered
+direction: TB
+---
+
+c4.Component_DiagramTitle(engine_title, "[Components] Engine", "crates/engine/src/linked. An arrow means: imports. Every part also uses Foundation, which uses none of them.")
+c4.Container_Boundary(engine_box, "Engine"):
+    c4.Component(threads, "Provider threads", "One lists and follows, a few make pictures, one downloads originals.", technology="worker, follow, pictures, cache")
+    c4.Component(known, "The open library", "What the session keeps while it is open.", technology="known, status")
+    c4.Component(library, "Foundation", "Where its files are, its state file, and which photo is which asset.", technology="linked, state, records")
+    c4.Component(sync, "Taking in", "Turns what the provider says into catalog changes.", technology="sync")
+    c4.Component(send, "Sending", "Finds what a command changed, and queues it for the provider.", technology="send")
+    c4.Component(journal, "Earlier values", "Writes down what a change replaces, and puts it back.", technology="journal")
+    c4.Component(develop, "Developing", "Opens an original, saves the edit and reverts it.", technology="edit")
+    c4.Component(policy, "Allowed commands", "The list of what runs in a linked library.", technology="policy")
+    c4.Component(cull, "Culling", "Scores the pictures already here.", technology="cull")
+
+c4.Rel(threads, sync, "Hears what changed", description="")
+c4.Rel(threads, send, "Makes changes with", description="")
+c4.Rel(threads, develop, "Saves with", description="")
+c4.Rel(sync, send, "Drops undo steps that no longer hold", description="")
+c4.Rel(sync, journal, "Forgets hidden photos in", description="")
+c4.Rel(sync, develop, "Leaves open photos alone", description="")
+c4.Rel(send, journal, "Notes earlier values in, first", description="")
+c4.Rel(send, policy, "Asks what is sent", description="")
+c4.Rel(policy, journal, "Lists the command of", description="")
+c4.Rel(policy, develop, "Asks whether a photo is open", description="")
+c4.Rel(known, send, "Holds the queue of", description="")
+c4.Rel(known, cull, "Holds the scores of", description="")
+c4.Rel(known, develop, "Counts open photos", description="")
+c4.Rel(known, threads, "Measures the originals of", description="")
+
+---
+page: "Window"
+mode: layered
+direction: TB
+---
+
+c4.Component_DiagramTitle(window_title, "[Components] Window", "crates/ui-egui/src/linked_library. An arrow means: imports. Every part also uses What is open, which uses none of them.")
+c4.Container_Boundary(window_box, "Window"):
+    c4.Component(win_follow, "Every frame", "Hands over what was changed, and applies what came, for at most 8 ms.", technology="follow")
+    c4.Component(win_open, "What is open", "Whether a linked library is open, and whose photos it shows.", technology="linked_library, open")
+    c4.Component(win_commands, "Commands", "Those that ask a person or need the threads.", technology="commands, web")
+    c4.Component(win_question, "Questions", "What is asked before something is lost.", technology="question")
+    c4.Component(win_pictures, "Pictures", "Asks for those on screen.", technology="pictures")
+    c4.Component(win_rules, "Offered or refused", "What the window shows as possible.", technology="rules")
+    c4.Component(win_cull, "Culling", "Has missing pictures made, then scores in parts.", technology="linked_cull")
+
+c4.Rel(win_follow, win_commands, "Hands over what finished", description="")
+c4.Rel(win_follow, win_pictures, "Hands over pictures", description="")
+c4.Rel(win_follow, win_cull, "Drives", description="")
+c4.Rel(win_follow, win_rules, "Asks", description="")
+c4.Rel(win_commands, win_question, "Asks a person with", description="")
+c4.Rel(win_commands, win_rules, "Asks", description="")
+c4.Rel(win_cull, win_pictures, "Waits for", description="")
+c4.Rel(win_rules, win_question, "Knows an open one", description="")
+
+---
+page: "Apple Photos"
+mode: layered
+direction: TB
+---
+
+c4.Component_DiagramTitle(photokit_title, "[Components] Apple Photos as a provider", "crates/photokit. An arrow means: imports. Only PhotoKit calls have unsafe code.")
+c4.Container_Boundary(photokit_box, "Apple Photos as a provider"):
+    c4.Component(pk_entry, "Entry", "Which build this is, and what it may open.", technology="lib")
+    c4.Component(pk_guard, "Guard", "Six checks, again before every change.", technology="guard, contract")
+    c4.Component(pk_viewer, "Viewer", "Looks at a person's own library. Can't change it.", technology="viewer")
+    c4.Component(pk_calls, "PhotoKit calls", "Reads, edits and changes. The only unsafe code.", technology="imp")
+    c4.Component(pk_standin, "Stand-in", "A Photos library for the guard's tests.", technology="standin")
+
+c4.Rel(pk_entry, pk_guard, "Opens the test library through", description="")
+c4.Rel(pk_entry, pk_viewer, "Opens a person's library through", description="")
+c4.Rel(pk_entry, pk_calls, "Hands PhotoKit to the two", description="")
+c4.Rel(pk_viewer, pk_guard, "Shares its checks of the Mac", description="")
+c4.Rel(pk_calls, pk_guard, "Asks right before a change", description="")
+c4.Rel(pk_calls, pk_viewer, "Asks for its own folders", description="")
+c4.Rel(pk_standin, pk_guard, "Implements what it needs", description="")
+
+---
+page: "Interface"
+mode: layered
+direction: TB
+---
+
+c4.Component_DiagramTitle(provider_title, "[Components] Provider interface", "crates/provider. A new provider implements the first. Only tests use the second.")
+c4.Container_Boundary(provider_box, "Provider interface"):
+    c4.Component(iface, "Interface", "Provider, PhotoLibrary, and the optional Editor and Organizer.", technology="lib")
+    c4.Component(standin, "Stand-in provider", "Photos in memory, with downloads that are slow or fail.", technology="standin")
+
+c4.Rel(standin, iface, "Implements", description="")
+
+# What makes this a model: which file realizes a component, and which decision it keeps.
+# cargo xtask model compares this with the code.
+# foundations: library win_open
+use "code_architecture.mdg" as code
+use "decisions.mdg" as decisions
+
+trace threads -> code.engine_linked_worker : realized-by
+trace threads -> code.engine_linked_follow : realized-by
+trace threads -> code.engine_linked_pictures : realized-by
+trace threads -> code.engine_linked_cache : realized-by
+trace library -> code.engine_linked : realized-by
+trace library -> code.engine_linked_state : realized-by
+trace library -> code.engine_linked_records : realized-by
+trace known -> code.engine_linked_known : realized-by
+trace known -> code.engine_linked_status : realized-by
+trace sync -> code.engine_linked_sync : realized-by
+trace send -> code.engine_linked_send : realized-by
+trace journal -> code.engine_linked_journal : realized-by
+trace develop -> code.engine_linked_edit : realized-by
+trace policy -> code.engine_linked_policy : realized-by
+trace cull -> code.engine_linked_cull : realized-by
+trace win_open -> code.window_linked_library_open : realized-by
+trace win_open -> code.window_linked_library : realized-by
+trace win_follow -> code.window_linked_library_follow : realized-by
+trace win_commands -> code.window_linked_library_commands : realized-by
+trace win_commands -> code.window_linked_library_web : realized-by
+trace win_question -> code.window_linked_library_question : realized-by
+trace win_pictures -> code.window_linked_library_pictures : realized-by
+trace win_rules -> code.window_linked_library_rules : realized-by
+trace win_cull -> code.window_linked_cull : realized-by
+trace pk_entry -> code.photokit_root : realized-by
+trace pk_guard -> code.photokit_guard : realized-by
+trace pk_guard -> code.photokit_contract : realized-by
+trace pk_viewer -> code.photokit_viewer : realized-by
+trace pk_calls -> code.photokit_imp : realized-by
+trace pk_calls -> code.photokit_imp_albums : realized-by
+trace pk_calls -> code.photokit_imp_assets : realized-by
+trace pk_calls -> code.photokit_imp_changes : realized-by
+trace pk_calls -> code.photokit_imp_edit : realized-by
+trace pk_calls -> code.photokit_imp_host : realized-by
+trace pk_calls -> code.photokit_imp_organize : realized-by
+trace pk_calls -> code.photokit_imp_originals : realized-by
+trace pk_standin -> code.photokit_standin : realized-by
+trace iface -> code.provider_root : realized-by
+trace standin -> code.provider_standin : realized-by
+trace pk_calls -> decisions.d01 : satisfies
+trace pk_guard -> decisions.d02 : satisfies
+trace pk_viewer -> decisions.d03 : satisfies
+trace journal -> decisions.d04 : satisfies
+trace send -> decisions.d04 : satisfies
+trace win_commands -> decisions.d05 : satisfies
+trace win_rules -> decisions.d05 : satisfies
+trace develop -> decisions.d06 : satisfies
+trace pk_calls -> decisions.d06 : satisfies
+trace iface -> decisions.d07 : satisfies
+trace iface -> decisions.d08 : satisfies
+trace win_rules -> decisions.d08 : satisfies
+trace policy -> decisions.d09 : satisfies
+trace win_rules -> decisions.d09 : satisfies
+trace standin -> decisions.d10 : satisfies
+trace pk_standin -> decisions.d10 : satisfies
+trace sync -> decisions.d11 : satisfies
+trace library -> decisions.d12 : satisfies
+trace threads -> decisions.d13 : satisfies
+trace win_follow -> decisions.d13 : satisfies

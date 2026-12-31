@@ -1,0 +1,37 @@
+---
+title: "Linked libraries: overview"
+page: "Overview"
+mode: layered
+---
+
+general.Text(ov_title, "<b>How LightCraft reaches Apple Photos</b>")
+general.RoundedRectangle(ov_library, "<b>What Apple keeps</b>")
+general.RoundedRectangle(ov_icloud, "iCloud Photos")
+general.RoundedRectangle(ov_local, "Photos library on this Mac")
+general.RoundedRectangle(ov_photokit, "<b>PhotoKit</b>")
+general.RoundedRectangle(ov_provider, "<b>Apple Photos<br>as a provider</b>")
+general.RoundedRectangle(ov_guard, "Guard\nRefuses when in doubt")
+general.RoundedRectangle(ov_app, "<b>LightCraft</b>")
+general.RoundedRectangle(ov_window, "Window")
+general.RoundedRectangle(ov_engine, "Engine")
+general.RoundedRectangle(ov_iface, "Provider interface")
+general.RoundedRectangle(ov_other, "Another provider\n(none is built)")
+general.RoundedRectangle(ov_kept, "<b>Kept by LightCraft only</b>")
+general.Text(ov_kept_text, "Flags and color labels\nEdit settings until they are saved\nEarlier values, to put back\nCopies of originals, up to a limit")
+
+general.RoundedRectangle(ov_a1, "Fetch: assets and albums")
+general.RoundedRectangle(ov_a2, "Persistent changes")
+general.RoundedRectangle(ov_a3, "Asset resources")
+general.RoundedRectangle(ov_a4, "Edit request")
+general.RoundedRectangle(ov_a5, "Change request")
+general.Rel(ov_library, ov_a1, "Photos, albums, pictures", type="connector", variant=8)
+general.Rel(ov_library, ov_a2, "What changed, asked every 3 s", type="connector", variant=8)
+general.Rel(ov_library, ov_a3, "Original files", type="connector", variant=8)
+general.Rel(ov_a4, ov_library, "The developed picture and its settings", type="connector", variant=8)
+general.Rel(ov_a5, ov_library, "Ratings, words, albums, deletion", type="connector", variant=8)
+general.Rel(ov_guard, ov_photokit, "Calls", type="connector", variant=8)
+general.Rel(ov_iface, ov_provider, "Asks", type="connector", variant=8)
+general.Rel(ov_iface, ov_other, "", type="connector", variant=8)
+general.Rel(ov_window, ov_engine, "", type="connector", variant=8)
+general.Rel(ov_engine, ov_iface, "", type="connector", variant=8)
+general.Rel(ov_app, ov_kept, "", type="connector", variant=8)

@@ -1,0 +1,100 @@
+<mxfile host="app.diagrams.net" modified="2024-01-01T00:00:00.000Z" agent="mdg-drawio" type="device">
+  <diagram id="diagram-0" name="Overview">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1520" pageHeight="1140" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="ov_title" value="&lt;b&gt;How LightCraft reaches Apple Photos&lt;/b&gt;" style="whiteSpace=wrap;html=1;strokeColor=none;fillColor=none;align=left;" vertex="1" parent="1">
+          <mxGeometry x="0.0" y="0.0" width="700.0" height="34.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_library" value="&lt;b&gt;What Apple keeps&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F1F1;fontColor=#202124;strokeColor=none;verticalAlign=top;" vertex="1" parent="1">
+          <mxGeometry x="0.0" y="60.0" width="250.0" height="420.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_icloud" value="iCloud Photos" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;fontColor=#202124;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="25.0" y="120.0" width="200.0" height="130.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_local" value="Photos library on this Mac" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;fontColor=#202124;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="25.0" y="290.0" width="200.0" height="150.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_photokit" value="&lt;b&gt;PhotoKit&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCE79B;fontColor=#202124;strokeColor=none;verticalAlign=top;" vertex="1" parent="1">
+          <mxGeometry x="590.0" y="60.0" width="210.0" height="420.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_provider" value="&lt;b&gt;Apple Photos&lt;br&gt;as a provider&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CFE3F7;fontColor=#202124;strokeColor=none;verticalAlign=top;" vertex="1" parent="1">
+          <mxGeometry x="900.0" y="60.0" width="200.0" height="420.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_guard" value="Guard&#10;Refuses when in doubt" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;fontColor=#202124;strokeColor=#B3261E;" vertex="1" parent="1">
+          <mxGeometry x="920.0" y="240.0" width="160.0" height="80.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_app" value="&lt;b&gt;LightCraft&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#D7D9E3;fontColor=#202124;strokeColor=none;verticalAlign=top;" vertex="1" parent="1">
+          <mxGeometry x="1200.0" y="60.0" width="240.0" height="420.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_window" value="Window" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;fontColor=#202124;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="1220.0" y="130.0" width="200.0" height="76.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_engine" value="Engine" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;fontColor=#202124;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="1220.0" y="245.0" width="200.0" height="76.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_iface" value="Provider interface" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;fontColor=#202124;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="1220.0" y="360.0" width="200.0" height="76.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_other" value="Another provider&#10;(none is built)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;fontColor=#202124;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="900.0" y="540.0" width="200.0" height="80.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_kept" value="&lt;b&gt;Kept by LightCraft only&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F1F1;fontColor=#202124;strokeColor=none;verticalAlign=top;" vertex="1" parent="1">
+          <mxGeometry x="1200.0" y="540.0" width="240.0" height="150.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_kept_text" value="Flags and color labels&#10;Edit settings until they are saved&#10;Earlier values, to put back&#10;Copies of originals, up to a limit" style="whiteSpace=wrap;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;" vertex="1" parent="1">
+          <mxGeometry x="1210.0" y="575.0" width="220.0" height="105.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_a1" value="Fetch: assets and albums" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;fontColor=#202124;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="610.0" y="112.0" width="170.0" height="46.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_a2" value="Persistent changes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;fontColor=#202124;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="610.0" y="184.0" width="170.0" height="46.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_a3" value="Asset resources" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;fontColor=#202124;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="610.0" y="256.0" width="170.0" height="46.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_a4" value="Edit request" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;fontColor=#202124;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="610.0" y="328.0" width="170.0" height="46.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_a5" value="Change request" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;fontColor=#202124;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="610.0" y="400.0" width="170.0" height="46.0" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_library-ov_a1" style="endArrow=classic;html=1;exitX=1;exitY=0.1786;entryX=0;entryY=0.5;" edge="1" parent="1" source="ov_library" target="ov_a1" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="Photos, albums, pictures">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_library-ov_a2" style="endArrow=classic;html=1;exitX=1;exitY=0.35;entryX=0;entryY=0.5;" edge="1" parent="1" source="ov_library" target="ov_a2" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="What changed, asked every 3 s">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_library-ov_a3" style="endArrow=classic;html=1;exitX=1;exitY=0.5214;entryX=0;entryY=0.5;" edge="1" parent="1" source="ov_library" target="ov_a3" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="Original files">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_a4-ov_library" style="endArrow=classic;html=1;exitX=0;exitY=0.5;entryX=1;entryY=0.6929;" edge="1" parent="1" source="ov_a4" target="ov_library" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="The developed picture and its settings">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_a5-ov_library" style="endArrow=classic;html=1;exitX=0;exitY=0.5;entryX=1;entryY=0.8643;" edge="1" parent="1" source="ov_a5" target="ov_library" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="Ratings, words, albums, deletion">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_guard-ov_photokit" style="endArrow=classic;html=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5238;" edge="1" parent="1" source="ov_guard" target="ov_photokit" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="Calls">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_iface-ov_provider" style="endArrow=classic;html=1;exitX=0;exitY=0.3;entryX=1;entryY=0.7686;" edge="1" parent="1" source="ov_iface" target="ov_provider" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="Asks">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_iface-ov_other" style="endArrow=classic;html=1;exitX=0;exitY=0.8;entryX=1;entryY=0.5;" edge="1" parent="1" source="ov_iface" target="ov_other" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_window-ov_engine" style="endArrow=classic;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="ov_window" target="ov_engine" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_engine-ov_iface" style="endArrow=classic;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="ov_engine" target="ov_iface" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ov_app-ov_kept" style="endArrow=classic;html=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="ov_app" target="ov_kept" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

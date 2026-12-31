@@ -1,0 +1,61 @@
+<mxfile host="app.diagrams.net" modified="2024-01-01T00:00:00.000Z" agent="mdg-drawio" type="device">
+  <diagram id="diagram-0" name="Decisions">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1062" pageHeight="797" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="decisions_title" value="&lt;b&gt;What every change to linked libraries keeps to&lt;/b&gt;" style="whiteSpace=wrap;html=1;strokeColor=none;align=left;" vertex="1" parent="1">
+          <mxGeometry x="0.0" y="0.0" width="900.0" height="34.0" as="geometry" />
+        </mxCell>
+        <mxCell id="safety" value="Nothing is lost" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="0.0" y="60.0" width="322.0" height="440.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d01" value="D01: Photos is reached through PhotoKit only" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="safety">
+          <mxGeometry x="12.0" y="38.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d02" value="D02: The guard is below every caller, and refuses when in doubt" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="safety">
+          <mxGeometry x="12.0" y="102.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d03" value="D03: The viewer has no code path that changes a library" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="safety">
+          <mxGeometry x="12.0" y="166.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d04" value="D04: A value is noted before it is replaced, and can be put back" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="safety">
+          <mxGeometry x="12.0" y="230.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d05" value="D05: Only a person can say yes to deleting photos" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="safety">
+          <mxGeometry x="12.0" y="294.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d06" value="D06: An edit is saved only on the version it was made from" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="safety">
+          <mxGeometry x="12.0" y="358.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+        <mxCell id="shape" value="The parts stay apart" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="330.0" y="60.0" width="322.0" height="312.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d07" value="D07: Apple Photos is one provider, and only the app names it" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="shape">
+          <mxGeometry x="12.0" y="38.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d08" value="D08: What a provider can do is optional, and said when it is missing" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="shape">
+          <mxGeometry x="12.0" y="102.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d09" value="D09: A command that is not listed is refused" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="shape">
+          <mxGeometry x="12.0" y="166.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d10" value="D10: All logic runs on a stand-in provider in the tests" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="shape">
+          <mxGeometry x="12.0" y="230.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+        <mxCell id="truth" value="One truth, and a quick window" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="660.0" y="60.0" width="322.0" height="248.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d11" value="D11: The provider wins for everything it keeps" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="truth">
+          <mxGeometry x="12.0" y="38.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d12" value="D12: The catalog alone says which photo is which asset" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="truth">
+          <mxGeometry x="12.0" y="102.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d13" value="D13: The window never waits for a provider" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="truth">
+          <mxGeometry x="12.0" y="166.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

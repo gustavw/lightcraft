@@ -1,5 +1,7 @@
 # Design proposal: photo providers and linked libraries
 
+How the parts fit together now is drawn in [linked-library/](linked-library/README.md). This page has the reasons.
+
 Status: **approved and built, 2026-12-30.** It makes the Apple Photos hooks general, so that the Apple part can become an
 extension later and the rest can be offered upstream. Section 10 says what was built differently.
 
@@ -130,8 +132,8 @@ has been built. What that asks of the interface, and how it is met:
 | Links that expire | The interface has none. A provider makes a new one for each picture or original |
 | No favourites, ratings or hidden photos | They can be left out |
 
-A provider on the network would still need work that Apple Photos doesn't: signing in, keeping the sign-in safe, and
-pictures fetched several at a time. Now they come one at a time.
+A provider on the network would still need work that Apple Photos doesn't: signing in, and keeping the sign-in safe.
+Pictures come a few at a time, on threads of their own.
 
 Other differences from the proposal:
 

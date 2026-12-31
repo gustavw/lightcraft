@@ -1,0 +1,145 @@
+---
+title: "Linked libraries: flows"
+page: "1. Following"
+mode: layered
+---
+
+general.Text(follow_title, "<b>How a change made in Photos gets here</b>")
+general.Rectangle(follow_person, "")
+general.Text(follow_person_name, "<b>Person</b>")
+general.Rectangle(follow_window, "")
+general.Text(follow_window_name, "<b>Window</b>")
+general.Rectangle(follow_engine, "")
+general.Text(follow_engine_name, "<b>Engine</b>")
+general.Rectangle(follow_provider, "")
+general.Text(follow_provider_name, "<b>Provider</b>")
+general.Rectangle(follow_photos, "")
+general.Text(follow_photos_name, "<b>Apple Photos</b>")
+general.RoundedRectangle(follow_1, "1. A photo is added or changed in Photos")
+general.RoundedRectangle(follow_2, "2. Ask what changed, every 3 s")
+general.RoundedRectangle(follow_3, "3. Read those photos; the albums once it is quiet")
+general.RoundedRectangle(follow_4, "4. Take it in: the provider wins, except where a change of ours still waits")
+general.RoundedRectangle(follow_5, "5. Show it, at most 8 ms a frame")
+general.RoundedRectangle(follow_6, "6. Sees it")
+general.Rel(follow_1, follow_2, "", type="connector", variant=8)
+general.Rel(follow_2, follow_3, "", type="connector", variant=8)
+general.Rel(follow_3, follow_4, "", type="connector", variant=8)
+general.Rel(follow_4, follow_5, "", type="connector", variant=8)
+general.Rel(follow_5, follow_6, "", type="connector", variant=8)
+
+---
+page: "2. Changing"
+mode: layered
+---
+
+general.Text(change_title, "<b>How a rating, a caption or an album gets to Photos</b>")
+general.Rectangle(change_person, "")
+general.Text(change_person_name, "<b>Person</b>")
+general.Rectangle(change_window, "")
+general.Text(change_window_name, "<b>Window</b>")
+general.Rectangle(change_engine, "")
+general.Text(change_engine_name, "<b>Engine</b>")
+general.Rectangle(change_provider, "")
+general.Text(change_provider_name, "<b>Provider</b>")
+general.Rectangle(change_photos, "")
+general.Text(change_photos_name, "<b>Apple Photos</b>")
+general.RoundedRectangle(change_1, "1. Rates a photo")
+general.RoundedRectangle(change_2, "2. Is the command on the list?")
+general.RoundedRectangle(change_3, "3. Write down the value it replaces")
+general.RoundedRectangle(change_4, "4. Show the new rating at once")
+general.RoundedRectangle(change_5, "5. Guard: checks again")
+general.RoundedRectangle(change_6, "6. PhotoKit makes the change")
+general.RoundedRectangle(change_7, "7. Refused? Read the photo again and say why")
+general.Rel(change_1, change_2, "", type="connector", variant=8)
+general.Rel(change_2, change_3, "", type="connector", variant=8)
+general.Rel(change_3, change_4, "", type="connector", variant=8)
+general.Rel(change_4, change_5, "", type="connector", variant=8)
+general.Rel(change_5, change_6, "", type="connector", variant=8)
+general.Rel(change_6, change_7, "", type="connector", variant=8)
+
+---
+page: "3. Saving an edit"
+mode: layered
+---
+
+general.Text(save_title, "<b>How a developed raw gets to Photos</b>")
+general.Rectangle(save_person, "")
+general.Text(save_person_name, "<b>Person</b>")
+general.Rectangle(save_window, "")
+general.Text(save_window_name, "<b>Window</b>")
+general.Rectangle(save_engine, "")
+general.Text(save_engine_name, "<b>Engine</b>")
+general.Rectangle(save_provider, "")
+general.Text(save_provider_name, "<b>Provider</b>")
+general.Rectangle(save_photos, "")
+general.Text(save_photos_name, "<b>Apple Photos</b>")
+general.RoundedRectangle(save_1, "1. Develops, and chooses Save")
+general.RoundedRectangle(save_2, "2. Render the picture from the original")
+general.RoundedRectangle(save_3, "3. Is it still the version we began with?")
+general.RoundedRectangle(save_4, "4. Guard: checks again")
+general.RoundedRectangle(save_5, "5. PhotoKit saves the picture and the settings")
+general.RoundedRectangle(save_6, "6. Read it back. Only a match counts as saved")
+general.RoundedRectangle(save_7, "7. Say that it is saved")
+general.RoundedRectangle(save_3b, "No: keep the other edit, or replace it?")
+general.Rel(save_1, save_2, "", type="connector", variant=8)
+general.Rel(save_2, save_3, "", type="connector", variant=8)
+general.Rel(save_3, save_4, "", type="connector", variant=8)
+general.Rel(save_4, save_5, "", type="connector", variant=8)
+general.Rel(save_5, save_6, "", type="connector", variant=8)
+general.Rel(save_6, save_7, "", type="connector", variant=8)
+general.Rel(save_3, save_3b, "", type="connector", variant=8)
+
+---
+page: "4. Deleting"
+mode: layered
+---
+
+general.Text(remove_title, "<b>Who has to say yes</b>")
+general.Rectangle(remove_person, "")
+general.Text(remove_person_name, "<b>Person</b>")
+general.Rectangle(remove_window, "")
+general.Text(remove_window_name, "<b>Window</b>")
+general.Rectangle(remove_engine, "")
+general.Text(remove_engine_name, "<b>Engine</b>")
+general.Rectangle(remove_provider, "")
+general.Text(remove_provider_name, "<b>Provider</b>")
+general.Rectangle(remove_photos, "")
+general.Text(remove_photos_name, "<b>Apple Photos</b>")
+general.RoundedRectangle(remove_1, "1. Deletes photos")
+general.RoundedRectangle(remove_2, "2. Ask. No program can answer")
+general.RoundedRectangle(remove_3, "3. Says yes")
+general.RoundedRectangle(remove_4, "4. Guard: checks again")
+general.RoundedRectangle(remove_5, "5. macOS asks too")
+general.RoundedRectangle(remove_6, "6. Goes to Recently Deleted in Photos")
+general.Rel(remove_1, remove_2, "", type="connector", variant=8)
+general.Rel(remove_2, remove_3, "", type="connector", variant=8)
+general.Rel(remove_3, remove_4, "", type="connector", variant=8)
+general.Rel(remove_4, remove_5, "", type="connector", variant=8)
+general.Rel(remove_5, remove_6, "", type="connector", variant=8)
+
+---
+page: "5. Putting back"
+mode: layered
+---
+
+general.Text(putback_title, "<b>How an earlier value returns, also after a restart</b>")
+general.Rectangle(putback_person, "")
+general.Text(putback_person_name, "<b>Person</b>")
+general.Rectangle(putback_window, "")
+general.Text(putback_window_name, "<b>Window</b>")
+general.Rectangle(putback_engine, "")
+general.Text(putback_engine_name, "<b>Engine</b>")
+general.Rectangle(putback_provider, "")
+general.Text(putback_provider_name, "<b>Provider</b>")
+general.Rectangle(putback_photos, "")
+general.Text(putback_photos_name, "<b>Apple Photos</b>")
+general.RoundedRectangle(putback_1, "1. Opens Put Back Earlier Values")
+general.RoundedRectangle(putback_2, "2. List what was replaced")
+general.RoundedRectangle(putback_3, "3. Chooses")
+general.RoundedRectangle(putback_4, "4. Leave out what was changed again since")
+general.RoundedRectangle(putback_5, "5. Send it as a change like any other (page 2)")
+general.Rel(putback_1, putback_2, "", type="connector", variant=8)
+general.Rel(putback_2, putback_3, "", type="connector", variant=8)
+general.Rel(putback_3, putback_4, "", type="connector", variant=8)
+general.Rel(putback_4, putback_5, "", type="connector", variant=8)
+

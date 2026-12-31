@@ -1,0 +1,24 @@
+---
+title: "Linked libraries: decisions"
+page: "Decisions"
+mode: layered
+---
+
+general.Text(decisions_title, "<b>What every change to linked libraries keeps to</b>")
+
+general.VerticalContainer(safety, "Nothing is lost"):
+    general.RoundedRectangle(d01, "D01: Photos is reached through PhotoKit only")
+    general.RoundedRectangle(d02, "D02: The guard is below every caller, and refuses when in doubt")
+    general.RoundedRectangle(d03, "D03: The viewer has no code path that changes a library")
+    general.RoundedRectangle(d04, "D04: A value is noted before it is replaced, and can be put back")
+    general.RoundedRectangle(d05, "D05: Only a person can say yes to deleting photos")
+    general.RoundedRectangle(d06, "D06: An edit is saved only on the version it was made from")
+general.VerticalContainer(shape, "The parts stay apart"):
+    general.RoundedRectangle(d07, "D07: Apple Photos is one provider, and only the app names it")
+    general.RoundedRectangle(d08, "D08: What a provider can do is optional, and said when it is missing")
+    general.RoundedRectangle(d09, "D09: A command that is not listed is refused")
+    general.RoundedRectangle(d10, "D10: All logic runs on a stand-in provider in the tests")
+general.VerticalContainer(truth, "One truth, and a quick window"):
+    general.RoundedRectangle(d11, "D11: The provider wins for everything it keeps")
+    general.RoundedRectangle(d12, "D12: The catalog alone says which photo is which asset")
+    general.RoundedRectangle(d13, "D13: The window never waits for a provider")

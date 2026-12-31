@@ -197,9 +197,11 @@ above. See [photo-provider-design.md](photo-provider-design.md).
 
 | Part | Where |
 |---|---|
-| Metadata, albums, changes and pictures from PhotoKit | `crates/photokit/src/imp.rs` |
-| Companion library, catalog changes, allowed commands, the thread that owns the photo library | `crates/engine/src/linked/` |
-| Menu item, activity row, pictures for what is on screen | `crates/ui-egui/src/linked_library.rs` |
+| Metadata, albums, changes and pictures from PhotoKit | `crates/photokit/src/imp/` |
+| Companion library, catalog changes, allowed commands, the threads that talk to Photos | `crates/engine/src/linked/` |
+| Menu item, activity row, pictures for what is on screen | `crates/ui-egui/src/linked_library/` |
+
+Which file has what is drawn in [linked-library/](linked-library/README.md).
 
 Choices made while building:
 
@@ -211,7 +213,7 @@ Choices made while building:
 - Changes are found by asking for the change token every 3 seconds, not with an observer.
 - Capture times are shown in this Mac's time zone. PhotoKit gives the moment, not the camera's zone.
 - Camera, lens and exposure are empty until the original has been read. PhotoKit does not give them.
-- Commands of the window (export, print, import) have their own list of allowed ones in `linked_library.rs`, because they
+- Commands of the window (export, print, import) have their own list of allowed ones in `linked_library/rules.rs`, because they
   never reach the engine's check. A command on neither list is refused.
 - A picture that could not be had is asked for again after 30 seconds.
 - Stand-in pictures are 1,440 pixels on the long edge and take at most 2 GB.

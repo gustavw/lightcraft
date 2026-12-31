@@ -1,0 +1,98 @@
+---
+page: "engine"
+mode: layered
+direction: TB
+---
+
+general.Text(code_engine_title, "<b>engine: which file has what</b>")
+
+general.VerticalContainer(code_cull, "Culling"):
+    general.RoundedRectangle(engine_linked_cull, "cull.rs")
+general.VerticalContainer(code_develop, "Developing"):
+    general.RoundedRectangle(engine_linked_edit, "edit.rs")
+general.VerticalContainer(code_journal, "Earlier values"):
+    general.RoundedRectangle(engine_linked_journal, "journal.rs")
+general.VerticalContainer(code_known, "The open library"):
+    general.RoundedRectangle(engine_linked_known, "known.rs")
+    general.RoundedRectangle(engine_linked_status, "status.rs")
+general.VerticalContainer(code_library, "Foundation"):
+    general.RoundedRectangle(engine_linked, "linked.rs")
+    general.RoundedRectangle(engine_linked_records, "records.rs")
+    general.RoundedRectangle(engine_linked_state, "state.rs")
+general.VerticalContainer(code_policy, "Allowed commands"):
+    general.RoundedRectangle(engine_linked_policy, "policy.rs")
+general.VerticalContainer(code_send, "Sending"):
+    general.RoundedRectangle(engine_linked_send, "send.rs")
+general.VerticalContainer(code_sync, "Taking in"):
+    general.RoundedRectangle(engine_linked_sync, "sync.rs")
+general.VerticalContainer(code_threads, "Provider threads"):
+    general.RoundedRectangle(engine_linked_cache, "cache.rs")
+    general.RoundedRectangle(engine_linked_follow, "follow.rs")
+    general.RoundedRectangle(engine_linked_pictures, "pictures.rs")
+    general.RoundedRectangle(engine_linked_worker, "worker.rs")
+
+---
+page: "photokit"
+mode: layered
+direction: TB
+---
+
+general.Text(code_photokit_title, "<b>photokit: which file has what</b>")
+
+general.VerticalContainer(code_pk_calls, "PhotoKit calls"):
+    general.RoundedRectangle(photokit_imp, "imp.rs")
+    general.RoundedRectangle(photokit_imp_albums, "albums.rs")
+    general.RoundedRectangle(photokit_imp_assets, "assets.rs")
+    general.RoundedRectangle(photokit_imp_changes, "changes.rs")
+    general.RoundedRectangle(photokit_imp_edit, "edit.rs")
+    general.RoundedRectangle(photokit_imp_host, "host.rs")
+    general.RoundedRectangle(photokit_imp_organize, "organize.rs")
+    general.RoundedRectangle(photokit_imp_originals, "originals.rs")
+general.VerticalContainer(code_pk_entry, "Entry"):
+    general.RoundedRectangle(photokit_root, "lib.rs")
+general.VerticalContainer(code_pk_guard, "Guard"):
+    general.RoundedRectangle(photokit_contract, "contract.rs")
+    general.RoundedRectangle(photokit_guard, "guard.rs")
+general.VerticalContainer(code_pk_standin, "Stand-in"):
+    general.RoundedRectangle(photokit_standin, "standin.rs")
+general.VerticalContainer(code_pk_viewer, "Viewer"):
+    general.RoundedRectangle(photokit_viewer, "viewer.rs")
+
+---
+page: "provider"
+mode: layered
+direction: TB
+---
+
+general.Text(code_provider_title, "<b>provider: which file has what</b>")
+
+general.VerticalContainer(code_iface, "Interface"):
+    general.RoundedRectangle(provider_root, "lib.rs")
+general.VerticalContainer(code_standin, "Stand-in provider"):
+    general.RoundedRectangle(provider_standin, "standin.rs")
+
+---
+page: "window"
+mode: layered
+direction: TB
+---
+
+general.Text(code_window_title, "<b>window: which file has what</b>")
+
+general.VerticalContainer(code_win_commands, "Commands"):
+    general.RoundedRectangle(window_linked_library_commands, "commands.rs")
+    general.RoundedRectangle(window_linked_library_web, "web.rs")
+general.VerticalContainer(code_win_cull, "Culling"):
+    general.RoundedRectangle(window_linked_cull, "linked_cull.rs")
+general.VerticalContainer(code_win_follow, "Every frame"):
+    general.RoundedRectangle(window_linked_library_follow, "follow.rs")
+general.VerticalContainer(code_win_open, "What is open"):
+    general.RoundedRectangle(window_linked_library, "linked_library.rs")
+    general.RoundedRectangle(window_linked_library_open, "open.rs")
+general.VerticalContainer(code_win_pictures, "Pictures"):
+    general.RoundedRectangle(window_linked_library_pictures, "pictures.rs")
+general.VerticalContainer(code_win_question, "Questions"):
+    general.RoundedRectangle(window_linked_library_question, "question.rs")
+general.VerticalContainer(code_win_rules, "Offered or refused"):
+    general.RoundedRectangle(window_linked_library_rules, "rules.rs")
+

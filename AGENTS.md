@@ -71,6 +71,7 @@ L0 `geom`, `color`, `raster`, `fetch`, `sysmem`, `wincolor`, `provider` (interfa
 ### Checks
 - `cargo xtask ci --quick` runs fmt, clippy and the tests of the packages your branch changed, plus layers, assets, parity and the wasm check when they apply. `cargo xtask ci` is the full run; `cargo xtask layers`, `assets`, `parity`, `roots` and `wasm` run one check.
 - CI has a Windows leg (`.github/workflows/ci-windows.yml`): it runs when a pull request touches Windows-only code, and on pull requests labelled `full-ci`.
+- `cargo xtask model` (this fork) compares the drawn design of linked libraries, `docs/linked-library/`, with the code. Read its README before changing `engine::linked`, `ui-egui`'s `linked_library`, `provider` or `photokit`.
 - Tests that cannot run here call `lightcraft_testkit::skip!(Gpu, "why")`; `cargo xtask ci` lists the skips.
 - The crash-input sweeps are in `crates/mcp/tests/it/e2e.rs` and `apps/lightcraft-cli/tests/`.
 - `cargo xtask roots` checks the `#![deny(clippy::unwrap_used, ...)]` and `#![forbid(unsafe_code)]` crate-root attributes; crates use `[lints] workspace = true`.

@@ -1,13 +1,12 @@
 # Apple Photos Integration for LightCraft: Development Specification
 
-- **Status:** draft 3, 2026-12-30. Draft 3 takes in the decision to make the connection general (section 6).
+- **Status:** draft 4, 2026-12-31. All phases are built. What is shown and what isn't: [report](docs/linked-library/report.md).
 - **Branch:** `apple_photos`
-- **Design:** [docs/apple-photos-integration.md](docs/apple-photos-integration.md) (Phase 0, approved) and
-  [docs/photo-provider-design.md](docs/photo-provider-design.md) (the general interface, approved)
-- **Next step:** try Phase 5 (culling) and putting earlier values back in the test account, and the viewer (3.6) on the
-  user's own library. Then Phase 6. Live Photos are left for later. Phases 1 to 4 are done: the user has tried browsing,
-  fetching originals, developing, saving and reverting (2026-12-30), and ratings, words, albums and deletion
-  (2026-12-31) in the test account. iCloud is unverified.
+- **Design:** [docs/linked-library/](docs/linked-library/README.md) has the drawings and the rules. The reasons are in
+  [docs/apple-photos-integration.md](docs/apple-photos-integration.md) and
+  [docs/photo-provider-design.md](docs/photo-provider-design.md)
+- **Next step:** the user tries the build of Phase 6 in the test account, and the viewer (3.6) on their own library. Live
+  Photos are left for later. iCloud is unverified.
 
 MUST, SHOULD and MAY are used as in RFC 2119. `AGENTS.md` applies to all work. Section 3 takes precedence over every
 functional requirement.

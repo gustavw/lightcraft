@@ -1,0 +1,232 @@
+<mxfile host="app.diagrams.net" modified="2024-01-01T00:00:00.000Z" agent="mdg-drawio" type="device">
+  <diagram id="diagram-0" name="engine">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="980" pageHeight="735" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="code_engine_title" value="&lt;b&gt;engine: which file has what&lt;/b&gt;" style="whiteSpace=wrap;html=1;strokeColor=none;align=left;" vertex="1" parent="1">
+          <mxGeometry x="0.0" y="0.0" width="900.0" height="34.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_cull" value="Culling" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="0.0" y="60.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked_cull" value="cull.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_cull">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_develop" value="Developing" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="250.0" y="60.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked_edit" value="edit.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_develop">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_journal" value="Earlier values" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="500.0" y="60.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked_journal" value="journal.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_journal">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_known" value="The open library" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="0.0" y="174.0" width="242.0" height="144.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked_known" value="known.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_known">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked_status" value="status.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_known">
+          <mxGeometry x="12.0" y="82.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_library" value="Foundation" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="250.0" y="174.0" width="242.0" height="188.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked" value="linked.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_library">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked_records" value="records.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_library">
+          <mxGeometry x="12.0" y="82.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked_state" value="state.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_library">
+          <mxGeometry x="12.0" y="126.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_policy" value="Allowed commands" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="500.0" y="174.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked_policy" value="policy.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_policy">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_send" value="Sending" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="500.0" y="288.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked_send" value="send.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_send">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_sync" value="Taking in" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="0.0" y="332.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked_sync" value="sync.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_sync">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_threads" value="Provider threads" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="250.0" y="376.0" width="242.0" height="232.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked_cache" value="cache.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_threads">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked_follow" value="follow.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_threads">
+          <mxGeometry x="12.0" y="82.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked_pictures" value="pictures.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_threads">
+          <mxGeometry x="12.0" y="126.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="engine_linked_worker" value="worker.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_threads">
+          <mxGeometry x="12.0" y="170.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="diagram-1" name="photokit">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="980" pageHeight="735" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="code_photokit_title" value="&lt;b&gt;photokit: which file has what&lt;/b&gt;" style="whiteSpace=wrap;html=1;strokeColor=none;align=left;" vertex="1" parent="1">
+          <mxGeometry x="0.0" y="0.0" width="900.0" height="34.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_pk_calls" value="PhotoKit calls" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="0.0" y="60.0" width="242.0" height="408.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_imp" value="imp.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_calls">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_imp_albums" value="albums.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_calls">
+          <mxGeometry x="12.0" y="82.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_imp_assets" value="assets.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_calls">
+          <mxGeometry x="12.0" y="126.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_imp_changes" value="changes.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_calls">
+          <mxGeometry x="12.0" y="170.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_imp_edit" value="edit.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_calls">
+          <mxGeometry x="12.0" y="214.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_imp_host" value="host.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_calls">
+          <mxGeometry x="12.0" y="258.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_imp_organize" value="organize.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_calls">
+          <mxGeometry x="12.0" y="302.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_imp_originals" value="originals.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_calls">
+          <mxGeometry x="12.0" y="346.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_pk_entry" value="Entry" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="250.0" y="60.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_root" value="lib.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_entry">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_pk_guard" value="Guard" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="500.0" y="60.0" width="242.0" height="144.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_contract" value="contract.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_guard">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_guard" value="guard.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_guard">
+          <mxGeometry x="12.0" y="82.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_pk_standin" value="Stand-in" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="250.0" y="174.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_standin" value="standin.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_standin">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_pk_viewer" value="Viewer" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="500.0" y="218.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_viewer" value="viewer.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_viewer">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="diagram-2" name="provider">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="980" pageHeight="735" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="code_provider_title" value="&lt;b&gt;provider: which file has what&lt;/b&gt;" style="whiteSpace=wrap;html=1;strokeColor=none;align=left;" vertex="1" parent="1">
+          <mxGeometry x="0.0" y="0.0" width="900.0" height="34.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_iface" value="Interface" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="0.0" y="60.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="provider_root" value="lib.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_iface">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_standin" value="Stand-in provider" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="250.0" y="60.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="provider_standin" value="standin.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_standin">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="diagram-3" name="window">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="980" pageHeight="735" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="code_window_title" value="&lt;b&gt;window: which file has what&lt;/b&gt;" style="whiteSpace=wrap;html=1;strokeColor=none;align=left;" vertex="1" parent="1">
+          <mxGeometry x="0.0" y="0.0" width="900.0" height="34.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_win_commands" value="Commands" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="0.0" y="60.0" width="242.0" height="144.0" as="geometry" />
+        </mxCell>
+        <mxCell id="window_linked_library_commands" value="commands.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_win_commands">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="window_linked_library_web" value="web.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_win_commands">
+          <mxGeometry x="12.0" y="82.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_win_cull" value="Culling" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="250.0" y="60.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="window_linked_cull" value="linked_cull.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_win_cull">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_win_follow" value="Every frame" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="500.0" y="60.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="window_linked_library_follow" value="follow.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_win_follow">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_win_open" value="What is open" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="250.0" y="174.0" width="242.0" height="144.0" as="geometry" />
+        </mxCell>
+        <mxCell id="window_linked_library" value="linked_library.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_win_open">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="window_linked_library_open" value="open.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_win_open">
+          <mxGeometry x="12.0" y="82.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_win_pictures" value="Pictures" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="500.0" y="174.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="window_linked_library_pictures" value="pictures.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_win_pictures">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_win_question" value="Questions" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="0.0" y="218.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="window_linked_library_question" value="question.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_win_question">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_win_rules" value="Offered or refused" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="500.0" y="288.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="window_linked_library_rules" value="rules.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_win_rules">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
