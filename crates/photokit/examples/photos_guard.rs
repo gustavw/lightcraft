@@ -11,7 +11,13 @@ fn main() {
     // Photos may answer on the main thread's run loop, so the work runs beside it.
     let work = std::thread::spawn(move || {
         let (path, command) = args.split_first().map_or(("", &[][..]), |(p, c)| (p.as_str(), c));
-        let (passed, text) = match mac::run(command) {
+        // A panic is reported as well, after the steps that `changes` wrote down before it.
+        let ran = std::panic::catch_unwind(|| mac::run(path, command)).unwrap_or_else(|why| {
+            let why = why.downcast_ref::<String>().cloned().or_else(|| why.downcast_ref::<&str>().map(|s| s.to_string()));
+            let steps = std::fs::read_to_string(path).unwrap_or_default();
+            Err(format!("{steps}FAILED - the program stopped here: {}", why.unwrap_or_default()))
+        });
+        let (passed, text) = match ran {
             Ok(text) => (true, format!("PASSED\n{text}\n")),
             Err(text) if command == ["edits"] || command == ["changes"] => (false, format!("FAILED\n{text}\n")),
             Err(text) => (false, format!("REFUSED\n{text}\n")),
@@ -60,7 +66,7 @@ mod mac {
         format!("Test library found: {} items, {} registered as test photos.", lib.photos().asset_count(), lib.setup().assets())
     }
 
-    pub fn run(args: &[String]) -> Result<String, String> {
+    pub fn run(report: &str, args: &[String]) -> Result<String, String> {
         match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
             ["check"] => lightcraft_photokit::open().map(|lib| describe(&lib)).map_err(say),
             ["setup"] => Err(say(Refusal::NotConfirmed)),
@@ -75,7 +81,7 @@ mod mac {
                 Ok(describe(&lib))
             }
             ["edits"] => edits(&lightcraft_photokit::open().map_err(say)?),
-            ["changes"] => changes(&lightcraft_photokit::open().map_err(say)?),
+            ["changes"] => changes(&lightcraft_photokit::open().map_err(say)?, report),
             _ => Err("usage: photos_guard REPORT check | setup [--icloud-off-confirmed] | register MANIFEST | edits | changes".into()),
         }
     }
@@ -88,10 +94,21 @@ mod mac {
         lib: &'a dyn PhotoLibrary,
         organizer: &'a dyn Organizer,
         lines: Vec<String>,
+        /// Holds `lines` so far, in case the program doesn't reach its end. Empty: none.
+        report: &'a str,
         failed: bool,
     }
 
     impl Trial<'_> {
+        fn line(&mut self, line: String) {
+            self.lines.push(line);
+            if !self.report.is_empty()
+                && let Err(e) = std::fs::write(self.report, self.lines.join("\n") + "\n")
+            {
+                eprintln!("{}: {e}", self.report);
+            }
+        }
+
         /// Make `change`, and see whether `holds` afterwards. A long time means that macOS asked.
         fn step(&mut self, what: &str, change: Change, holds: impl Fn(&dyn PhotoLibrary, Option<&str>) -> Result<bool, String>) -> Option<String> {
             let start = Instant::now();
@@ -106,7 +123,7 @@ mod mac {
                 },
             };
             self.failed |= went.is_err();
-            self.lines.push(match went {
+            self.line(match went {
                 Ok(()) => format!("OK - {what} ({time:.1} s)"),
                 Err(why) => format!("FAILED - {what}: {why} ({time:.1} s)"),
             });
@@ -118,7 +135,7 @@ mod mac {
         lib.assets_by_id(&[id.to_owned()])?.into_iter().next().ok_or_else(|| "the photo is gone".into())
     }
 
-    fn changes(lib: &Library<impl PhotosLibrary>) -> Result<String, String> {
+    fn changes(lib: &Library<impl PhotosLibrary>, report: &str) -> Result<String, String> {
         let organizer = lib.organizer().ok_or("no way to change anything")?;
         let ends = |a: &Asset, with: &str| a.file_name.to_lowercase().ends_with(with);
         let all = lib.photos().assets(0, 100);
@@ -130,13 +147,30 @@ mod mac {
             free.iter().find(|a| ends(a, ".heic")),
         ];
         let samples: Vec<Asset> = kinds.into_iter().flatten().map(|a| (*a).clone()).collect();
-        let mut trial = Trial { lib, organizer, lines: Vec::new(), failed: samples.len() < 4 };
-        trial.lines.push(format!("{} of 4 kinds of photo found", samples.len()));
+        let mut trial = Trial { lib, organizer, lines: Vec::new(), report, failed: samples.len() < 4 };
+        trial.line(format!("{} of 4 kinds of photo found", samples.len()));
+        tidy(&mut trial)?;
         facts(&mut trial, &samples);
         albums(&mut trial, &samples)?;
         delete(&mut trial, &all);
         let text = trial.lines.join("\n");
         if trial.failed { Err(text) } else { Ok(text) }
+    }
+
+    const FOLDER: &str = "LightCraft trial folder";
+    const ALBUM: &str = "LightCraft trial";
+    const RENAMED: &str = "LightCraft trial, renamed";
+
+    /// Delete the albums and then the empty folders that a trial left behind when it stopped early.
+    fn tidy(trial: &mut Trial) -> Result<(), String> {
+        let mut left = trial.lib.albums()?;
+        left.retain(|a| [FOLDER, ALBUM, RENAMED].contains(&a.title.as_str()));
+        left.sort_by_key(|a| a.folder);
+        for old in left {
+            let gone = |lib: &dyn PhotoLibrary, _: Option<&str>| Ok(lib.albums()?.iter().all(|a| a.id != old.id));
+            trial.step("left by an earlier trial, deleted", Change::DeleteAlbum { album: old.id.clone() }, gone);
+        }
+        Ok(())
     }
 
     /// Rating, favourite, caption and keywords, each for all of `samples` at once.
@@ -199,8 +233,8 @@ mod mac {
         let made = |lib: &dyn PhotoLibrary, id: Option<&str>, parent: Option<&String>| {
             Ok(find(lib, id.ok_or("no identifier")?)?.is_some_and(|a| a.parent.as_ref() == parent))
         };
-        let folder = trial.step("new folder", new("LightCraft trial folder", true, None), |lib, id| made(lib, id, None));
-        let album = trial.step("new album in the folder", new("LightCraft trial", false, folder.as_ref()), |lib, id| made(lib, id, folder.as_ref()));
+        let folder = trial.step("new folder", new(FOLDER, true, None), |lib, id| made(lib, id, None));
+        let album = trial.step("new album in the folder", new(ALBUM, false, folder.as_ref()), |lib, id| made(lib, id, folder.as_ref()));
         let Some(album) = album else { return Ok(()) };
         let holds = |lib: &dyn PhotoLibrary, n: usize| Ok(lib.album_assets(&album)?.len() == n);
         let (n, one) = (ids.len(), ids.iter().take(1).cloned().collect::<Vec<_>>());
@@ -211,7 +245,7 @@ mod mac {
             Change::RemoveFromAlbum { album: album.clone(), ids: one.clone() },
             |lib, _| Ok(holds(lib, n.saturating_sub(1))? && one.iter().all(|id| the(lib, id).is_ok())),
         );
-        let title = "LightCraft trial, renamed";
+        let title = RENAMED;
         trial.step("another name for the album", Change::RenameAlbum { album: album.clone(), title: title.into() }, |lib, _| {
             Ok(find(lib, &album)?.is_some_and(|a| a.title == title))
         });
@@ -221,7 +255,7 @@ mod mac {
             });
             let refused = trial.organizer.change(&Change::DeleteAlbum { album: folder.clone() }).is_err();
             trial.failed |= !refused;
-            trial.lines.push(format!("{} - a folder that holds an album is not deleted", if refused { "OK" } else { "FAILED" }));
+            trial.line(format!("{} - a folder that holds an album is not deleted", if refused { "OK" } else { "FAILED" }));
         }
         let count = trial.lib.asset_ids()?.len();
         for gone in std::iter::once(&album).chain(&folder) {
@@ -235,7 +269,7 @@ mod mac {
     fn delete(trial: &mut Trial, all: &[Asset]) {
         let Some(photo) = all.iter().find(|a| a.file_name == TO_DELETE && !a.hidden) else {
             trial.failed = true;
-            return trial.lines.push(format!("FAILED - {TO_DELETE} is not there: recover it in Photos > Recently Deleted"));
+            return trial.line(format!("FAILED - {TO_DELETE} is not there: recover it in Photos > Recently Deleted"));
         };
         let change = Change::Delete { ids: vec![photo.id.clone()] };
         let start = Instant::now();
@@ -243,10 +277,10 @@ mod mac {
         let there = the(trial.lib, &photo.id).is_ok();
         let time = start.elapsed().as_secs_f32();
         if said == Err(EditError::Declined) && there {
-            trial.lines.push(format!("OK - deleting: you said no, and the photo is still there ({time:.1} s)"));
+            trial.line(format!("OK - deleting: you said no, and the photo is still there ({time:.1} s)"));
         } else {
             trial.failed = true;
-            trial.lines.push(format!("FAILED - deleting, expected your no: {said:?}, still there: {there} ({time:.1} s)"));
+            trial.line(format!("FAILED - deleting, expected your no: {said:?}, still there: {there} ({time:.1} s)"));
         }
         if there {
             trial.step("deleting: you said yes, and the photo is gone", change, |lib, _| Ok(the(lib, &photo.id).is_err()));

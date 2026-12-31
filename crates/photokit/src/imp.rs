@@ -529,19 +529,30 @@ fn commit(_pass: &WritePass, make: impl Fn() + 'static) -> Result<(), EditError>
     rx.recv_timeout(PROMPT_WAIT).unwrap_or(Err(EditError::Unknown))
 }
 
+/// The album with this identifier. Photos answers nil, though its header says never, when the
+/// identifier is a folder's.
+fn album_named(id: &str) -> Option<Retained<PHAssetCollection>> {
+    let (ids, options) = (NSArray::from_retained_slice(&[ns_string(id)]), None::<&PHFetchOptions>);
+    // SAFETY: a class method taking an array of NSString identifiers and optional options, and
+    // returning a fetch result of asset collections or nil.
+    let found: Option<Retained<PHFetchResult<PHAssetCollection>>> =
+        unsafe { msg_send![PHAssetCollection::class(), fetchAssetCollectionsWithLocalIdentifiers: &*ids, options: options] };
+    each(&*found?, 0, 1).into_iter().next()
+}
+
+/// The folder with this identifier; see [`album_named`].
+fn folder_named(id: &str) -> Option<Retained<PHCollectionList>> {
+    let (ids, options) = (NSArray::from_retained_slice(&[ns_string(id)]), None::<&PHFetchOptions>);
+    // SAFETY: as in `album_named`, for collection lists.
+    let found: Option<Retained<PHFetchResult<PHCollectionList>>> =
+        unsafe { msg_send![PHCollectionList::class(), fetchCollectionListsWithLocalIdentifiers: &*ids, options: options] };
+    each(&*found?, 0, 1).into_iter().next()
+}
+
 /// An album or folder by its identifier.
 fn collection(id: &str) -> Result<Retained<PHCollection>, EditError> {
-    let ids = NSArray::from_retained_slice(&[ns_string(id)]);
-    // SAFETY: class methods taking an array of NSString identifiers and optional options.
-    let (albums, folders) = unsafe {
-        (
-            PHAssetCollection::fetchAssetCollectionsWithLocalIdentifiers_options(&ids, None),
-            PHCollectionList::fetchCollectionListsWithLocalIdentifiers_options(&ids, None),
-        )
-    };
-    let album = each(&albums, 0, 1).into_iter().next().map(Retained::into_super);
-    let folder = || each(&folders, 0, 1).into_iter().next().map(Retained::into_super);
-    album.or_else(folder).ok_or_else(|| EditError::Failed("the album is no longer there".into()))
+    let album = album_named(id).map(Retained::into_super);
+    album.or_else(|| folder_named(id).map(Retained::into_super)).ok_or_else(|| EditError::Failed("the album is no longer there".into()))
 }
 
 /// Refuse what Photos would raise an exception for.
@@ -890,12 +901,8 @@ impl PhotoLibrary for PhotoKit {
 
     fn album_assets(&self, album: &str) -> Result<Vec<String>, String> {
         Ok(autoreleasepool(|_| {
-            let ids = NSArray::from_retained_slice(&[NSString::from_str(album)]);
-            // SAFETY: class methods taking an array of NSString identifiers or a collection, and
-            // optional options.
-            let found = unsafe { PHAssetCollection::fetchAssetCollectionsWithLocalIdentifiers_options(&ids, None) };
-            let Some(album) = each(&found, 0, 1).into_iter().next() else { return Vec::new() };
-            // SAFETY: as above.
+            let Some(album) = album_named(album) else { return Vec::new() };
+            // SAFETY: a class method taking a collection and optional options.
             let assets = unsafe { PHAsset::fetchAssetsInAssetCollection_options(&album, None) };
             each(&assets, 0, usize::MAX).iter().map(|a| local_id(a)).collect()
         }))

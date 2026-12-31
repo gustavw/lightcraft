@@ -271,4 +271,11 @@ when it is empty, since Photos would delete all it holds. Nothing in LightCraft 
 
 `5 Try ratings and albums.command` tries each change in the test account, reads it back and puts it back. It answers question
 1 of section 7, and the rest of question 4: when macOS asks. At its end it deletes one duplicate photo, which the user
-first refuses and then allows. **The calls have only been compiled so far.**
+first refuses and then allows.
+
+First run, 31 December 2026: Photos accepted all ten changes of rating, favourite, caption and keywords, each for four
+photos at once, and a new folder. Then the program stopped, before anything was deleted. Asked for an *album* with a
+folder's identifier, Photos logs `invalid fetch type` and, it appears, answers nil, though its header says it never does.
+The bindings trust the header and panic. `album_named` and `folder_named` now expect nil. The program also reports each
+step as it goes, so that an early stop shows how far it came, and first deletes what such a stop left behind.
+**Not seen yet:** that the ten changes read back right, what follows the new folder, and the deletion.
