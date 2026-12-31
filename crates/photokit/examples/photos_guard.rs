@@ -150,7 +150,7 @@ mod mac {
         let mut trial = Trial { lib, organizer, lines: Vec::new(), report, failed: samples.len() < 4 };
         trial.line(format!("{} of 4 kinds of photo found", samples.len()));
         tidy(&mut trial)?;
-        facts(&mut trial, &samples);
+        facts(&mut trial, &samples)?;
         albums(&mut trial, &samples)?;
         delete(&mut trial, &all);
         let text = trial.lines.join("\n");
@@ -173,47 +173,73 @@ mod mac {
         Ok(())
     }
 
-    /// Rating, favourite, caption and keywords, each for all of `samples` at once.
-    fn facts(trial: &mut Trial, samples: &[Asset]) {
-        let ids: Vec<String> = samples.iter().map(|a| a.id.clone()).collect();
-        // whether every sample is as it was, but for what `new` changes in it
-        let all = |lib: &dyn PhotoLibrary, new: &dyn Fn(&mut Asset)| -> Result<bool, String> {
-            samples.iter().try_fold(true, |ok, was| {
-                let (mut now, mut want) = (the(lib, &was.id)?, was.clone());
-                new(&mut want);
-                now.keywords.sort();
-                want.keywords.sort();
-                now.modified = want.modified;
-                Ok(ok && now == want)
-            })
+    const CAPTION: &str = "LightCraft åäö – 写真\nsecond line";
+    const WORDS: [&str; 2] = ["LightCraft one", "LightCraft två"];
+
+    /// `photos` as they are now, but for what differs by itself: the order of keywords and the time of change.
+    fn now(lib: &dyn PhotoLibrary, photos: &[Asset]) -> Result<Vec<Asset>, String> {
+        let read = |was: &Asset| {
+            let mut a = the(lib, &was.id)?;
+            a.keywords.sort();
+            a.modified = was.modified;
+            Ok(a)
         };
-        let words = |list: &[&str]| -> Vec<String> { list.iter().map(|w| w.to_string()).collect() };
+        photos.iter().map(read).collect()
+    }
+
+    /// Make `change` to all of `state`, and see that it did what `edit` does and nothing else.
+    /// `state` is then what Photos has, so that one failure doesn't fail the steps after it.
+    fn fact(trial: &mut Trial, state: &mut Vec<Asset>, what: &str, change: Change, edit: &dyn Fn(&mut Asset)) {
+        let mut want = state.clone();
+        for a in &mut want {
+            edit(a);
+            a.keywords.sort();
+        }
+        let lib = trial.lib;
+        trial.step(what, change, |lib, _| Ok(now(lib, &want)? == want));
+        match now(lib, state) {
+            Ok(read) => *state = read,
+            Err(why) => trial.line(format!("  could not read the photos: {why}")),
+        }
+    }
+
+    /// Rating, favourite, caption and keywords, each for all of `samples` at once.
+    fn facts(trial: &mut Trial, samples: &[Asset]) -> Result<(), String> {
+        let ids: Vec<String> = samples.iter().map(|a| a.id.clone()).collect();
+        let mut state = now(trial.lib, samples)?;
+        // what the photos had before any trial: a caption or keyword of ours was left by an earlier one
+        let mut before = state.clone();
+        for a in &mut before {
+            a.keywords.retain(|w| !WORDS.contains(&w.as_str()));
+            if a.caption == CAPTION {
+                a.caption.clear();
+            }
+        }
         for stars in [4, 5, 0] {
             let what = format!("rating {stars} for {} photos at once, and nothing else changed", ids.len());
-            trial.step(&what, Change::Rating { ids: ids.clone(), stars }, |lib, _| all(lib, &|a| a.rating = stars));
+            fact(trial, &mut state, &what, Change::Rating { ids: ids.clone(), stars }, &|a| a.rating = stars);
         }
-        for on in [true, false] {
-            let what = if on { "favourite" } else { "no favourite" };
-            trial.step(what, Change::Favourite { ids: ids.clone(), on }, |lib, _| all(lib, &|a| (a.rating, a.favourite) = (0, on)));
+        for (on, what) in [(true, "favourite"), (false, "no favourite")] {
+            fact(trial, &mut state, what, Change::Favourite { ids: ids.clone(), on }, &|a| a.favourite = on);
         }
-        for text in ["LightCraft åäö – 写真\nsecond line", ""] {
-            let what = if text.is_empty() { "no caption" } else { "caption with other letters and two lines" };
-            let caption = Change::Caption { ids: ids.clone(), text: text.into() };
-            trial.step(what, caption, |lib, _| all(lib, &|a| (a.rating, a.favourite, a.caption) = (0, false, text.into())));
+        for (text, what) in [("", "no caption"), (CAPTION, "caption with other letters and two lines"), ("", "no caption again")] {
+            fact(trial, &mut state, what, Change::Caption { ids: ids.clone(), text: text.into() }, &|a| a.caption = text.into());
         }
-        let both = words(&["LightCraft one", "LightCraft två"]);
+        let both = WORDS.map(str::to_owned);
         let keywords = |add: &[String], remove: &[String]| Change::Keywords { ids: ids.clone(), add: add.into(), remove: remove.into() };
-        let with = |lib: &dyn PhotoLibrary, extra: &[String]| {
-            all(lib, &|a| {
-                (a.rating, a.favourite, a.caption) = (0, false, String::new());
-                a.keywords.extend_from_slice(extra);
-            })
-        };
-        trial.step("two keywords", keywords(&both, &[]), |lib, _| with(lib, &both));
-        trial.step("one keyword less", keywords(&[], &both[..1]), |lib, _| with(lib, &both[1..]));
-        trial.step("no keyword of ours", keywords(&[], &both), |lib, _| with(lib, &[]));
-        // the samples as they were: what they had before the trial
-        for was in samples {
+        let steps: [(&str, &[String], &[String]); 4] = [
+            ("no keyword of ours", &[], &both),
+            ("two keywords", &both, &[]),
+            ("one keyword less", &[], &both[..1]),
+            ("no keyword of ours again", &[], &both),
+        ];
+        for (what, add, remove) in steps {
+            fact(trial, &mut state, what, keywords(add, remove), &|a| {
+                a.keywords.retain(|w| !remove.contains(w));
+                a.keywords.extend_from_slice(add);
+            });
+        }
+        for was in &before {
             let id = || vec![was.id.clone()];
             let restore = [
                 (was.rating != 0).then(|| Change::Rating { ids: id(), stars: was.rating }),
@@ -221,9 +247,13 @@ mod mac {
                 (!was.caption.is_empty()).then(|| Change::Caption { ids: id(), text: was.caption.clone() }),
             ];
             for change in restore.into_iter().flatten() {
-                trial.step(&format!("{} as it was", was.file_name), change, |_, _| Ok(true));
+                trial.step(&format!("{}: put back", was.file_name), change, |_, _| Ok(true));
             }
         }
+        let same = now(trial.lib, &before)? == before;
+        trial.failed |= !same;
+        trial.line(format!("{} - the photos are as they were before the trial", if same { "OK" } else { "FAILED" }));
+        Ok(())
     }
 
     fn albums(trial: &mut Trial, samples: &[Asset]) -> Result<(), String> {
@@ -259,7 +289,7 @@ mod mac {
         }
         let count = trial.lib.asset_ids()?.len();
         for gone in std::iter::once(&album).chain(&folder) {
-            let what = if *gone == album { "album deleted, its photos stay" } else { "empty folder deleted" };
+            let what = if *gone == album { "album deleted (you said yes), its photos stay" } else { "empty folder deleted (you said yes)" };
             trial.step(what, Change::DeleteAlbum { album: gone.clone() }, |lib, _| Ok(find(lib, gone)?.is_none() && lib.asset_ids()?.len() == count));
         }
         Ok(())

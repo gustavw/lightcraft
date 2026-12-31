@@ -149,6 +149,8 @@ Estimate: 11 source files and 80 to 120 lines. Main uncertainty: the UI may need
 | 6 | Do identifiers survive a restart and a library repair? | Phase 2 | Match on date, name and size, and ask the user |
 | 7 | How fast does PhotoKit list assets and supply thumbnails? | Phase 2 | Larger margin ahead, smaller stand-ins |
 
+Section 13 answers question 4 for albums, folders and deletion, and question 1 for ratings and for setting a caption.
+
 Settings are complete on their own (*read*): object and prompt masks hold their segmentation inside the settings, and
 subject and sky masks are computed again. The first kind can make adjustment data large, which makes question 3 matter.
 
@@ -278,4 +280,16 @@ photos at once, and a new folder. Then the program stopped, before anything was 
 folder's identifier, Photos logs `invalid fetch type` and, it appears, answers nil, though its header says it never does.
 The bindings trust the header and panic. `album_named` and `folder_named` now expect nil. The program also reports each
 step as it goes, so that an early stop shows how far it came, and first deletes what such a stop left behind.
-**Not seen yet:** that the ten changes read back right, what follows the new folder, and the deletion.
+
+Later runs the same day, with that corrected, showed:
+
+- **macOS asks for each deletion by itself**: of an album, of a folder and of photos, each time and with no way to
+  allow it for good. A no comes back as `PHPhotosErrorUserCancelled`, and nothing is deleted. A yes moves the photo to
+  Recently Deleted, from where it was recovered. The answer may take minutes (one took four).
+- Nothing else asks: ratings, favourites, captions, making and renaming albums and folders, adding and removing photos.
+- Ratings, favourites, a caption with other letters and two lines, and all album and folder changes read back right,
+  at once, for a JPEG, a raw, a RAW+JPEG pair and an HEIC in one change.
+- **A caption is not cleared by nil**, though the header says so and Photos answers yes. An empty text is sent instead.
+
+**Not seen yet:** that the empty text clears a caption, and that keywords read back right (the trial's check of them
+also failed for the caption that was left).

@@ -594,16 +594,16 @@ impl Outcome {
 fn request(request: &PHAssetChangeRequest, change: &Change, outcome: &Outcome) {
     let answers = |selector| request.respondsToSelector(selector);
     // SAFETY: called inside a change block. The macOS 27 members are sent only when the request
-    // answers them, with the types of PHAssetChangeRequest.h: an NSInteger enum from 0 to 5, a nullable
-    // NSString and NSStrings.
+    // answers them, with the types of PHAssetChangeRequest.h: an NSInteger enum from 0 to 5 and
+    // NSStrings.
     unsafe {
         match change {
             Change::Rating { stars, .. } if answers(sel!(setRating:)) => {
                 let _: () = msg_send![request, setRating: isize::from((*stars).min(5))];
             }
             Change::Caption { text, .. } if answers(sel!(setCaption:)) => {
-                let text = (!text.is_empty()).then(|| ns_string(text));
-                let _: () = msg_send![request, setCaption: text.as_deref()];
+                // (empty to clear it: Photos accepts nil, which its header allows too, and keeps the caption)
+                let _: () = msg_send![request, setCaption: &*ns_string(text)];
             }
             Change::Keywords { add, remove, .. } if answers(sel!(addKeyword:)) && answers(sel!(removeKeyword:)) => {
                 for word in remove {
