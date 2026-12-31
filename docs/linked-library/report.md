@@ -22,7 +22,7 @@ provider, which says nothing about Apple Photos itself.
 | 11 | Similar and blurred photos found, rejected ones deleted after a question | User, automated | Met |
 | 12 | Failed, partial and cancelled operations are told | Automated; user for a declined deletion | Met on the stand-in |
 | 13 | The cache keeps its limit, and clearing it loses no edits | Automated | Met on the stand-in |
-| 14 | The guard refuses outside the test account | Automated; the check program in the normal account | Met |
+| 14 | The guard refuses outside the test account | Automated. A run in the normal account is not recorded in the documents | Met in the tests |
 | 15 | LightCraft's normal library works as before | Upstream's own tests | Met, as far as they reach |
 | 16 | Latest release merged, footprint within budget | Counted, below | **Not met**: the footprint is over |
 
