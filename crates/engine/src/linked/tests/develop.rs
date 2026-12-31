@@ -193,6 +193,25 @@ fn an_edit_is_saved_with_the_provider_and_opens_again_in_another_library() {
 }
 
 #[test]
+fn an_edit_is_not_saved_from_the_small_picture_when_its_original_is_gone() {
+    let dir = Dir::new("save-gone");
+    let lib = Shared::default();
+    let asset = lib.edit(|l| {
+        let id = l.add("P.png", &png(60, 40), Cloud::Here);
+        l.items[0].picture = png(30, 20);
+        id
+    });
+    let (mut s, live) = followed(&dir, &lib);
+    develop(&mut s, &live, &asset);
+    expose(&mut s, &asset, 1.0);
+    let open = photo(&s, &asset);
+    let (id, file) = (open.id, open.library_file().unwrap().to_owned());
+    std::fs::remove_file(file).unwrap();
+    let why = s.save_linked(&[id], true).err().unwrap().to_string();
+    assert!(why.contains("fetched again"), "it says what to do: {why}");
+}
+
+#[test]
 fn an_edit_made_elsewhere_is_replaced_only_when_asked() {
     let dir = Dir::new("conflict");
     let lib = Shared::default();

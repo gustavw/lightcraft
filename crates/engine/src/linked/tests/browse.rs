@@ -205,6 +205,27 @@ fn only_known_commands_run_in_a_linked_library() {
     assert!(s.execute("edit.redo", &json!({})).is_err(), "nor by the way back");
     s.execute("photo.reject", &json!({})).unwrap();
     assert!(!policy::allows("photo.addedNextYear"));
+    // what writes, moves or makes files, or takes a photo's record away
+    for id in [
+        "folder.move",
+        "folder.rename",
+        "folder.saveMetadata",
+        "library.emptyRecentlyDeleted",
+        "library.removeFolder",
+        "merge.hdr",
+        "metadata.applyPreset",
+        "photo.convertToDng",
+        "photo.deletePermanently",
+        "photo.duplicate",
+        "photo.editExternal",
+        "photo.moveToFolder",
+        "photo.rename",
+        "photo.saveMetadataToFile",
+        "photo.virtualCopy",
+    ] {
+        assert!(crate::cmd::find_command(id).is_some(), "{id} exists");
+        assert!(!policy::allows(id) && !policy::sends(id) && !policy::develops(id), "{id}");
+    }
 
     let mut own = Session::with_demo();
     own.execute("library.select", &json!({"ids": [1]})).unwrap();
