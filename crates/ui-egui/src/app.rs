@@ -595,6 +595,8 @@ impl LightcraftApp {
             && let Some((text, color)) = cull_toast::feedback(self, id, &params, &targets)
         {
             self.ui.toast = Some((text, self.tick_now() + TOAST_SECONDS, color));
+        } else if let Some(text) = r.as_ref().ok().and_then(|answer| crate::linked_library::changed_text(self, id, answer)) {
+            self.ui.toast = Some((text, self.tick_now() + TOAST_SECONDS, None));
         }
         r
     }

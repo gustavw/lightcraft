@@ -19,11 +19,25 @@ use crate::{EngineError, Result, Session};
 /// The most photos in one change, so that a large selection shows progress and other changes get their turn.
 const PART: usize = 200;
 
+/// What the open library's provider lets be changed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Can {
+    pub changes: Vec<Ability>,
+    /// It keeps edits.
+    pub edits: bool,
+}
+
+impl Can {
+    pub fn of(library: &dyn PhotoLibrary) -> Can {
+        Can { changes: library.organizer().map(|o| o.abilities().to_vec()).unwrap_or_default(), edits: library.editor().is_some() }
+    }
+}
+
 /// Changes that wait for the provider, in order.
 #[derive(Default)]
 pub struct Outbox {
     /// The library they are for, and what its provider can change. `None`: nobody sends.
-    open: Option<(u64, Vec<Ability>)>,
+    open: Option<(u64, Can)>,
     /// An album is named by the catalog's number until it is sent: a new one has no other name yet.
     queue: VecDeque<Queued>,
     /// The first is with the provider.
@@ -79,7 +93,7 @@ impl Before {
         let (library, can) = (s.library_generation(), s.linked_outbox.open.clone());
         let changes = match (differences(&self.catalog, &s.catalog, &Theirs::load(s)), can) {
             (Ok(changes), _) if changes.is_empty() => return Ok(()),
-            (Ok(changes), Some((of, can))) if of == library => match changes.iter().find(|c| !can.contains(&ability(&self.catalog, c))) {
+            (Ok(changes), Some((of, can))) if of == library => match changes.iter().find(|c| !can.changes.contains(&ability(&self.catalog, c))) {
                 None => Ok(changes),
                 Some(_) => Err("this can't be changed there"),
             },
@@ -87,6 +101,9 @@ impl Before {
             (Err(why), _) => Err(why),
         };
         let noted = changes.map_err(|e| e.to_owned()).and_then(|changes| {
+            if let Some(library) = linked(s) {
+                super::journal::note(library, id, &self.catalog, &s.catalog).map_err(|e| format!("the earlier values can't be noted: {e}"))?;
+            }
             note_waiting(s, true).map_err(|e| e.to_string())?;
             Ok(changes)
         });
@@ -98,6 +115,8 @@ impl Before {
                 if let Some(o) = answer.as_object_mut() {
                     // not made there yet: a refusal comes later, and is shown
                     o.insert("sending".into(), changes.len().into());
+                    let photos: HashSet<&String> = changes.iter().flat_map(|c| c.change.ids()).collect();
+                    o.insert("sendingPhotos".into(), photos.len().into());
                 }
                 s.linked_outbox.add(changes);
                 if s.linked_outbox.is_done() { note_waiting(s, false) } else { Ok(()) }
@@ -125,12 +144,15 @@ impl Before {
 struct Theirs {
     favourites: Option<AlbumId>,
     read_only: BTreeSet<u64>,
+    /// The capture times are by another clock than this computer's now.
+    other_clock: bool,
 }
 
 impl Theirs {
     fn load(s: &Session) -> Self {
         let Some(state) = linked(s).map(State::load) else { return Self::default() };
-        Self { favourites: state.albums.get(FAVOURITES).copied().map(AlbumId), read_only: state.read_only }
+        let other_clock = !state.times_are_right();
+        Self { favourites: state.albums.get(FAVOURITES).copied().map(AlbumId), read_only: state.read_only, other_clock }
     }
 }
 
@@ -181,6 +203,9 @@ fn differences(was: &Catalog, now: &Catalog, theirs: &Theirs) -> std::result::Re
             return Err(super::policy::SHARED);
         }
         if photo.captured != old.captured {
+            if theirs.other_clock {
+                return Err("the capture times are not read in this computer's time zone yet; wait, or open the library again");
+            }
             // (the clock of this Mac's time zone, as the catalog has it from the provider)
             let at = photo.captured.as_deref().and_then(crate::import::local_instant);
             created.push((asset.clone(), at.ok_or("that date and time does not exist here")?));
@@ -320,8 +345,8 @@ fn named(change: &Change, albums: &BTreeMap<String, u64>) -> Option<Change> {
 }
 
 impl Session {
-    /// The open linked library is followed, and its provider can make changes of these kinds.
-    pub fn start_linked_changes(&mut self, can: Vec<Ability>) {
+    /// The open linked library is followed, and what its provider lets be changed.
+    pub fn start_linked_changes(&mut self, can: Can) {
         self.linked_outbox = Outbox { open: Some((self.library_generation(), can)), ..Outbox::default() };
     }
 
@@ -332,7 +357,12 @@ impl Session {
 
     /// Whether the open library's provider can make changes of the kind `ability` now.
     pub fn linked_can(&self, ability: Ability) -> bool {
-        self.linked_outbox.open.as_ref().is_some_and(|(of, can)| *of == self.library_generation() && can.contains(&ability))
+        self.linked_lets().is_some_and(|can| can.changes.contains(&ability))
+    }
+
+    /// What the open library's provider lets be changed; `None` until it has said.
+    pub fn linked_lets(&self) -> Option<&Can> {
+        self.linked_outbox.open.as_ref().filter(|(of, _)| *of == self.library_generation()).map(|(_, can)| can)
     }
 
     /// How many changes wait for the provider.
@@ -439,12 +469,23 @@ impl Outbox {
     }
 }
 
-/// Whether undoing or redoing `op` would bring back an older list of `photos`' words or `albums`' photos.
-pub(super) fn brings_back(op: &Op, photos: &HashSet<PhotoId>, albums: &HashSet<AlbumId>) -> bool {
+/// What the provider says is something else than before: of which photos the words, rating and time, and which albums.
+#[derive(Default)]
+pub(super) struct Elsewhere {
+    pub words: HashSet<PhotoId>,
+    pub ratings: HashSet<PhotoId>,
+    pub times: HashSet<PhotoId>,
+    pub albums: HashSet<AlbumId>,
+}
+
+/// Whether undoing or redoing `op` would bring back an older value of what is `new`.
+pub(super) fn brings_back(op: &Op, new: &Elsewhere) -> bool {
     match op {
-        Op::Batch { ops } => ops.iter().any(|op| brings_back(op, photos, albums)),
-        Op::SetMeta { id, .. } => photos.contains(id),
-        Op::SetAlbumPhotos { id, .. } | Op::RemoveAlbum { id } | Op::RenameAlbum { id, .. } => albums.contains(id),
+        Op::Batch { ops } => ops.iter().any(|op| brings_back(op, new)),
+        Op::SetMeta { id, .. } => new.words.contains(id),
+        Op::SetRating { id, .. } => new.ratings.contains(id),
+        Op::SetCaptured { id, .. } => new.times.contains(id),
+        Op::SetAlbumPhotos { id, .. } | Op::RemoveAlbum { id } | Op::RenameAlbum { id, .. } => new.albums.contains(id),
         _ => false,
     }
 }

@@ -1125,3 +1125,271 @@ fn nothing_shared_or_chosen_by_the_provider_can_be_changed() {
     s.execute("photo.pick", &json!({"ids": shared})).unwrap();
     assert_eq!((photo(&s, &theirs).flag, s.linked_waiting()), (Flag::Pick, 0));
 }
+
+/// Not a measurement of any provider: how long this side takes with a large library. Run by hand, `--release --ignored`.
+#[test]
+#[ignore = "a measurement"]
+fn a_large_library() {
+    let dir = Dir::new("large");
+    let lib = Shared::default();
+    lib.edit(|l| {
+        let ids: Vec<String> = (0..100_000).map(|n| l.add(&format!("P{n}.HEIC"), b"", Cloud::Here)).collect();
+        let albums = ids.chunks(200).enumerate();
+        l.set_albums(albums.map(|(n, ids)| (Album { id: format!("A{n}"), title: format!("Album {n}"), ..Album::default() }, ids.to_vec())).collect());
+        l.history.clear();
+    });
+    let mut s = Session::new().with_fs();
+    s.open_library(dir.library(), false).unwrap();
+    let begin = Instant::now();
+    let live = start(&dir, &lib, Vec::new());
+    let (mut longest, mut first, mut steps) = (Duration::ZERO, None, 0);
+    loop {
+        match live.poll() {
+            Some(Event::Opened(can)) => s.start_linked_changes(can),
+            Some(Event::Sync(batch)) => {
+                let at = Instant::now();
+                s.apply_linked(*batch).unwrap();
+                (longest, steps) = (longest.max(at.elapsed()), steps + 1);
+                first.get_or_insert_with(|| begin.elapsed());
+            }
+            Some(Event::UpToDate) => break,
+            _ => std::thread::sleep(Duration::from_millis(1)),
+        }
+    }
+    println!("listed in {:?}, first photos after {:?}, {steps} steps, longest {longest:?}", begin.elapsed(), first.unwrap());
+    let ids = [lib.edit(|l| l.items[5].asset.id.clone())];
+    let at = Instant::now();
+    s.execute("photo.rate", &json!({"ids": numbers(&s, &ids), "rating": 4})).unwrap();
+    println!("a rating: {:?}", at.elapsed());
+    let at = Instant::now();
+    settle(&mut s, &live);
+    println!("sent and read back: {:?}", at.elapsed());
+}
+
+fn changes(s: &mut Session) -> Vec<serde_json::Value> {
+    s.execute("linkedLibrary.changes", &json!({})).unwrap()["changes"].as_array().unwrap().clone()
+}
+
+fn put_back(s: &mut Session, change: &serde_json::Value) -> Result<serde_json::Value> {
+    s.execute("linkedLibrary.putBack", &json!({"ids": [change["id"]]}))
+}
+
+use crate::Result;
+
+/// The library opened again: nothing is left to undo.
+fn restarted(dir: &Dir, lib: &Shared) -> (Session, Live) {
+    let mut s = Session::new().with_fs();
+    s.open_library(dir.library(), false).unwrap();
+    assert!(s.undo.is_empty());
+    let live = start(dir, lib, State::load(&dir.library()).token);
+    settle(&mut s, &live);
+    (s, live)
+}
+
+#[test]
+fn replaced_values_can_be_put_back_after_a_restart() {
+    let dir = Dir::new("journal");
+    let (lib, ids, mut s, live) = changing(&dir);
+    lib.edit(|l| {
+        l.change_elsewhere(&ids[0], |a| {
+            (a.rating, a.caption, a.location) = (2, "Theirs".into(), Some((59.3, 18.1)));
+            a.keywords = vec!["sea".into(), "own".into()];
+        })
+    });
+    settle(&mut s, &live);
+    let facts = |lib: &Shared| {
+        lib.edit(|l| l.items.iter().map(|i| i.asset.clone()).map(|a| super::provider::Asset { modified: None, ..a }).collect::<Vec<_>>())
+    };
+    let was = facts(&lib);
+    let two = json!(numbers(&s, &ids[..2]));
+    for (id, mut p) in [
+        ("photo.rate", json!({"rating": 5})),
+        ("photo.setMeta", json!({"caption": "Mine", "addKeywords": ["new"], "removeKeywords": ["sea"]})),
+        ("photo.setCaptureTime", json!({"shift": 3600})),
+        ("photo.removeGps", json!({})),
+    ] {
+        p["ids"] = two.clone();
+        s.execute(id, &p).unwrap();
+        assert!(settle(&mut s, &live).is_empty());
+    }
+    assert_ne!(facts(&lib), was);
+    drop((s, live));
+
+    let (mut s, live) = restarted(&dir, &lib);
+    let noted = changes(&mut s);
+    assert_eq!(noted.len(), 4, "{noted:?}");
+    for change in &noted {
+        put_back(&mut s, change).unwrap();
+        assert!(settle(&mut s, &live).is_empty());
+        assert!(put_back(&mut s, change).is_err(), "only once");
+    }
+    let sorted = |mut all: Vec<super::provider::Asset>| (all.iter_mut().for_each(|a| a.keywords.sort()), all).1;
+    assert_eq!(sorted(facts(&lib)), sorted(was));
+    assert!(changes(&mut s).is_empty(), "nor does putting back count as a change");
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(changes(&mut s).len(), 1, "taken back, it can be put back again");
+}
+
+#[test]
+fn putting_back_leaves_what_was_changed_since() {
+    let dir = Dir::new("journal-since");
+    let (lib, ids, mut s, live) = changing(&dir);
+    s.execute("photo.rate", &json!({"ids": numbers(&s, &ids[..2]), "rating": 5})).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    lib.edit(|l| l.change_elsewhere(&ids[0], |a| a.rating = 1));
+    settle(&mut s, &live);
+    let noted = changes(&mut s);
+    assert_eq!((noted.len(), &noted[0]["photos"]), (1, &json!(1)));
+    put_back(&mut s, &noted[0]).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    assert_eq!(lib.edit(|l| (l.items[0].asset.rating, l.items[1].asset.rating)), (1, 0));
+}
+
+#[test]
+fn a_deleted_album_comes_back_once() {
+    let dir = Dir::new("journal-album");
+    let (lib, ids, mut s, live) = changing(&dir);
+    let folder = s.execute("album.create", &json!({"name": "Trips", "folder": true})).unwrap()["id"].clone();
+    let album = s.execute("album.create", &json!({"name": "Harbour", "parent": folder})).unwrap()["id"].clone();
+    s.execute("album.addPhotos", &json!({"id": album, "ids": numbers(&s, &ids[..2])})).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    let there = |lib: &Shared| {
+        lib.edit(|l| {
+            (l.albums.iter().map(|a| (a.title.clone(), a.parent.is_some())).collect::<Vec<_>>(), l.members.iter().map(|m| m.1.len()).sum::<usize>())
+        })
+    };
+    let was = there(&lib);
+
+    // refused there: it is there still, and must not be made again
+    lib.edit(|l| l.refuses = Some(EditError::Declined));
+    s.execute("album.delete", &json!({"id": folder})).unwrap();
+    assert!(!settle(&mut s, &live).is_empty());
+    lib.edit(|l| l.refuses = None);
+    assert!(changes(&mut s).iter().all(|c| c["title"] != "Delete Album"), "{:?}", changes(&mut s));
+
+    let folder = s.catalog.albums().find(|a| a.name == "Trips").unwrap().id.0;
+    s.execute("album.delete", &json!({"id": folder})).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    assert!(there(&lib).0.is_empty());
+    drop((s, live));
+
+    let (mut s, live) = restarted(&dir, &lib);
+    let noted = changes(&mut s);
+    put_back(&mut s, &noted[0]).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    assert_eq!(there(&lib), was);
+    assert!(put_back(&mut s, &noted[0]).is_err());
+}
+
+#[test]
+fn nothing_is_sent_whose_earlier_value_cant_be_noted_and_hidden_photos_leave_the_notes() {
+    let dir = Dir::new("journal-notes");
+    let (lib, ids, mut s, live) = changing(&dir);
+    let file = dir.library().join("linked-changes.jsonl");
+    std::fs::create_dir(&file).unwrap();
+    let rate = |s: &mut Session| s.execute("photo.rate", &json!({"ids": numbers(s, &ids[..2]), "rating": 5}));
+    assert!(rate(&mut s).is_err());
+    assert_eq!((photo(&s, &ids[0]).rating, s.linked_waiting()), (0, 0));
+    std::fs::remove_dir(&file).unwrap();
+
+    // a line cut short by a crash costs only itself
+    std::fs::write(&file, "{\"id\": 1, \"at").unwrap();
+    rate(&mut s).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    assert_eq!(changes(&mut s)[0]["photos"], 2);
+
+    lib.edit(|l| l.change_elsewhere(&ids[0], |a| a.hidden = true));
+    settle(&mut s, &live);
+    assert_eq!(changes(&mut s)[0]["photos"], 1);
+    assert!(!std::fs::read_to_string(&file).unwrap().contains("a.jpg"));
+}
+
+#[test]
+fn a_folder_comes_back_into_what_replaced_it_and_an_album_beside_another_of_its_name() {
+    let dir = Dir::new("journal-same-name");
+    let (lib, ids, mut s, live) = changing(&dir);
+    let create = |s: &mut Session, p: serde_json::Value| s.execute("album.create", &p).unwrap()["id"].clone();
+    let folder = create(&mut s, json!({"name": "Trips", "folder": true}));
+    let album = create(&mut s, json!({"name": "Harbour", "parent": folder}));
+    s.execute("album.addPhotos", &json!({"id": album, "ids": numbers(&s, &ids[..1])})).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    s.execute("album.delete", &json!({"id": folder})).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    // the same made again by hand, the album with another photo in it
+    let folder = create(&mut s, json!({"name": "Trips", "folder": true}));
+    let album = create(&mut s, json!({"name": "Harbour", "parent": folder}));
+    s.execute("album.addPhotos", &json!({"id": album, "ids": numbers(&s, &ids[1..2])})).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+
+    let noted = changes(&mut s);
+    let deleted = noted.iter().find(|c| c["title"] == "Delete Album").unwrap();
+    put_back(&mut s, deleted).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    let held = |name: &str| s.catalog.albums().filter(|a| a.name == name).map(|a| (a.parent, a.photos.clone())).collect::<Vec<_>>();
+    assert_eq!(held("Trips").len(), 1);
+    let harbours = held("Harbour");
+    assert!(harbours.len() == 2 && harbours[0].0 == harbours[1].0 && harbours[0].0.is_some(), "{harbours:?}");
+    assert_ne!(harbours[0].1, harbours[1].1);
+    assert_eq!(lib.edit(|l| l.albums.len()), 3);
+    assert!(put_back(&mut s, deleted).is_err(), "only once");
+}
+
+#[test]
+fn undo_never_takes_back_a_rating_or_time_given_elsewhere() {
+    let dir = Dir::new("undo-elsewhere");
+    let (lib, ids, mut s, live) = changing(&dir);
+    let one = numbers(&s, &ids[..1]);
+    s.execute("photo.rate", &json!({"ids": one, "rating": 5})).unwrap();
+    s.execute("photo.setCaptureTime", &json!({"ids": one, "shift": 3600})).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    let time = lib.edit(|l| {
+        l.change_elsewhere(&ids[0], |a| (a.rating, a.created) = (3, a.created.map(|t| t + 7200.0)));
+        l.items[0].asset.created
+    });
+    settle(&mut s, &live);
+    let _ = s.execute("edit.undo", &json!({}));
+    assert_eq!((s.undo.len(), s.redo.len(), s.linked_waiting()), (0, 0, 0));
+    assert_eq!(lib.edit(|l| (l.items[0].asset.rating, l.items[0].asset.created)), (3, time));
+}
+
+#[test]
+fn times_read_in_another_time_zone_are_read_again_before_any_is_changed() {
+    let dir = Dir::new("zone");
+    let (lib, ids, mut s, live) = changing(&dir);
+    let file = dir.library().join(STATE_FILE);
+    let mut state: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert!(!State::note(&dir.library(), &lib.info()).unwrap().token.is_empty(), "the same zone");
+    state["zone"] = json!("Elsewhere/Else");
+    std::fs::write(&file, state.to_string()).unwrap();
+    let shift = |s: &mut Session| s.execute("photo.setCaptureTime", &json!({"ids": numbers(s, &ids[..1]), "shift": 3600}));
+    let was = lib.edit(|l| l.items[0].asset.created);
+    assert!(shift(&mut s).is_err());
+    assert_eq!((s.linked_waiting(), lib.edit(|l| l.items[0].asset.created)), (0, was));
+    drop(live);
+
+    let token = State::note(&dir.library(), &lib.info()).unwrap().token;
+    assert!(token.is_empty(), "everything is listed again");
+    let live = start(&dir, &lib, token);
+    settle(&mut s, &live);
+    shift(&mut s).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    assert_ne!(lib.edit(|l| l.items[0].asset.created), was);
+}
+
+#[test]
+fn notes_of_a_later_version_are_kept_when_a_photo_leaves() {
+    let dir = Dir::new("journal-later");
+    let (lib, ids, mut s, live) = changing(&dir);
+    s.execute("photo.rate", &json!({"ids": numbers(&s, &ids[..2]), "rating": 5})).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    let file = dir.library().join("linked-changes.jsonl");
+    let mut text = std::fs::read_to_string(&file).unwrap();
+    text.push_str("{\"new\": \"kind of note\"}\n");
+    text.push_str(&format!("{{\"new\": \"{}\"}}\n", ids[0]));
+    std::fs::write(&file, text).unwrap();
+    lib.edit(|l| l.change_elsewhere(&ids[0], |a| a.hidden = true));
+    settle(&mut s, &live);
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("kind of note") && !text.contains(&ids[0]), "{text}");
+    assert_eq!(changes(&mut s)[0]["photos"], 1);
+}

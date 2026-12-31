@@ -599,6 +599,9 @@ pub struct Session {
     pub auto_sync: bool,
     /// Programs and services whose photos a linked library can show ([`linked`]); the application registers them.
     pub providers: Vec<std::sync::Arc<dyn linked::provider::Provider>>,
+    /// This program only shows linked libraries: in any other it refuses what [`linked::policy`] refuses in those, so
+    /// that it can't touch files on disk.
+    pub linked_only: bool,
     /// What was changed here and waits for the open linked library's provider.
     pub(crate) linked_outbox: linked::send::Outbox,
     /// The photos the running command left on their own profile because the profile it carried to them is made for
@@ -812,6 +815,9 @@ pub struct Session {
     pub label_sets: Vec<cmd::manage::LabelSet>,
     /// Look-alike signatures by content key (Find Similar).
     pub signatures: std::collections::HashMap<String, [f32; 64]>,
+    /// The same for Assisted Culling in a linked library, whose pictures are measured before the command runs.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) linked_scores: std::collections::HashMap<String, linked::cull::Score>,
     /// Imported `.cube` LUT profiles.
     pub lut_profiles: Vec<cmd::lut_profiles::LutProfile>,
     /// The target album B adds to (`None` = the Quick Collection).
@@ -939,6 +945,7 @@ impl Session {
             crop_session: RandomState::new().hash_one(web_time::SystemTime::now()),
             auto_sync: false,
             providers: Vec::new(),
+            linked_only: false,
             linked_outbox: Default::default(),
             kept_own_profile: Default::default(),
             names_wb: false,
@@ -1035,6 +1042,8 @@ impl Session {
             mask_tool_effects: Default::default(),
             label_sets: Vec::new(),
             signatures: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            linked_scores: Default::default(),
             lut_profiles: Vec::new(),
             target_album: None,
             gps_edited: Default::default(),

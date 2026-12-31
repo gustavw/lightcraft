@@ -2,6 +2,7 @@
 //! follows its provider while it is open, and has it make the pictures that are on screen. The work
 //! itself is in [`lightcraft_engine::linked`]. Nothing here knows which providers there are.
 
+use lightcraft_engine::linked::journal::PUT_BACK;
 use serde_json::Value;
 
 use crate::LightcraftApp;
@@ -17,6 +18,10 @@ pub const SAVE: &str = "linkedLibrary.save";
 pub const REVERT: &str = "linkedLibrary.revert";
 pub const CLOSE: &str = "linkedLibrary.close";
 pub const FAVOURITE: &str = "linkedLibrary.favourite";
+/// Opens the list of changes whose earlier values can be put back.
+pub const EARLIER: &str = "linkedLibrary.earlierValues";
+/// Shows and selects the rejected photos.
+pub const REJECTED: &str = "linkedLibrary.reviewRejected";
 /// The ordinary command: in a linked library the photos go from their provider, and it always asks.
 const DELETE: &str = "photo.delete";
 /// Said beside the marks of a photo.
@@ -24,7 +29,29 @@ pub const KEPT_HERE: &str = "Flags and color labels are kept in LightCraft only"
 
 /// Whether the Info panel only shows the field `key` (its `photo.setMeta` name): the provider does not take it.
 pub fn read_only(app: &LightcraftApp, key: &str) -> bool {
-    is_open(app) && (!matches!(key, "caption" | "gps" | "captured") || shared_selected(app))
+    is_open(app) && (!matches!(key, "caption" | "gps" | "captured") || shared_selected(app) || view_only(app))
+}
+
+/// Whether the menus offer `id`, a command of this module.
+pub fn offers(app: &LightcraftApp, id: &str) -> bool {
+    is_open(app) && (matches!(id, FETCH | CLEAR | REJECTED) || !view_only(app))
+}
+
+/// Whether the provider of the open linked library lets nothing be changed.
+pub fn view_only(app: &LightcraftApp) -> bool {
+    is_open(app) && app.session.linked_lets().is_some_and(|can| can.changes.is_empty() && !can.edits)
+}
+
+/// Refuse what ends in an edit at the provider when it keeps none: the work could not be saved.
+fn keeps_edits(app: &LightcraftApp) -> Result<(), String> {
+    match app.session.linked_lets() {
+        Some(can) if !can.edits => Err(view_only_note(app)),
+        _ => Ok(()),
+    }
+}
+
+fn view_only_note(app: &LightcraftApp) -> String {
+    crate::i18n::tr_format!("Photos in {name} can only be looked at in this program", name = name(app))
 }
 
 /// A choice that is the user's to make before something is lost.
@@ -39,6 +66,8 @@ pub enum Question {
     Discard,
     /// The photos go from their provider. Only a person can say yes.
     Delete,
+    /// Which earlier values go back. `ids` are the changes chosen.
+    PutBack,
 }
 
 impl Question {
@@ -48,6 +77,7 @@ impl Question {
             Self::Revert => "Revert to Original?",
             Self::Discard => "Close Without Saving?",
             Self::Delete => "Delete Photos?",
+            Self::PutBack => "Put Back Earlier Values",
         }
     }
     pub fn yes(self) -> &'static str {
@@ -56,6 +86,7 @@ impl Question {
             Self::Revert => "Revert",
             Self::Discard => "Close Without Saving",
             Self::Delete => "Delete",
+            Self::PutBack => "Put Back",
         }
     }
     pub fn text(self, app: &LightcraftApp, photos: usize) -> String {
@@ -67,12 +98,24 @@ impl Question {
             Self::Revert => {
                 crate::i18n::tr_format!("The edits are removed in {name} and here, and the originals are shown. Photos: {n}", name = name, n = photos)
             }
+            Self::PutBack => crate::i18n::tr_format!(
+                "Choose the changes to take back in {name}, also from before a restart. What has been changed again since stays as it is.",
+                name = name
+            ),
             Self::Discard => crate::i18n::tr_format!("Edits not saved to {name} are lost. Photos: {n}", name = name, n = photos),
             Self::Delete => crate::i18n::tr_format!(
                 "They are deleted in {name}, and leave every album. To only take them out of an album, use Remove from Album. Photos: {n}",
                 name = name,
                 n = photos
             ),
+        }
+    }
+    /// The dialog's body.
+    pub fn body(self, app: &LightcraftApp, ui: &mut egui::Ui, ids: &mut Vec<u64>) {
+        ui.label(self.text(app, ids.len()));
+        #[cfg(not(target_arch = "wasm32"))]
+        if self == Self::PutBack {
+            imp::earlier_rows(app, ui, ids);
         }
     }
     /// Do it, for photos `ids` of the library it was asked in.
@@ -86,6 +129,8 @@ impl Question {
             Self::Discard => app.run(CLOSE, serde_json::json!({"ids": ids, "discard": true})),
             // (no command does this: a program can only have the question asked)
             Self::Delete => delete_now(app, ids),
+            Self::PutBack if ids.is_empty() => Err(crate::i18n::tr("Choose at least one change").into()),
+            Self::PutBack => app.run(PUT_BACK, serde_json::json!({"ids": ids})),
         }
     }
 }
@@ -107,11 +152,25 @@ fn shared_selected(app: &LightcraftApp) -> bool {
 
 /// What the Info panel says of the fields of the selected photos.
 pub fn fields_note(app: &LightcraftApp) -> String {
+    if view_only(app) {
+        return view_only_note(app);
+    }
     let name = name(app);
     if shared_selected(app) {
         return crate::i18n::tr_format!("Shared in {name}: it can only be looked at here", name = name);
     }
     crate::i18n::tr_format!("Of the fields below, only caption, capture time and GPS can be changed in {name} from here", name = name)
+}
+
+/// What to say when command `id` changed photos at the provider and answered `answer`: how many, when there are several.
+pub fn changed_text(app: &LightcraftApp, id: &str, answer: &Value) -> Option<String> {
+    answer.get("sending")?;
+    let n = answer["sendingPhotos"].as_u64().unwrap_or(0);
+    if id == PUT_BACK {
+        let albums = answer["albums"].as_u64().unwrap_or(0);
+        return Some(crate::i18n::tr_format!("Earlier values put back. Photos: {n}, albums: {albums}", n = n, albums = albums));
+    }
+    (n > 1).then(|| crate::i18n::tr_format!("Changed in {name}. Photos: {n}", name = name(app), n = n))
 }
 
 /// Run one of this module's commands; `None`: it isn't one.
@@ -120,11 +179,13 @@ pub fn run(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value,
         OPEN => open(app, p),
         FETCH => fetch(app, p),
         CLEAR => clear(app, p),
-        DEVELOP => develop(app, p),
-        SAVE => save(app, p),
-        REVERT => revert(app, p),
+        DEVELOP => keeps_edits(app).and_then(|()| develop(app, p)),
+        SAVE => keeps_edits(app).and_then(|()| save(app, p)),
+        REVERT => keeps_edits(app).and_then(|()| revert(app, p)),
         CLOSE => close(app, p),
         FAVOURITE => favourite(app, p),
+        EARLIER => earlier(app),
+        REJECTED => review_rejected(app),
         DELETE if is_open(app) => delete(app, p),
         _ => return None,
     })
@@ -160,7 +221,9 @@ const ALLOWED: &[&str] = &[
     "app.whatsNew",
     "compare.",
     "dialog.allMetadata",
+    "dialog.autoStack",
     "dialog.captureTime",
+    "dialog.cull",
     "dialog.newAlbum",
     "folder.",
     "library.selectOnlyActive",
@@ -203,6 +266,12 @@ const ALLOWED: &[&str] = &[
 pub fn check(app: &LightcraftApp, id: &str) -> Result<(), String> {
     let allowed = || ALLOWED.iter().any(|a| if a.ends_with('.') { id.starts_with(a) } else { id == *a });
     use lightcraft_engine::linked::{edit, policy};
+    if app.session.linked_only {
+        // (nor another library, which may be an installed LightCraft's)
+        if matches!(id, "app.openLibrary" | "app.newLibrary") || !(is_open(app) || policy::allows(id) || allowed()) {
+            return Err(crate::i18n::tr(policy::LINKED_ONLY).into());
+        }
+    }
     if !is_open(app) || policy::allows(id) || policy::sends(id) || id == DELETE || allowed() {
         return Ok(());
     }
@@ -270,6 +339,12 @@ mod imp {
     pub fn delete(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
         open(app, p)
     }
+    pub fn earlier(app: &mut LightcraftApp) -> Result<Value, String> {
+        open(app, &Value::Null)
+    }
+    pub fn review_rejected(app: &mut LightcraftApp) -> Result<Value, String> {
+        open(app, &Value::Null)
+    }
     pub fn delete_now(app: &mut LightcraftApp, _: &[u64]) -> Result<Value, String> {
         open(app, &Value::Null)
     }
@@ -292,8 +367,8 @@ mod imp {
 pub use imp::State;
 use imp::delete_now;
 pub use imp::{
-    clear, close, delete, develop, favourite, fetch, is_open, name, only_in_cloud, open, original_note, providers, read_only_album, revert, save,
-    tick, waits_for_picture,
+    clear, close, delete, develop, earlier, favourite, fetch, is_open, name, only_in_cloud, open, original_note, providers, read_only_album, revert,
+    review_rejected, save, tick, waits_for_picture,
 };
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -371,6 +446,10 @@ mod imp {
         /// The albums that only the provider changes, as of the last step of a sync.
         read_only: std::collections::HashSet<AlbumId>,
         pictures: HashMap<PathBuf, (PhotoId, Picture)>,
+        /// A culling command that waits for pictures.
+        pub(crate) culling: Option<crate::linked_cull::Waiting>,
+        /// The rows of [`Question::PutBack`], as they were when it was asked.
+        earlier: Vec<(u64, String)>,
         /// By asset, of the photos shown so far.
         places: std::cell::RefCell<HashMap<String, Place>>,
     }
@@ -589,6 +668,65 @@ mod imp {
         Ok(json!({"started": true}))
     }
 
+    /// `linkedLibrary.earlierValues`: ask which changes to put back.
+    pub fn earlier(app: &mut LightcraftApp) -> Result<Value, String> {
+        let answer = app.session.execute("linkedLibrary.changes", &json!({})).map_err(|e| e.to_string())?;
+        let row = |c: &Value| {
+            let names: Vec<&str> = c["names"].as_array()?.iter().filter_map(Value::as_str).collect();
+            let count = c["photos"].as_u64()? + c["albums"].as_u64()?;
+            let more = count.saturating_sub(names.len() as u64);
+            let more = if more > 0 { format!(" +{more}") } else { String::new() };
+            let at = c["at"].as_str()?.replace('T', " ");
+            Some((c["id"].as_u64()?, format!("{at} · {} · {}{more}", crate::i18n::tr(c["title"].as_str()?), names.join(", "))))
+        };
+        let rows: Vec<_> = answer["changes"].as_array().into_iter().flatten().filter_map(row).collect();
+        if rows.is_empty() {
+            return Err(crate::i18n::tr("There are no earlier values to put back").into());
+        }
+        let count = rows.len();
+        app.linked_library.earlier = rows;
+        let library = app.session.library_generation();
+        app.ui.dialog = Some(crate::state::Dialog::LinkedLibrary { question: Question::PutBack, ids: Vec::new(), library });
+        Ok(json!({"changes": count}))
+    }
+
+    pub(super) fn earlier_rows(app: &LightcraftApp, ui: &mut egui::Ui, chosen: &mut Vec<u64>) {
+        use craft::ui::choice::Checkbox;
+        use craft::ui::contract::{Bind, Props as _, Show as _};
+        egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+            for (id, text) in &app.linked_library.earlier {
+                let mut on = chosen.contains(id);
+                let shown = Checkbox::new(Bind::bound(&mut on)).id_salt(("earlier", id)).label(text.clone()).show(ui);
+                crate::widgets::register_response(format!("check:earlier:{id}"), shown.response.rect, &shown.response);
+                chosen.retain(|c| c != id);
+                if on {
+                    chosen.push(*id);
+                }
+            }
+        });
+    }
+
+    /// `linkedLibrary.reviewRejected`: show the rejected photos and select them. Deleting them is a step of its own, which
+    /// asks.
+    pub fn review_rejected(app: &mut LightcraftApp) -> Result<Value, String> {
+        let rejected = |p: &&Arc<Photo>| p.flag == lightcraft_catalog::Flag::Reject && p.in_library();
+        let count = app.session.catalog.photos().filter(rejected).count();
+        let all_shown = |app: &mut LightcraftApp| app.session.visible().len() >= count;
+        if count == 0 {
+            return Err(crate::i18n::tr("No photos are rejected").into());
+        }
+        app.run("library.source", json!({"kind": "all"}))?;
+        app.run("library.clearFilter", json!({}))?;
+        app.run("library.filter", json!({"flag": "reject"}))?;
+        // (a closed stack shows one of those it holds)
+        if !all_shown(app) {
+            app.run("stack.expandAll", json!({}))?;
+        }
+        app.run("library.selectAll", json!({}))?;
+        app.ui.view = app.ui.grid();
+        Ok(json!({"photos": app.session.selection.ids.len()}))
+    }
+
     const NOT_FOLLOWED: &str = "the photos can't be reached; choose the library again in File > Browse Another Photo Library";
 
     fn idle(app: &LightcraftApp) -> Result<(), String> {
@@ -686,6 +824,7 @@ mod imp {
             let live = &mut app.linked_library;
             live.stop();
             live.pictures.clear();
+            live.culling = None;
             live.places.borrow_mut().clear();
             live.library = Some((library, dir.as_deref().map(name_of)));
             app.session.stop_linked_changes();
@@ -705,6 +844,7 @@ mod imp {
             app.toast_error(ctx, e);
         }
         retry(app);
+        crate::linked_cull::tick(app, ctx);
         // a few events a frame: a large library arrives in many steps
         for _ in 0..8 {
             let Some(event) = app.linked_library.live.as_ref().and_then(Live::poll) else { return send(app, ctx) };
@@ -859,6 +999,8 @@ mod imp {
                     app.toast_error(ctx, e.to_string());
                 }
             }
+            // made again when they are shown
+            Event::Trimmed => app.linked_library.pictures.retain(|_, (_, picture)| *picture != Picture::Made),
             Event::Fetched(done) => {
                 // copies came, or went to make room: looked for again when shown
                 app.linked_library.places.borrow_mut().clear();

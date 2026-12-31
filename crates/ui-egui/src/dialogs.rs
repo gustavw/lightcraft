@@ -2637,7 +2637,7 @@ fn dialog_content(app: &mut LightcraftApp, ui: &mut egui::Ui, t: &Tokens, body_m
         Dialog::DeleteProfileGroup { .. } => delete_profile_group_body(ui, t, dlg),
         Dialog::DeletePresetGroup { .. } => delete_preset_group_body(ui, t, dlg),
         Dialog::LinkedLibrary { question, ids, .. } => {
-            ui.label(question.text(app, ids.len()));
+            question.body(app, ui, ids);
         }
         Dialog::ConfirmDelete { count } => {
             let what =

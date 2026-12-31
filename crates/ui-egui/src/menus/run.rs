@@ -611,9 +611,13 @@ pub fn run_ui_command(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Re
         // the files are read in the background (a raw's decode takes a second or more)
         return crate::reload::command(app, p);
     }
-    if id == "library.findSimilar" {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(started) = crate::linked_cull::run(app, id, p) {
+        return Some(started);
+    }
+    if crate::find_similar::is_one(id) {
         // the photos are read in the background (the first search reads the whole library)
-        return Some(crate::find_similar::command(app, p));
+        return Some(crate::find_similar::command(app, id, p));
     }
     // the rating and color-label keys are commands of their own: they run what the Photo menu's rows run
     if let Some((command, mut params)) = crate::shortcuts::culling_command(id) {

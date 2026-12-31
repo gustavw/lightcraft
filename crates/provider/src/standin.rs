@@ -54,6 +54,8 @@ pub struct StandIn {
     pub locked: Vec<String>,
     /// The changes that were made, in order.
     pub made: Vec<Change>,
+    /// It keeps no changes at all.
+    pub view_only: bool,
     /// Tokens before this position have expired.
     pub expired_before: usize,
 }
@@ -328,10 +330,10 @@ impl Organizer for Shared {
 
 impl PhotoLibrary for Shared {
     fn editor(&self) -> Option<&dyn Editor> {
-        Some(self)
+        self.edit(|l| !l.view_only).then_some(self as &dyn Editor)
     }
     fn organizer(&self) -> Option<&dyn Organizer> {
-        Some(self)
+        self.edit(|l| !l.view_only).then_some(self as &dyn Organizer)
     }
     fn check(&self) -> Result<(), String> {
         self.edit(|l| l.check())

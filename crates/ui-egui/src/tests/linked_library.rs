@@ -550,3 +550,152 @@ fn a_new_capture_time_reaches_the_provider_from_its_dialog() {
     answer_yes(&mut h);
     assert!(h.step_until(WAIT, |_| times(&photos) == [was[0] - 10_800.0, was[1] - 10_800.0, was[2]]), "{:?}", h.app.ui.toast);
 }
+
+#[test]
+fn a_library_to_look_at_refuses_every_change_and_says_so() {
+    let (_dir, photos, mut h) = app("view");
+    photos.edit(|l| l.view_only = true);
+    assert!(h.step_until(WAIT, |h| crate::linked_library::view_only(&h.app) && h.app.session.catalog.photos().count() == 3));
+    select(&mut h, &["a.jpg"]);
+    h.app.ui.right = crate::state::RightPanel::Info;
+    h.step();
+    h.step();
+    let texts = h.painted_text();
+    assert!(texts.iter().any(|t| t.contains("can only be looked at")), "{texts:?}");
+    assert!(!h.app.widgets.iter().any(|(w, _)| w == "field:caption"));
+    let was = h.app.session.catalog.clone();
+    let commands = [
+        ("photo.rate", json!({"rating": 5})),
+        ("photo.setMeta", json!({"caption": "x"})),
+        ("photo.setCaptureTime", json!({"shift": 60})),
+        ("album.create", json!({"name": "New"})),
+        ("photo.delete", json!({})),
+        (FAVOURITE, json!({})),
+        (DEVELOP, json!({})),
+        (SAVE, json!({})),
+        (REVERT, json!({})),
+    ];
+    for (id, p) in commands {
+        assert!(h.app.run(id, p).is_err(), "{id}");
+        assert!(asked(&h).is_none(), "{id} asks nothing");
+    }
+    assert!(was.photos().eq(h.app.session.catalog.photos()) && was.albums().eq(h.app.session.catalog.albums()));
+    h.app.run("photo.pick", json!({})).unwrap();
+    h.step();
+    assert!(photos.edit(|l| l.made.is_empty()));
+}
+
+/// The provider's photo `n` shows bars, across or down, `soft` ones without sharp edges.
+fn bars(down: bool, soft: bool) -> Vec<u8> {
+    let at = |x: usize, y: usize| if down { y } else { x };
+    let value = |v: usize| if soft { 128 + (v % 12) as u8 } else { 255 * u8::from(v % 24 < 12) };
+    let data =
+        (0..240 * 360).map(|i| at(i % 360, i / 360)).map(|v| if v < 180 { [20, 20, 20, 255] } else { [value(v), value(v), value(v), 255] }).collect();
+    let image = lightcraft_raster::Rgba8 { width: 360, height: 240, data };
+    lightcraft_codecs::encode_png(&lightcraft_codecs::EncodeImage::rgba8(&image), &Default::default()).unwrap()
+}
+
+#[test]
+fn culling_has_the_missing_pictures_made_and_scores_every_photo() {
+    let (_dir, photos, mut h) = ready("cull");
+    photos.edit(|l| {
+        for (n, name) in ["s1.jpg", "s2.jpg", "s3.jpg"].into_iter().enumerate() {
+            l.add(name, b"", Cloud::Here);
+            l.items[3 + n].picture = bars(false, n == 0);
+        }
+        l.items[5].picture = bars(true, false);
+    });
+    let id = |h: &Headless, name: &str| h.app.session.catalog.photos().find(|p| p.file_name == name).map(|p| p.id.0);
+    assert!(h.step_until(WAIT, |h| id(h, "s3.jpg").is_some()));
+    // none of these is on screen, so nothing but culling asks for their pictures
+    h.app.run("library.filter", json!({"text": "nothing"})).unwrap();
+    let ids: Vec<u64> = ["s1.jpg", "s2.jpg", "s3.jpg", "c.RW2"].iter().map(|n| id(&h, n).unwrap()).collect();
+    let r = h.app.run("photo.analyze", json!({"ids": ids, "pickBest": true, "similarity": 0.8})).unwrap();
+    assert_eq!(r, json!({"background": true, "count": 4}));
+    assert!(h.app.run("library.findDuplicates", json!({"ids": ids})).is_err(), "one at a time");
+    assert!(h.step_until(WAIT, |h| h.app.tasks.is_empty() && h.app.linked_library.culling.is_none()));
+    let score = |h: &Headless, n: usize| h.app.session.catalog.photo(lightcraft_catalog::PhotoId(ids[n])).unwrap().clone();
+    let (soft, sharp, other) = (score(&h, 0), score(&h, 1), score(&h, 2));
+    let (a, b) = (soft.analysis.unwrap(), sharp.analysis.unwrap());
+    assert!(b.sharpness > a.sharpness, "{a:?} {b:?}");
+    assert_eq!((a.group.is_some(), a.group, b.best), (true, b.group, true));
+    assert_eq!((sharp.flag, other.analysis.unwrap().group), (lightcraft_catalog::Flag::Pick, None));
+    assert!(score(&h, 3).analysis.is_none());
+    let said = h.app.ui.toast.as_ref().map(|t| t.0.clone()).unwrap_or_default();
+    assert!(said.contains("Left out") && said.contains('1'), "{said}");
+    assert!(photos.edit(|l| l.made.is_empty()), "marks are kept here only");
+
+    h.app.run("library.clearFilter", json!({})).unwrap();
+    h.app.run("library.findDuplicates", json!({"ids": ids[..3], "similarity": 0.8})).unwrap();
+    assert!(h.step_until(WAIT, |h| h.app.session.filter.only.len() == 2), "{:?}", h.app.ui.toast);
+
+    // stopped, it changes nothing
+    h.app.run("library.clearFilter", json!({})).unwrap();
+    h.app.run("library.findSimilar", json!({"id": ids[0]})).unwrap();
+    let row = h.app.session.activity.list().into_iter().find(|r| r.cancellable).unwrap();
+    h.app.run("activity.cancel", json!({"id": row.id})).unwrap();
+    assert!(h.step_until(WAIT, |h| h.app.tasks.is_empty() && h.app.linked_library.culling.is_none()));
+    assert!(h.app.session.visible().len() > 2);
+}
+
+#[test]
+fn rejected_photos_are_looked_through_before_they_are_deleted() {
+    let (_dir, photos, mut h) = ready("rejects");
+    assert!(h.app.run(crate::linked_library::REJECTED, json!({})).is_err());
+    let ids = select(&mut h, &["a.jpg", "c.RW2"]);
+    h.app.run("photo.reject", json!({"ids": ids})).unwrap();
+    // one behind the other: both are to be seen before both go
+    h.app.run("stack.group", json!({"ids": ids})).unwrap();
+    h.app.run("stack.collapseAll", json!({})).unwrap();
+    h.app.run(crate::linked_library::REJECTED, json!({})).unwrap();
+    let mut shown: Vec<u64> = h.app.session.visible().iter().map(|id| id.0).collect();
+    shown.sort_unstable();
+    assert_eq!(shown, ids);
+    assert_eq!(photos.edit(|l| l.items.len()), 3, "nothing is deleted by looking");
+    h.app.run("photo.delete", json!({})).unwrap();
+    assert!(asked(&h).is_some());
+    answer_yes(&mut h);
+    assert!(h.step_until(WAIT, |_| photos.edit(|l| l.items.len()) == 1));
+}
+
+#[test]
+fn earlier_values_are_chosen_from_a_list() {
+    let (_dir, photos, mut h) = ready("earlier");
+    let rating = |photos: &Shared| photos.edit(|l| l.items[0].asset.rating);
+    assert!(h.app.run(crate::linked_library::EARLIER, json!({})).is_err(), "nothing to put back");
+    select(&mut h, &["a.jpg"]);
+    h.app.run("photo.rate", json!({"rating": 4})).unwrap();
+    assert!(h.step_until(WAIT, |h| rating(&photos) == 4 && h.app.session.linked_waiting() == 0));
+    h.app.run(crate::linked_library::EARLIER, json!({})).unwrap();
+    h.step();
+    h.step();
+    let texts = h.painted_text();
+    assert!(texts.iter().any(|t| t.contains("a.jpg") && t.contains(" · ")), "{texts:?}");
+    let row = h.app.widgets.iter().find(|(w, _)| w.starts_with("check:earlier:")).expect("a row").1;
+    h.request("ui.click", json!({"x": row.left() + 8.0, "y": row.center().y}), WAIT);
+    h.step();
+    answer_yes(&mut h);
+    assert!(h.step_until(WAIT, |_| rating(&photos) == 0), "{:?}", h.app.ui.toast);
+}
+
+#[test]
+fn a_program_for_linked_libraries_only_touches_no_other() {
+    let (dir, _photos, mut h) = ready("only");
+    let mut other = Headless::new(LightcraftApp::new(Session::with_demo(), Services::default()), [1000.0, 700.0], 1.0);
+    other.app.session.linked_only = true;
+    for app in [&mut h.app, &mut other.app] {
+        app.session.linked_only = true;
+        let path = dir.0.join("another").to_string_lossy().into_owned();
+        assert!(app.run("app.openLibrary", json!({"path": path})).is_err());
+        assert!(!std::path::Path::new(&path).exists());
+        for id in ["library.import", "app.newLibrary", "photo.deletePermanently"] {
+            assert!(app.run(id, json!({"paths": [path], "ids": [1]})).is_err(), "{id}");
+        }
+    }
+    let rating = other.app.session.catalog.photo(lightcraft_catalog::PhotoId(1)).unwrap().rating;
+    assert!(other.app.run("photo.rate", json!({"ids": [1], "rating": 5 - rating})).is_err());
+    assert!(other.app.session.execute("photo.rate", &json!({"ids": [1], "rating": 5 - rating})).is_err());
+    other.app.run("view.photoGrid", json!({})).unwrap();
+    select(&mut h, &["a.jpg"]);
+    h.app.run("photo.rate", json!({"rating": 4})).expect("in a linked library, as ever");
+}

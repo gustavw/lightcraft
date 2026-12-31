@@ -290,6 +290,10 @@ pub const UI_COMMANDS: &[UiCommand] = &[
     (crate::linked_library::FAVOURITE, "Favorite", None, "Photo"),
     // {limit?}: delete the copies; with `limit`, only bring them within that many bytes, now and from here on
     (crate::linked_library::CLEAR, "Clear Fetched Originals", None, "File"),
+    // {}: choose changes whose earlier values to put back at the provider
+    (crate::linked_library::EARLIER, "Put Back Earlier Values…", None, "File"),
+    // {}: show the rejected photos of the linked library and select them, to look through before they are deleted
+    (crate::linked_library::REJECTED, "Review Rejected Photos", None, "Photo"),
     ("dialog.faceModel", "Add Face Model…", None, ""),
     ("dialog.newSmartAlbum", "New Smart Album from Filter…", Some("Cmd+Alt+N"), "File"),
     ("dialog.createPreset", "Create Preset…", Some("Cmd+Shift+P"), "Photo"),

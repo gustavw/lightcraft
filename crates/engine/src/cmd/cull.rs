@@ -97,6 +97,11 @@ fn analyze(s: &mut Session, p: &Value) -> Result<Value> {
     let mut rows: Vec<Row> = Vec::new();
     let mut failed = Vec::new();
     for id in ids {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some((photo, m)) = s.catalog.photo(id).and_then(|p| Some((p, *s.linked_scores.get(&crate::media::content_key(p))?))) {
+            rows.push((id, photo.captured.as_deref().and_then(secs), m.sharpness, m.clipped, m.signature));
+            continue;
+        }
         match s.source_now(id, crate::media::SourceLevel::Thumb) {
             Ok(src) => {
                 let t = s.catalog.photo(id).and_then(|p| p.captured.as_deref().and_then(secs));
@@ -411,9 +416,18 @@ pub fn specs() -> Vec<CommandSpec> {
             "Find Similar Photos",
             ["Photo"],
             None,
-            "{id?, similarity?: 0..1 (0.8), filter?: bool (true)} — photos that look like the active one (composition and tones), most similar first; filters the view to them (Clear Filters to go back) → {photos: [{id, similarity}]}. In the app the photos are read on a worker thread under an activity row: a control request is answered with this when the search ends, and from a menu the answer is {background: true, count}",
+            "{id?, ids?: compare with these only (default: the whole library), similarity?: 0..1 (0.8), filter?: bool (true)} — photos that look like the active one (composition and tones), most similar first; filters the view to them (Clear Filters to go back) → {photos: [{id, similarity}]}. In the app the photos are read on a worker thread under an activity row: a control request is answered with this when the search ends, and from a menu the answer is {background: true, count}",
             super::similar::no_search_running,
             super::similar::run
+        ),
+        cmd!(
+            "library.findDuplicates",
+            "Find Likely Duplicates",
+            ["File"],
+            None,
+            "{ids?, similarity?: 0..1 (0.985), filter?: bool (true)} — among the selected photos (else all in view), those that look the same and have the same proportions, whenever they were taken; filters the view to them (Clear Filters to go back) → {groups: [[id]], unread: photos that could not be read}. Only a hint: nothing is flagged or deleted. At most 20000 photos. In the app the photos are read on a worker thread, as for library.findSimilar",
+            super::similar::no_search_running,
+            super::similar::run_duplicates
         ),
         cmd!(
             "photo.analyze",

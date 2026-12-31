@@ -9,8 +9,8 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 use super::cache::{Fetched, Job, trim};
-use super::provider::{Ability, Change, Changes, EditState, PhotoLibrary, Provider};
-use super::send::{Changed, make as make_change};
+use super::provider::{Change, Changes, EditState, PhotoLibrary, Provider};
+use super::send::{Can, Changed, make as make_change};
 use super::sync::{Batch, favourites};
 use crate::media::ProbeInfo;
 
@@ -22,6 +22,9 @@ const PATIENCE: Duration = Duration::from_secs(300);
 const STAND_IN_EDGE: u32 = 1440;
 /// The most disk space stand-ins take; the oldest go first, and are made again when shown.
 const STAND_INS_MAX: u64 = 2 << 30;
+
+/// How many are made before their disk space is looked at again.
+const STAND_INS_BETWEEN: u32 = 500;
 
 /// A stand-in to make: of which asset, in which file.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -59,8 +62,8 @@ fn next(waiting: &mut Vec<Ask>) -> Option<Ask> {
 pub enum Event {
     /// The library can't be used; the thread has ended.
     Refused(String),
-    /// The library is open, and its provider can make changes of these kinds.
-    Opened(Vec<Ability>),
+    /// The library is open, and what its provider lets be changed.
+    Opened(Can),
     /// The change asked for last was made or refused ([`crate::Session::answered_linked_change`]).
     Changed(Changed),
     /// The provider could not answer, offline for example. It is asked again; this is told once until it answers.
@@ -85,6 +88,8 @@ pub enum Event {
     Reverted(String, EditState),
     /// A fetch, save or revert ended.
     Fetched(Fetched),
+    /// Old stand-ins may have been deleted, to make room.
+    Trimmed,
 }
 
 /// The running thread. Dropping it ends the thread after what it is doing.
@@ -110,7 +115,7 @@ impl Live {
         };
         std::thread::Builder::new().name("lc-linked".into()).spawn(move || match provider.open() {
             Ok(library) => {
-                send(Event::Opened(library.organizer().map(|o| o.abilities().to_vec()).unwrap_or_default()));
+                send(Event::Opened(Can::of(&*library)));
                 trim(&stand_ins, STAND_INS_MAX, &HashSet::new());
                 let library: Arc<dyn PhotoLibrary> = Arc::from(library);
                 let (fetching, told) = (library.clone(), send.clone());
@@ -118,7 +123,7 @@ impl Live {
                 if let Err(e) = fetcher.spawn(move || super::cache::serve(&*fetching, &asked, &told)) {
                     log::error!("linked library: originals can't be fetched: {e}");
                 }
-                let _ = follow(&*library, provider.info().follow_every, token, &wanted, &send);
+                let _ = follow(&*library, provider.info().follow_every, token, &wanted, &stand_ins, &send);
             }
             Err(why) => drop(send(Event::Refused(why))),
         })?;
@@ -171,7 +176,15 @@ impl From<String> for Stop {
 }
 
 /// Ends when nobody listens any more, or when the library stops being the one that was opened.
-fn follow(library: &dyn PhotoLibrary, every: Duration, mut token: Vec<u8>, wanted: &Receiver<Ask>, send: &dyn Fn(Event) -> bool) -> Option<()> {
+fn follow(
+    library: &dyn PhotoLibrary,
+    every: Duration,
+    mut token: Vec<u8>,
+    wanted: &Receiver<Ask>,
+    stand_ins: &Path,
+    send: &dyn Fn(Event) -> bool,
+) -> Option<()> {
+    let mut made = 0;
     let sent = |e| send(e).then_some(());
     let mut waiting: Vec<Ask> = Vec::new();
     let mut looked: Option<Instant> = None;
@@ -214,7 +227,14 @@ fn follow(library: &dyn PhotoLibrary, every: Duration, mut token: Vec<u8>, wante
                     // everything then, as soon as it answers
                     Err(_) => token.clear(),
                 },
-                Ask::Picture(wanted) => sent(make(library, wanted))?,
+                Ask::Picture(wanted) => {
+                    sent(make(library, wanted))?;
+                    made += 1;
+                    if made % STAND_INS_BETWEEN == 0 {
+                        trim(stand_ins, STAND_INS_MAX, &HashSet::new());
+                        sent(Event::Trimmed)?;
+                    }
+                }
                 Ask::Place(asset) => sent(place(library, asset))?,
             }
             continue;

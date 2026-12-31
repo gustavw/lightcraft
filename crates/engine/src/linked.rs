@@ -14,11 +14,15 @@
 //! * [`worker`] talks to the provider on threads of its own, never the window's.
 //! * [`edit`] opens a photo for developing, saves the edit to the provider and reverts it.
 //! * [`send`] sends ratings, words and albums that were changed here.
+//! * [`journal`] keeps the values those replaced, to put them back.
 //! * [`policy`] lets only commands through that make sense here.
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod cache;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod cull;
 pub mod edit;
+pub mod journal;
 pub mod policy;
 pub mod send;
 pub mod sync;

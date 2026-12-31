@@ -40,6 +40,9 @@ pub struct State {
     /// Changes made here were not all answered or read back: everything must be listed again ([`super::send`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) waiting: bool,
+    /// The time zone the capture times were read in: the provider gives moments, the catalog has what a clock shows.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    zone: String,
     /// By asset, the photos that are open for developing.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) open: BTreeMap<String, super::edit::Open>,
@@ -58,11 +61,16 @@ impl State {
     /// Note whose photos the library at `dir` shows.
     pub fn note(dir: &Path, info: &Info) -> Result<State> {
         let mut state = State { provider: info.id.clone(), name: info.name.clone(), ..Self::load(dir) };
-        if std::mem::take(&mut state.waiting) {
+        if std::mem::take(&mut state.waiting) || state.zone != crate::import::zone_name() {
             state.token.clear(); // kept so until the listing is through
         }
         state.save(dir)?;
         Ok(state)
+    }
+
+    /// Whether the capture times in the catalog are by the clock of this computer as it is now.
+    pub(super) fn times_are_right(&self) -> bool {
+        self.zone == crate::import::zone_name()
     }
 
     pub fn save(&self, dir: &Path) -> Result<()> {
@@ -103,7 +111,7 @@ pub struct Applied {
 }
 
 /// The photo of each asset in the catalog.
-fn records(cat: &Catalog) -> HashMap<String, PhotoId> {
+pub(super) fn records(cat: &Catalog) -> HashMap<String, PhotoId> {
     cat.photos().filter(|p| p.copy_of.is_none()).filter_map(|p| Some((asset_of(p)?, p.id))).collect()
 }
 
@@ -124,9 +132,16 @@ fn meta(asset: &Asset, old: &Meta) -> Meta {
     let set = |words: &[String]| words.iter().cloned().collect::<HashSet<_>>();
     let keywords = if set(&old.keywords) == set(&asset.keywords) { &old.keywords } else { &asset.keywords };
     // (nor is a place that came back rounded)
-    let near = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6;
-    let gps = if old.gps.zip(asset.location).is_some_and(|(a, b)| near(a, b)) { old.gps } else { asset.location };
+    let gps = if same_place(old.gps, asset.location) { old.gps } else { asset.location };
     Meta { gps, caption: asset.caption.clone(), keywords: keywords.clone(), ..old.clone() }
+}
+
+/// Whether two positions are the same but for rounding.
+pub(super) fn same_place(a: Option<(f64, f64)>, b: Option<(f64, f64)>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6,
+        (a, b) => a == b,
+    }
 }
 
 fn record(id: PhotoId, library: &Path, asset: &Asset, now: &str) -> Photo {
@@ -215,7 +230,9 @@ fn album_ops(cat: &mut Catalog, state: &mut State, listed: &[Listed], records: &
                 id
             }
             None => {
-                let id = cat.alloc_album_id();
+                // (one whose deletion was refused is what it was)
+                let before = known.get(&album.id).map(|id| AlbumId(*id)).filter(|id| cat.album(*id).is_none());
+                let id = before.unwrap_or_else(|| cat.alloc_album_id());
                 let mut new = Album::new(id, album.title.clone());
                 (new.parent, new.folder, new.photos) = (parent, album.folder, photos);
                 makes.push(Op::AddAlbum { album: new });
@@ -250,6 +267,7 @@ impl Session {
         // Hidden by their owner, and there perhaps behind a password: nothing of them is kept here.
         let (hidden, shown): (Vec<_>, Vec<_>) = batch.assets.into_iter().partition(|a| a.hidden);
         let mut state = State::load(&library);
+        let zone = crate::import::zone_name();
         let waiting = self.linked_outbox.assets();
         for asset in shown.iter().filter(|a| !waiting.contains(a.id.as_str())) {
             if let Some(open) = state.open.get_mut(&asset.id) {
@@ -288,6 +306,10 @@ impl Session {
             }
         }
         records.retain(|_, id| !dropped.contains(id));
+        if !dropped.is_empty() {
+            let gone = dropped.iter().filter_map(|id| asset_of(self.catalog.photo(*id)?)).collect();
+            super::journal::forget(&library, &gone).map_err(|e| EngineError::NotSaved(e.to_string()))?;
+        }
         let mut files = Vec::new();
         for p in dropped.iter().filter_map(|id| self.catalog.photo(*id)) {
             // (one being developed has a stand-in too, under the name it had while shown)
@@ -314,6 +336,9 @@ impl Session {
         }
         if let Some(token) = batch.token {
             state.token = token;
+            if batch.all.is_some() {
+                state.zone = zone;
+            }
         }
         if (batch.again || batch.all.is_some()) && self.linked_outbox.is_done() {
             state.waiting = false;
@@ -352,23 +377,25 @@ impl Session {
         self.apply_outside_history(ops)
     }
 
-    /// Forget the undo steps when one would bring back a list that `ops`, from the provider, change: undoing it would
-    /// also take back what someone else added.
+    /// Forget the undo steps when one would bring back what `ops`, from the provider, replace: undoing it would also
+    /// take back what someone else changed, and no note of that is kept ([`super::journal`]).
     fn forget_older(&mut self, ops: &[Op]) {
         let same = |id: &AlbumId, photos: &[PhotoId]| {
             let set = |p: &[PhotoId]| p.iter().copied().collect::<HashSet<_>>();
             self.catalog.album(*id).is_some_and(|a| set(&a.photos) == set(photos))
         };
-        let (mut photos, mut albums) = (HashSet::new(), HashSet::new());
+        let mut new = super::send::Elsewhere::default();
         for op in ops {
             match op {
-                Op::SetMeta { id, .. } => drop(photos.insert(*id)),
+                Op::SetMeta { id, .. } => drop(new.words.insert(*id)),
+                Op::SetRating { id, .. } => drop(new.ratings.insert(*id)),
+                Op::SetCaptured { id, .. } => drop(new.times.insert(*id)),
                 Op::SetAlbumPhotos { id, photos } if same(id, photos) => {} // only in another order
-                Op::SetAlbumPhotos { id, .. } | Op::RemoveAlbum { id } | Op::RenameAlbum { id, .. } => drop(albums.insert(*id)),
+                Op::SetAlbumPhotos { id, .. } | Op::RemoveAlbum { id } | Op::RenameAlbum { id, .. } => drop(new.albums.insert(*id)),
                 _ => {}
             }
         }
-        if self.undo.iter().chain(&self.redo).any(|e| super::send::brings_back(&e.op, &photos, &albums)) {
+        if self.undo.iter().chain(&self.redo).any(|e| super::send::brings_back(&e.op, &new)) {
             self.undo.clear();
             self.redo.clear();
         }

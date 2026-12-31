@@ -8,10 +8,11 @@
 //! A search keeps no decoded source and learns nothing from one: it only looks, and in a large library
 //! it would push out of memory what the grid and the loupe are showing.
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use lightcraft_catalog::PhotoId;
+use lightcraft_catalog::{Photo, PhotoId};
 use serde_json::{Value, json};
 
 use super::bad;
@@ -36,6 +37,8 @@ pub fn no_search_running(s: &Session) -> std::result::Result<(), String> {
 #[derive(Debug)]
 pub struct Search {
     id: PhotoId,
+    /// Compared with these only; `None`: the whole library.
+    among: Option<HashSet<PhotoId>>,
     min: f32,
     filter: bool,
 }
@@ -74,12 +77,27 @@ pub fn plan(s: &mut Session, p: &Value) -> Result<(Search, Reads)> {
     let my_key = content_key(photo);
     let me =
         (!s.signatures.contains_key(&my_key)).then(|| Content { sources: vec![s.media.source_ref(photo, SourceLevel::Thumb)], key: my_key.clone() });
+    let among = match p.get("ids") {
+        None | Some(Value::Null) => None,
+        Some(ids) => Some(s.targets(&json!({"ids": ids}))?.into_iter().collect::<HashSet<_>>()),
+    };
+    let photos = s.catalog.photos().filter(|q| compared(q, among.as_ref())).cloned().collect::<Vec<_>>();
+    // (the searched photo's content is known by the time these are read, or the search has ended)
+    let rest = contents(s, &photos, Some(&my_key));
+    Ok((Search { id, among, min, filter }, Reads { me, rest }))
+}
+
+fn compared(photo: &Photo, among: Option<&HashSet<PhotoId>>) -> bool {
+    among.map_or(photo.in_library(), |ids| ids.contains(&photo.id) && !photo.deleted)
+}
+
+/// What has to be read of `photos`, once for each content not known yet. `but`: a content that is read anyway.
+fn contents(s: &mut Session, photos: &[std::sync::Arc<Photo>], but: Option<&str>) -> Vec<Content> {
     let mut rest: Vec<Content> = Vec::new();
     let mut at = std::collections::HashMap::new();
-    for q in s.catalog.photos().filter(|q| q.in_library()) {
+    for q in photos {
         let key = content_key(q);
-        // (the searched photo's content is known by the time these are read, or the search has ended)
-        if key == my_key || s.signatures.contains_key(&key) {
+        if Some(key.as_str()) == but || s.signatures.contains_key(&key) {
             continue;
         }
         let source = s.media.source_ref(q, SourceLevel::Thumb);
@@ -91,7 +109,7 @@ pub fn plan(s: &mut Session, p: &Value) -> Result<(Search, Reads)> {
             }
         }
     }
-    Ok((Search { id, min, filter }, Reads { me, rest }))
+    rest
 }
 
 /// `content`'s signature, or `None` when none of its photos can be read or `cancel` is set first. A
@@ -164,7 +182,7 @@ pub fn apply(s: &mut Session, search: &Search) -> Result<Value> {
     let known = s.catalog.photo(search.id).and_then(|photo| s.signatures.get(&content_key(photo)));
     let me = *known.ok_or_else(|| bad(C, "can't read the photo"))?;
     let mut hits: Vec<(PhotoId, f32)> = Vec::new();
-    for q in s.catalog.photos().filter(|q| q.in_library()) {
+    for q in s.catalog.photos().filter(|q| compared(q, search.among.as_ref())) {
         if let Some(v) = s.signatures.get(&content_key(q)) {
             let sim = lightcraft_pipeline::cull::similarity(&me, v);
             if sim >= search.min {
@@ -174,12 +192,140 @@ pub fn apply(s: &mut Session, search: &Search) -> Result<Value> {
     }
     hits.sort_by(|a, b| b.1.total_cmp(&a.1));
     if search.filter {
-        s.shelved_filter = None;
-        s.filter.only = hits.iter().map(|h| h.0).collect();
-        // an empty `only` means "no constraint": no hits is its own state that shows no photos
-        s.filter.only_none = s.filter.only.is_empty();
+        show_only(s, hits.iter().map(|h| h.0).collect());
     }
     Ok(json!({"photos": hits.iter().map(|(i, v)| json!({"id": i.0, "similarity": (v * 1000.0).round() / 1000.0})).collect::<Vec<_>>()}))
+}
+
+fn show_only(s: &mut Session, photos: Vec<PhotoId>) {
+    s.shelved_filter = None;
+    s.filter.only = photos;
+    // an empty `only` means "no constraint": no hits is its own state that shows no photos
+    s.filter.only_none = s.filter.only.is_empty();
+}
+
+/// A search for likely duplicates.
+#[derive(Debug)]
+pub struct Duplicates {
+    shots: Vec<Shot>,
+    /// The signatures known when it was planned.
+    known: std::collections::HashMap<String, [f32; 64]>,
+    min: f32,
+    filter: bool,
+}
+
+#[derive(Debug)]
+struct Shot {
+    id: PhotoId,
+    /// The photo it is a virtual copy of, or itself.
+    of: PhotoId,
+    content: String,
+    proportions: f64,
+}
+
+/// What [`group`] found.
+#[derive(Debug, Default)]
+pub struct Groups {
+    groups: Vec<Vec<PhotoId>>,
+    unread: usize,
+}
+
+/// The most photos compared with each other: the time grows with the square of it.
+const MOST: usize = 20_000;
+
+/// The likeness that `library.findDuplicates` with `p` asks for among `count` photos, or why it can't run.
+pub fn duplicates_wanted(p: &Value, count: usize) -> Result<f32> {
+    const C: &str = "library.findDuplicates";
+    if count > MOST {
+        return Err(bad(C, format!("choose an album, or at most {MOST} photos")));
+    }
+    match p.get("similarity") {
+        None | Some(Value::Null) => Ok(0.985),
+        Some(v) => {
+            let wanted = v.as_f64().filter(|v| (0.0..=1.0).contains(v));
+            Ok(wanted.ok_or_else(|| bad(C, "`similarity` must be a number from 0 to 1"))? as f32)
+        }
+    }
+}
+
+/// [`plan`] for `library.findDuplicates`.
+pub fn plan_duplicates(s: &mut Session, p: &Value) -> Result<(Duplicates, Reads)> {
+    let filter = p.get("filter").and_then(Value::as_bool).unwrap_or(true);
+    let asked = if p.get("ids").is_some() || s.selection.ids.len() > 1 { s.targets(p)? } else { s.visible_cloned() };
+    let mut seen = HashSet::new();
+    let photos = asked.iter().filter_map(|id| s.catalog.photo(*id)).filter(|p| !p.deleted && !p.is_video() && seen.insert(p.id));
+    let photos: Vec<_> = photos.cloned().collect();
+    let min = duplicates_wanted(p, photos.len())?;
+    let rest = contents(s, &photos, None);
+    let shot = |p: &std::sync::Arc<Photo>| Shot {
+        id: p.id,
+        of: p.copy_of.unwrap_or(p.id),
+        content: content_key(p),
+        proportions: f64::from(p.width.max(1)) / f64::from(p.height.max(1)),
+    };
+    let shots: Vec<Shot> = photos.iter().map(shot).collect();
+    let known = shots.iter().filter_map(|p| Some((p.content.clone(), *s.signatures.get(&p.content)?))).collect();
+    Ok((Duplicates { shots, known, min, filter }, Reads { me: None, rest }))
+}
+
+/// Compare the photos of `search` with each other, with what was known and what [`measure`] `found`. It takes a while
+/// for many, so not on the window's thread. Once `cancel` is set it finds nothing more.
+pub fn group(search: &Duplicates, found: &[Signature], cancel: &AtomicBool) -> Groups {
+    use rayon::prelude::*;
+    let found: std::collections::HashMap<&str, &[f32; 64]> = found.iter().map(|(key, v)| (key.as_str(), v)).collect();
+    let look = |p: &Shot| found.get(p.content.as_str()).copied().or_else(|| search.known.get(&p.content)).copied();
+    let known: Vec<(&Shot, [f32; 64])> = search.shots.iter().filter_map(|p| Some((p, look(p)?))).collect();
+    // (a virtual copy is no duplicate of its photo)
+    let alike = |a: &(&Shot, [f32; 64]), b: &(&Shot, [f32; 64])| {
+        a.0.of != b.0.of && (a.0.proportions / b.0.proportions - 1.0).abs() < 0.02 && lightcraft_pipeline::cull::similarity(&a.1, &b.1) >= search.min
+    };
+    // what is like one of a group is in the group
+    let mut lead: Vec<usize> = (0..known.len()).collect();
+    fn first(lead: &mut [usize], mut i: usize) -> usize {
+        while lead[i] != i {
+            lead[i] = lead[lead[i]];
+            i = lead[i];
+        }
+        i
+    }
+    for (i, a) in known.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        let like: Vec<usize> = (i + 1..known.len()).into_par_iter().with_min_len(1024).filter(|j| alike(a, &known[*j])).collect();
+        for j in like {
+            let (a, b) = (first(&mut lead, i), first(&mut lead, j));
+            lead[a.max(b)] = a.min(b);
+        }
+    }
+    let mut groups: std::collections::BTreeMap<usize, Vec<PhotoId>> = Default::default();
+    for (i, photo) in known.iter().enumerate() {
+        groups.entry(first(&mut lead, i)).or_default().push(photo.0.id);
+    }
+    groups.retain(|_, g| g.len() > 1);
+    Groups { groups: groups.into_values().collect(), unread: search.shots.len().saturating_sub(known.len()) }
+}
+
+/// The answer of `library.findDuplicates`, and the view filtered to the photos found.
+pub fn show_duplicates(s: &mut Session, search: &Duplicates, found: Groups) -> Result<Value> {
+    let Groups { mut groups, unread } = found;
+    // (one may have been deleted meanwhile)
+    groups.iter_mut().for_each(|g| g.retain(|id| s.catalog.photo(*id).is_some_and(|p| !p.deleted)));
+    groups.retain(|g| g.len() > 1);
+    if search.filter {
+        show_only(s, groups.iter().flatten().copied().collect());
+    }
+    let ids = |g: &Vec<PhotoId>| g.iter().map(|id| id.0).collect::<Vec<_>>();
+    Ok(json!({"groups": groups.iter().map(ids).collect::<Vec<_>>(), "unread": unread}))
+}
+
+pub(super) fn run_duplicates(s: &mut Session, p: &Value) -> Result<Value> {
+    let (search, reads) = plan_duplicates(s, p)?;
+    let go_on = AtomicBool::new(false);
+    let found = measure(reads, &go_on, &|_| {});
+    let groups = group(&search, &found, &go_on);
+    keep(s, found);
+    show_duplicates(s, &search, groups)
 }
 
 /// Find Similar: photos that look like `id` (signatures from thumbnail-level sources, cached by
@@ -395,5 +541,41 @@ mod tests {
         });
         assert_eq!(top.load(Ordering::SeqCst), 4);
         assert_eq!(found.len(), 3);
+    }
+
+    #[test]
+    fn likely_duplicates_are_grouped_whenever_they_were_taken_and_nothing_is_marked() {
+        let (mut s, files) = session(&[("a1", None), ("b2", None), ("c3", None), ("d5", None), ("e7", None)], Files::default());
+        *files.unreadable.lock().unwrap() = vec!["/p/e7.jpg".into()];
+        let op = |id, captured: &str| Op::SetCaptured { id: PhotoId(id), captured: Some(captured.into()) };
+        s.catalog.apply(op(3, "2020-05-01T12:00:00")).unwrap();
+        // the same look in other proportions is another picture
+        let narrow = Op::SetContent {
+            id: PhotoId(4),
+            width: 32,
+            height: 64,
+            file_size: 0,
+            content_hash: None,
+            preview_only: None,
+            preview_checked: String::new(),
+        };
+        s.catalog.apply(narrow).unwrap();
+        let was = s.catalog.clone();
+        let r = s.execute("library.findDuplicates", &json!({})).unwrap();
+        assert_eq!(r, json!({"groups": [[3, 1]], "unread": 1}));
+        assert_eq!(s.visible().len(), 2);
+        assert!(was.photos().eq(s.catalog.photos()));
+        // among those named only, and none is an answer too
+        let r = s.execute("library.findDuplicates", &json!({"ids": [1, 2]})).unwrap();
+        assert_eq!((r["groups"].clone(), s.visible().len()), (json!([]), 0));
+        assert!(s.execute("library.findDuplicates", &json!({"similarity": 2})).is_err());
+    }
+
+    #[test]
+    fn similar_photos_are_searched_among_those_named() {
+        let (mut s, files) = session(&[("a1", None), ("b3", None), ("c5", None)], Files::default());
+        let r = s.execute("library.findSimilar", &json!({"id": 1, "ids": [1, 2]})).unwrap();
+        assert_eq!(r["photos"].as_array().unwrap().len(), 2);
+        assert_eq!(files.reads_of("/p/c5.jpg"), 0);
     }
 }

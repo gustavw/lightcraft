@@ -545,9 +545,9 @@ fn on_worker(app: &mut LightcraftApp, ctx: &egui::Context, id: &str, params: &Va
             }
         }
     }
-    if id == "library.findSimilar" {
+    if crate::find_similar::is_one(id) && !crate::linked_library::is_open(app) {
         // reads every photo: on a worker thread, answered when it is done
-        let started = crate::find_similar::ask(app, params, req.reply.clone());
+        let started = crate::find_similar::ask(app, id, params, req.reply.clone());
         ctx.request_repaint();
         return Some(started);
     }

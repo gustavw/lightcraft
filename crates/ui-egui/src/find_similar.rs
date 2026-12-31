@@ -20,6 +20,58 @@ use crate::control::{self, Outcome};
 
 /// The activity stack's label (the menu item's name, already translated).
 pub const LABEL: &str = "Find Similar Photos";
+const DUPLICATES: &str = "library.findDuplicates";
+
+/// What is searched for.
+enum Search {
+    Similar(similar::Search),
+    Duplicates(similar::Duplicates),
+}
+
+impl Search {
+    /// What takes long, on the worker thread.
+    fn compare(&self, found: &[similar::Signature], cancel: &AtomicBool) -> similar::Groups {
+        match self {
+            Self::Similar(_) => similar::Groups::default(),
+            Self::Duplicates(search) => similar::group(search, found, cancel),
+        }
+    }
+    fn apply(&self, s: &mut lightcraft_engine::Session, groups: similar::Groups) -> lightcraft_engine::Result<Value> {
+        match self {
+            Self::Similar(search) => similar::apply(s, search),
+            Self::Duplicates(search) => similar::show_duplicates(s, search, groups),
+        }
+    }
+}
+
+pub fn similar_text(n: usize) -> String {
+    crate::i18n::tr_format!("{n} similar photo{} · View → Clear Filters to see all", if n == 1 { "" } else { "s" }, n = n)
+}
+
+pub fn duplicates_text(answer: &Value) -> String {
+    let groups = answer["groups"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let n: usize = groups.iter().filter_map(Value::as_array).map(Vec::len).sum();
+    let text = crate::i18n::tr_format!(
+        "Photos that look the same: {n}, in groups: {groups} · View → Clear Filters to see all",
+        n = n,
+        groups = groups.len()
+    );
+    left_out(text, answer["unread"].as_u64().unwrap_or(0))
+}
+
+/// `text`, and how many photos it is not about: never as if all of them had been looked at.
+pub fn left_out(text: String, unread: u64) -> String {
+    if unread == 0 {
+        return text;
+    }
+    let more = crate::i18n::tr_format!("Left out, as their pictures could not be read: {n}", n = unread);
+    format!("{text}. {more}")
+}
+
+/// Whether `id` is a search that reads on a worker thread.
+pub fn is_one(id: &str) -> bool {
+    matches!(id, "library.findSimilar" | DUPLICATES)
+}
 
 /// How a search ended.
 enum End {
@@ -32,9 +84,21 @@ enum End {
 
 /// Start a search for `p`: `end` runs on the UI thread when it is over. How many contents it has to
 /// read, or why it can't start.
-fn start(app: &mut LightcraftApp, p: &Value, end: impl FnOnce(&mut LightcraftApp, &egui::Context, End) + Send + 'static) -> Result<usize, String> {
-    similar::no_search_running(&app.session).map_err(|why| format!("library.findSimilar: {why}"))?;
-    let (search, reads) = similar::plan(&mut app.session, p).map_err(|e| e.to_string())?;
+fn start(
+    app: &mut LightcraftApp,
+    id: &str,
+    p: &Value,
+    end: impl FnOnce(&mut LightcraftApp, &egui::Context, End) + Send + 'static,
+) -> Result<usize, String> {
+    similar::no_search_running(&app.session).map_err(|why| format!("{id}: {why}"))?;
+    let (label, planned) = match id {
+        DUPLICATES => {
+            (crate::i18n::tr("Find Likely Duplicates"), similar::plan_duplicates(&mut app.session, p).map(|(d, r)| (Search::Duplicates(d), r)))
+        }
+        _ => (LABEL, similar::plan(&mut app.session, p).map(|(s, r)| (Search::Similar(s), r))),
+    };
+    let (search, reads) = planned.map_err(|e| e.to_string())?;
+    let id = id.to_owned();
     let count = reads.len();
     let library = app.session.library_generation();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -42,18 +106,22 @@ fn start(app: &mut LightcraftApp, p: &Value, end: impl FnOnce(&mut LightcraftApp
     let work = move |task: lightcraft_engine::activity::TaskHandle| {
         let total = count as u64;
         task.progress(0, total);
-        lightcraft_engine::guard::catch(LABEL, || similar::measure(reads, &flag, &|done| task.progress(done as u64, total)))
+        lightcraft_engine::guard::catch(label, || {
+            let found = similar::measure(reads, &flag, &|done| task.progress(done as u64, total));
+            let groups = search.compare(&found, &flag);
+            (search, found, groups)
+        })
     };
-    let done = move |app: &mut LightcraftApp, ctx: &egui::Context, found: Result<Vec<similar::Signature>, String>| {
+    let done = move |app: &mut LightcraftApp, ctx: &egui::Context, found: Result<(Search, Vec<similar::Signature>, similar::Groups), String>| {
         let ended = match found {
             _ if app.session.library_generation() != library => End::Dropped("another library was opened before the search ended"),
             Err(e) => End::Failed(e),
-            Ok(found) => {
+            Ok((search, found, groups)) => {
                 similar::keep(&mut app.session, found);
                 if stopped.load(Ordering::Relaxed) {
                     End::Dropped("the search was stopped")
                 } else {
-                    match app.session.execute_fn("library.findSimilar", |s| similar::apply(s, &search)) {
+                    match app.session.execute_fn(&id, |s| search.apply(s, groups)) {
                         Ok(answer) => End::Found(answer),
                         Err(e) => End::Failed(e.to_string()),
                     }
@@ -62,18 +130,18 @@ fn start(app: &mut LightcraftApp, p: &Value, end: impl FnOnce(&mut LightcraftApp
         };
         end(app, ctx, ended);
     };
-    crate::tasks::spawn_tracked(app, LABEL, similar::KIND, cancel, work, done)?;
+    crate::tasks::spawn_tracked(app, label, similar::KIND, cancel, work, done)?;
     Ok(count)
 }
 
-/// `library.findSimilar` from a menu: start reading → `{background: true, count}`. The grid shows
-/// what it found, and a toast says how many.
-pub fn command(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
-    let count = start(app, p, |app, ctx, end| match end {
+/// `library.findSimilar` or `library.findDuplicates` from a menu: start reading → `{background: true, count}`. The
+/// grid shows what it found, and a toast says how many.
+pub fn command(app: &mut LightcraftApp, id: &str, p: &Value) -> Result<Value, String> {
+    let count = start(app, id, p, |app, ctx, end| match end {
         End::Found(answer) => {
-            let n = answer["photos"].as_array().map_or(0, Vec::len);
+            let similar = answer["photos"].as_array().map(|p| similar_text(p.len()));
             app.ui.view = app.ui.grid();
-            app.toast(ctx, crate::i18n::tr_format!("{n} similar photo{} · View → Clear Filters to see all", if n == 1 { "" } else { "s" }, n = n));
+            app.toast(ctx, similar.unwrap_or_else(|| duplicates_text(&answer)));
         }
         // (whoever stopped it knows; a search of another library has nothing to say about this one)
         End::Dropped(_) => {}
@@ -82,13 +150,14 @@ pub fn command(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
     Ok(json!({"background": true, "count": count}))
 }
 
-/// `library.findSimilar` from the control channel: `reply` gets the command's answer when the search
+/// The same from the control channel: `reply` gets the command's answer when the search
 /// ends, and the view stays where the agent left it.
-pub fn ask(app: &mut LightcraftApp, p: &Value, reply: Sender<Value>) -> Outcome {
-    let started = start(app, p, move |_, _, end| {
+pub fn ask(app: &mut LightcraftApp, id: &str, p: &Value, reply: Sender<Value>) -> Outcome {
+    let of = id.to_owned();
+    let started = start(app, id, p, move |_, _, end| {
         let answer = match end {
             End::Found(answer) => control::success(answer),
-            End::Dropped(why) => control::failure(format!("library.findSimilar: {why}")),
+            End::Dropped(why) => control::failure(format!("{of}: {why}")),
             End::Failed(e) => control::failure(e),
         };
         // (a caller that gave up has no one to send to; what was read stays known for its next request)
