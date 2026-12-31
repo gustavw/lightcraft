@@ -93,6 +93,11 @@ pub(super) fn info(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
         if let Some(text) = crate::linked_library::original_note(app, &p) {
             ui.label(egui::RichText::new(text).font(body.clone()).color(t.text_label));
             ui.label(egui::RichText::new(crate::i18n::tr(crate::linked_library::KEPT_HERE)).font(body.clone()).color(t.text_dim));
+            let only = crate::i18n::tr_format!(
+                "Of the fields below, only the caption can be changed in {name} from here",
+                name = crate::linked_library::name(app)
+            );
+            ui.label(egui::RichText::new(only).font(body.clone()).color(t.text_dim));
             ui.add_space(space.gap.stack);
         }
         if let Some(why) = &p.preview_only {
@@ -144,7 +149,17 @@ pub(super) fn info(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
             vec2(ui.available_width(), Env::of(ui).tokens.size.control.md),
             egui::Layout::right_to_left(egui::Align::Center),
             |ui| {
-                if crate::widgets::icon_button(ui, "infoRename", Icon::Pencil, vec2(20.0, 20.0), false, true, "Rename…").clicked() {
+                if crate::widgets::icon_button(
+                    ui,
+                    "infoRename",
+                    Icon::Pencil,
+                    vec2(20.0, 20.0),
+                    false,
+                    !crate::linked_library::is_open(app),
+                    "Rename…",
+                )
+                .clicked()
+                {
                     let _ = app.run("dialog.rename", json!({}));
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -178,7 +193,17 @@ pub(super) fn info(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
             vec2(ui.available_width(), Env::of(ui).tokens.size.control.md),
             egui::Layout::right_to_left(egui::Align::Center),
             |ui| {
-                if crate::widgets::icon_button(ui, "editCaptureTime", Icon::Pencil, vec2(20.0, 20.0), false, true, "Edit Capture Time…").clicked() {
+                if crate::widgets::icon_button(
+                    ui,
+                    "editCaptureTime",
+                    Icon::Pencil,
+                    vec2(20.0, 20.0),
+                    false,
+                    !crate::linked_library::is_open(app),
+                    "Edit Capture Time…",
+                )
+                .clicked()
+                {
                     let _ = app.run("dialog.captureTime", json!({}));
                 }
                 let cap = p.captured.as_deref().map(crate::i18n::display_time).unwrap_or_else(|| "—".into());
@@ -209,13 +234,16 @@ pub(super) fn info(app: &mut LightcraftApp, ui: &mut egui::Ui, id: PhotoId) {
         let gid = egui::Id::unique(("info-gps", app.session.library_generation()));
         ui.label(egui::RichText::new(crate::i18n::tr("GPS")).font(body.clone()).color(t.text_label));
         let hint = crate::i18n::tr(if gps_mixed { MIXED } else { "latitude, longitude" });
-        let r = edit_field(ui, gid, &data.gps_text, gps_mixed, targets, |ui, text, edit| {
-            crate::text_field::TextField::singleline("field:gps", text)
-                .hint(hint)
-                .label(crate::i18n::tr("GPS"))
-                .saves_with(|typed| edit.save("gps", typed.trim()))
-                .show_control_rows(ui)
-        });
+        let field = |ui: &mut egui::Ui| {
+            edit_field(ui, gid, &data.gps_text, gps_mixed, targets, |ui, text, edit| {
+                crate::text_field::TextField::singleline("field:gps", text)
+                    .hint(hint)
+                    .label(crate::i18n::tr("GPS"))
+                    .saves_with(|typed| edit.save("gps", typed.trim()))
+                    .show_control_rows(ui)
+            })
+        };
+        let r = ui.add_enabled_ui(!crate::linked_library::read_only(app, "gps"), field).inner;
         let updated_gps = r.save.map(|save| {
             if let Err(e) = app.run(save.command, save.params) {
                 app.toast(ui.ctx(), e);
@@ -565,7 +593,7 @@ fn from_library(
     use craft::ui::contract::{Props as _, ShowContainer as _, Trigger};
     use craft::ui::menu::Menu;
     let gap = Env::of(ui).tokens.space.gap;
-    if library.is_empty() {
+    if library.is_empty() || crate::linked_library::read_only(app, key) {
         return;
     }
     let text = crate::i18n::tr(label).to_owned();
@@ -614,6 +642,13 @@ fn metadata_for(app: &mut LightcraftApp, ui: &mut egui::Ui) {
     ui.add_space(Env::of(ui).tokens.space.gap.stack);
 }
 
+/// The value of a field that can't be changed here; it can be selected and copied.
+fn shown_only(ui: &mut egui::Ui, value: &str) {
+    let text = egui::RichText::new(if value.is_empty() { "—" } else { value }).font(Tokens::role(ui, TypeRole::Body));
+    ui.add(egui::Label::new(text.color(Tokens::get(ui.ctx()).text)).wrap().selectable(true));
+    ui.add_space(Env::of(ui).tokens.space.gap.section);
+}
+
 /// Copyright Status: Unknown / Copyrighted / Public Domain (`xmpRights:Marked`). `mixed`: the
 /// selected photos' statuses differ, and any status picked is given to all of them. A status
 /// picked goes to the photos `targets`.
@@ -628,6 +663,9 @@ fn copyright_status(app: &mut LightcraftApp, ui: &mut egui::Ui, current: lightcr
     let tokens = Env::of(ui).tokens.clone();
     let label = crate::i18n::tr("Copyright Status");
     ui.label(egui::RichText::new(label).font(Tokens::role(ui, TypeRole::Body)).color(t.text_label));
+    if crate::linked_library::read_only(app, "copyrightStatus") {
+        return shown_only(ui, crate::i18n::tr(if mixed { MIXED } else { current.label() }));
+    }
     let measuring = ui.is_sizing_pass() || craft::ui::runtime::measure::active(ui.ctx());
     let editable = ui.is_enabled() && !targets.is_empty() && !measuring;
     let entries: Vec<_> =
@@ -713,6 +751,9 @@ fn edit_field(
 fn meta_field(app: &mut LightcraftApp, ui: &mut egui::Ui, label: &str, key: &str, value: &str, lines: usize, mixed: bool, targets: &Arc<[PhotoId]>) {
     let t = Tokens::get(ui.ctx());
     ui.label(egui::RichText::new(crate::i18n::tr(label)).font(Tokens::role(ui, TypeRole::Body)).color(t.text_label));
+    if crate::linked_library::read_only(app, key) {
+        return shown_only(ui, if mixed { crate::i18n::tr(MIXED) } else { value });
+    }
     let id = egui::Id::unique(("info-field", key, app.session.library_generation()));
     let value = if mixed { "" } else { value };
     let widget = format!("field:{key}");

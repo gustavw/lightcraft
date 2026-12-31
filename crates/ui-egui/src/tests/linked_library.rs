@@ -479,3 +479,31 @@ fn photos_are_deleted_only_when_a_person_says_yes() {
     assert!(h.step_until(WAIT, |h| here(h) == 1), "{:?}", h.app.ui.toast);
     assert_eq!(left(&photos), 1);
 }
+
+#[test]
+fn what_the_provider_does_not_take_is_shown_and_not_editable() {
+    let (_dir, _photos, mut h) = ready("fields");
+    select(&mut h, &["a.jpg"]);
+    h.app.ui.right = crate::state::RightPanel::Info;
+    h.step();
+    h.step();
+    let field = |h: &Headless, key: &str| h.app.widgets.iter().any(|(w, _)| *w == format!("field:{key}"));
+    assert!(field(&h, "caption"));
+    for key in ["title", "altText", "creator", "copyright", "copyrightStatus", "city", "filmStock"] {
+        assert!(!field(&h, key), "{key}");
+    }
+    assert!(h.painted_text().iter().any(|t| t == "Title"), "still shown");
+}
+
+#[test]
+fn restoring_a_deleted_photo_says_where_to_do_it() {
+    let (_dir, photos, mut h) = ready("restore");
+    let ids = select(&mut h, &["a.jpg"]);
+    h.app.run("photo.delete", json!({})).unwrap();
+    answer_yes(&mut h);
+    let gone = |h: &Headless| h.app.session.catalog.photos().any(|p| p.deleted);
+    assert!(h.step_until(WAIT, gone));
+    let refused = h.app.run("photo.restore", json!({"ids": ids})).unwrap_err();
+    assert!(refused.contains("Recently Deleted") && refused.contains(NAME), "{refused}");
+    assert!(gone(&h) && photos.edit(|l| l.items.len()) == 2);
+}

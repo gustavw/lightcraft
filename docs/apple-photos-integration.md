@@ -294,3 +294,15 @@ Later runs the same day, with that corrected, showed:
   through this code. Whether Photos or our call is the cause was not tried in a separate Swift program.
 
 The last run passed: the empty text cleared the caption, keywords read back right, and the photos were as before.
+
+**In LightCraft itself** (31 December 2026): the user went through part L of the test protocol in the test account and
+judged every result to be right. The protocol was at times unclear about what to expect, so this is the user's judgement
+and not a measured comparison.
+
+Two things Photos does not offer to other programs, by the headers of the macOS 27 SDK:
+
+- **Recovering a deleted photo.** There is a request to delete and none to undo it. The photo is recovered in Photos, and
+  comes back here with its marks. Restore says so.
+- **The title of a photo.** A change request takes rating, caption, keywords, favourite, date, location and hidden, but no
+  title. The Info panel shows title and the other fields without letting them be changed. Date and location could be
+  added; LightCraft refuses them today.

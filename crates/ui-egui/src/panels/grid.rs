@@ -1968,13 +1968,20 @@ pub(crate) fn preset_export_done(app: &mut LightcraftApp, ctx: &egui::Context, r
     }
 }
 
+/// Run a command of the photo menu, and say why when it is refused.
+fn said(app: &mut LightcraftApp, ui: &egui::Ui, id: &str) {
+    if let Err(e) = app.run(id, json!({})) {
+        app.toast_error(ui.ctx(), e);
+    }
+}
+
 fn context_menu_delete(app: &mut LightcraftApp, ui: &mut egui::Ui) {
     if crate::menubar::selection_deleted(app) {
         if Row::new(crate::i18n::tr("Restore")).show(ui) {
-            let _ = app.run("photo.restore", json!({}));
+            said(app, ui, "photo.restore");
         }
         if Row::new(crate::i18n::tr("Delete Permanently")).show(ui) {
-            let _ = app.run("photo.deletePermanently", json!({}));
+            said(app, ui, "photo.deletePermanently");
         }
     } else if Row::new(crate::i18n::tr("Delete Photo")).named("button:contextDeletePhoto").show(ui) {
         let _ = crate::menubar::run_item(app, "photo.delete", json!({}));

@@ -22,6 +22,11 @@ const DELETE: &str = "photo.delete";
 /// Said beside the marks of a photo.
 pub const KEPT_HERE: &str = "Flags and color labels are kept in LightCraft only";
 
+/// Whether the Info panel only shows the field `key` (its `photo.setMeta` name): the provider does not take it.
+pub fn read_only(app: &LightcraftApp, key: &str) -> bool {
+    is_open(app) && key != "caption"
+}
+
 /// A choice that is the user's to make before something is lost.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -193,6 +198,12 @@ pub fn check(app: &LightcraftApp, id: &str) -> Result<(), String> {
             return Ok(());
         }
         return Err(crate::i18n::tr("Choose Photo > Develop Original first: what is shown is a finished picture").into());
+    }
+    if matches!(id, "photo.restore" | "photo.deletePermanently") {
+        return Err(crate::i18n::tr_format!(
+            "Use Recently Deleted in {name} to recover photos or delete them for good. A recovered photo comes back here too.",
+            name = name(app)
+        ));
     }
     Err(crate::i18n::tr_format!("Not available for photos in {name} yet. Nothing was changed.", name = name(app)))
 }

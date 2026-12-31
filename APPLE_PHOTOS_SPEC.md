@@ -4,8 +4,9 @@
 - **Branch:** `apple_photos`
 - **Design:** [docs/apple-photos-integration.md](docs/apple-photos-integration.md) (Phase 0, approved) and
   [docs/photo-provider-design.md](docs/photo-provider-design.md) (the general interface, approved)
-- **Next step:** try Phase 4 (section 10), which is built, in the test account. Phases 1 to 3 are done: the user has verified browsing, fetching originals, and
-  developing, saving and reverting in the test account (2026-12-30). iCloud is unverified.
+- **Next step:** Phase 5 (section 10). Phases 1 to 4 are done: the user has tried browsing, fetching originals, developing,
+  saving and reverting (2026-12-30), and ratings, words, albums and deletion (2026-12-31) in the test account. iCloud is
+  unverified.
 
 MUST, SHOULD and MAY are used as in RFC 2119. `AGENTS.md` applies to all work. Section 3 takes precedence over every
 functional requirement.
