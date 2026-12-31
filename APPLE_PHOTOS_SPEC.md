@@ -4,10 +4,10 @@
 - **Branch:** `apple_photos`
 - **Design:** [docs/apple-photos-integration.md](docs/apple-photos-integration.md) (Phase 0, approved) and
   [docs/photo-provider-design.md](docs/photo-provider-design.md) (the general interface, approved)
-- **Next step:** try capture time, GPS position and read-only albums in the test account, then Phase 5 (section 10). Live
-  Photos are left for later. Phases 1 to 4 are done: the user has tried browsing, fetching originals, developing,
-  saving and reverting (2026-12-30), and ratings, words, albums and deletion (2026-12-31) in the test account. iCloud is
-  unverified.
+- **Next step:** try Phase 5 (culling) and putting earlier values back in the test account, and the viewer (3.6) on the
+  user's own library. Then Phase 6. Live Photos are left for later. Phases 1 to 4 are done: the user has tried browsing,
+  fetching originals, developing, saving and reverting (2026-12-30), and ratings, words, albums and deletion
+  (2026-12-31) in the test account. iCloud is unverified.
 
 MUST, SHOULD and MAY are used as in RFC 2119. `AGENTS.md` applies to all work. Section 3 takes precedence over every
 functional requirement.
@@ -34,7 +34,7 @@ builds on that loop.
 - Creating or editing smart albums and shared albums.
 - Emptying Recently Deleted, and any unattended deletion.
 - Developing video. Videos are listed and can be filtered, but not edited.
-- Use with a production library during this assignment.
+- Changing anything in a production library during this assignment.
 
 ## 2. Platform
 
@@ -70,9 +70,9 @@ Decided by the user on 31 December 2026. They hold for test builds and for a rel
 2. **Reach Photos through PhotoKit only.** Nothing reads or writes the Photos database or a file inside the library package,
    and no script drives Photos. PhotoKit keeps the library sound, the originals unchanged, and asks before a deletion.
 3. **PhotoKit is not a backup.** It carries out what it is asked to: a rating, caption, keyword, date or place that is
-   replaced is gone at the provider. Undo brings it back only while LightCraft runs. A deleted album is not in Recently
-   Deleted. With iCloud Photos, every change reaches the person's other devices. So what can't be recovered in Photos
-   MUST be asked about or be possible to undo, a change to many photos MUST show how many, and a new kind of change MUST be
+   replaced is gone at the provider. Undo brings it back only while LightCraft runs, so LightCraft
+   keeps the replaced values and can put them back later. A deleted album is not in Recently Deleted.
+   With iCloud Photos, every change reaches the person's other devices. So what can't be recovered in Photos MUST be asked about or be possible to undo, a change to many photos MUST show how many, and a new kind of change MUST be
    tried in the test library first.
 
 ### 3.1 Absolute rules
@@ -122,7 +122,7 @@ The guard therefore uses the checks below, in this order. Every check fails clos
 - The guard lives in the PhotoKit crate, below every caller, so no UI, CLI or automation path can skip it.
 - Setup, which creates the marker album and the asset list, requires checks 1 to 3 and an empty library.
 - iCloud being off is **confirmed by the user, not detected**. Reports MUST say so.
-- Builds without the guard are outside this assignment and need separate approval.
+- Builds without the guard need separate approval. The viewer (3.6) is the only one.
 
 ### 3.4 Test dataset
 
@@ -140,6 +140,17 @@ may come from the user's library.
 
 A stand-in library covers cloud-only assets, download progress, failed and interrupted downloads, offline use, external
 changes and conflicting edits. Live iCloud behaviour is always reported as **unverified**.
+
+### 3.6 Viewer for the user's own library
+
+The user wants to try shared albums and iCloud with their own library (31 December 2026). For that there is a second build,
+which MUST NOT be able to change the library:
+
+- It offers no editing and no change of any kind, in the PhotoKit crate and not only in the window.
+- It has its own bundle identifier, and its own folder for settings and libraries.
+- It opens no other library and no files on disk, and ends at once when it is started without its own folder.
+- **Only the user starts it.** Section 3.1 still holds for the agent, for tests and for every other build.
+- Writing to the user's own library is a later decision of the user's. It needs a recent backup, and starts with few photos.
 
 ## 4. Starting point
 

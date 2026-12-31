@@ -307,7 +307,8 @@ Two things Photos does not offer to other programs, by the headers of the macOS 
   title. The Info panel shows title and the other fields without letting them be changed. Date and location were
   added after this, see below.
 
-**Added after that trial, 31 December 2026, and not yet tried in Photos:**
+**Added after that trial, 31 December 2026.** The user reports that all steps of part M of the test protocol, which covers
+capture time, place and smart albums, seem to pass:
 
 - **Capture time and place** (`creationDate`, `location`). Times are set in whole seconds. Clearing a place sends nil; since
   nil did not clear a caption, the trial program checks that it does here.
@@ -324,3 +325,38 @@ part has not been tried. The original is not changed. To be looked at later, as 
 LightCraft had one connection to Photos before it: exporting from an ordinary library can add the files to Photos, through
 its scripting interface (`crates/engine/src/apple_photos.rs`). It is not part of this work, and export is refused while a
 linked library is open.
+
+## 13. The viewer for a person's own library
+
+Status: built, 2026-12-31. **Never opened on any library.** The agent doesn't start it.
+
+The test build can't open a person's own library, and shared albums and iCloud can't be tried without one. The viewer is a
+build of its own that shows the library and can't change it:
+
+- `Viewer` in `crates/photokit/src/viewer.rs` implements reading only. It has no editor and no organizer, and knows
+  PhotoKit by traits without any call that writes. Every write in `imp` wants a pass that only the test library's guard
+  gives.
+- It has its own bundle identifier. The test build and an ordinary LightCraft can't open the viewer's library, and the
+  viewer can't open the test library.
+- It keeps settings and libraries in `~/Library/Application Support/LightCraft Photos Viewer`, away from an installed
+  LightCraft. Started without that folder, or with something to open, it ends before it opens anything.
+- It shows Photos and nothing else. Opening another library, importing and every other command that reaches files on disk is
+  refused (`Session::linked_only`). So files inside a photo library package can't be reached through it either.
+- Adding exported files to Photos by script is switched off in it, and in the test build.
+
+What it does all the same, which is worth knowing:
+
+- macOS asks for **full access**. PhotoKit has none for reading alone.
+- Photos may download smaller pictures from iCloud as they are shown, and originals when Fetch Originals is chosen. Both
+  take disk space, in Photos and in the viewer's folder.
+- The viewer's folder holds a copy of titles, captions, places and small pictures. Deleting the folder removes it all.
+- If another library is made the System Photo Library, the photos of the first go to Recently Deleted in LightCraft. Photos
+  is not affected.
+
+Build it with `tools/photos-test-app.sh FOLDER viewer`, in the account of the person whose photos it is to show.
+
+**Measured with the stand-in library, which says nothing about PhotoKit:** 100,000 photos in 500 albums were listed in 13.5 s.
+The first were there after 0.1 s, and no step kept the window longer than 47 ms (Apple silicon, test build).
+
+**Bursts and kinds of picture.** Photos shows one photo of a burst and keeps the others, and PhotoKit lists it the same way.
+LightCraft shows that one. Screenshots, panoramas, selfies, bursts and the like are found as smart albums.

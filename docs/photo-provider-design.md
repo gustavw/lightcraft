@@ -244,5 +244,68 @@ and a photo that someone else shares (`Asset::read_only`):
   adding it to an album are refused, for a selection with one shared photo in it too. Flags and colour labels work.
 - When it is no longer shared, its record goes, and it is not put in Recently Deleted.
 
-Picks, rejects and colour labels stay in LightCraft, and the Info panel says so. Not offered in a linked library yet:
+Picks, rejects, colour labels, bursts and stacks stay in LightCraft, and the Info panel says so. Not offered in a linked library yet:
 the target album, ordering or moving albums, smart albums, and renaming or merging keywords across the library.
+
+**A provider that lets nothing be changed** gives neither an `Editor` nor an `Organizer`. Everything above is then refused
+before it asks anything, Develop Original too, since the work could not be saved. The Info panel says that the photos can
+only be looked at. Flags, colour labels and culling work.
+
+## 13. Putting earlier values back
+
+Status: built, 2026-12-31. In `crates/engine/src/linked/journal.rs`.
+
+A value that is replaced at the provider is gone there, and Undo lasts only while LightCraft runs. So the engine writes
+what a command is about to replace to `linked-changes.jsonl` in the linked library's folder. This is done before anything is
+sent. When it can't be written, the command is taken back and nothing is sent.
+
+- `linkedLibrary.changes {limit?}` lists the changes that can be put back, latest first.
+- `linkedLibrary.putBack {ids}` puts them back, as one undo step that is sent like any change.
+- File > Put Back Earlier Values… shows the same list.
+
+Kept are rating, caption, keywords, capture time, GPS position, the name of an album, which photos went from it or came to
+it (favourites too), and a deleted album or folder with its photos.
+
+| Situation | What happens |
+|---|---|
+| The value was changed again since, here or there | It stays. Such a change is not listed |
+| Several changes of one value | The latest is listed first. Once that is put back, the one before it is |
+| There is an album of that name in that place again, with those photos | No second one is made |
+| There is one of that name with other photos | The deleted one comes back beside it: a provider may have two of one name |
+| Its folder was made again | It comes back into that one |
+| The provider refused the change | The value is as before, so there is nothing to put back. If it later gets the refused value elsewhere, the change is listed, and nothing happens unless it is chosen |
+| A photo is hidden, or no longer shared | Its values are removed from the file |
+| The file is longer than 32 MB | The oldest changes go, until it is half as long. The latest always stays |
+| The computer is in another time zone than when the photos were read | Every photo is read again when the library opens. Until then no capture time can be changed |
+| A photo was taken in the hour that the clock shows twice when summer time ends | Its time can't be changed here: which hour it was could not be put back |
+
+Undo follows the same rule: when a rating, a time, words or an album were changed elsewhere, the undo steps that would
+take that back are forgotten.
+
+Not kept: a new album (delete it), deleted photos (recovered at the provider), and an edit that a later edit replaced (the
+original is never changed).
+
+## 14. Culling
+
+Status: built, 2026-12-31. In `crates/engine/src/linked/cull.rs` and `crates/ui-egui/src/linked_cull.rs`.
+
+Assisted Culling, bursts, stacks, Compare, Survey and Find Similar Photos are the ordinary ones. They read a picture of each
+photo, which here has to come from the provider first. The window therefore:
+
+1. asks for the pictures that are missing, 16 at a time, so that what is on screen still comes first,
+2. measures them on worker threads,
+3. runs the ordinary command, which finds the photos measured. Likely duplicates are compared on a worker thread.
+
+This goes on in parts of 1,000 photos, so that the pictures of a large library stay within their 2 GB of disk space.
+
+The command answers `{background: true, count}` at once. An activity row counts and can stop it, and what was measured is
+kept. Photos whose picture could not be had are left out, and the message says how many.
+
+- **Find Similar Photos** compares with the photos in view, not with the whole library as elsewhere: a large library would
+  mean a picture of every photo from the provider.
+- **Find Likely Duplicates** (`library.findDuplicates`) is new, and works in every library. It compares the selected
+  photos, or those in view, whenever they were taken. It only shows them. Nothing is flagged or deleted.
+- **Review Rejected Photos** (`linkedLibrary.reviewRejected`) shows the rejected photos and selects them. Deleting them is
+  the ordinary Delete, which asks.
+
+Focus is judged from a picture of 1440 pixels, not from the original. All results are hints.
