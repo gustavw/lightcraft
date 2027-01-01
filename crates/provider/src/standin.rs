@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use crate::{
     Ability, Album, Asset, Change, Changes, EditError, EditState, Edited, Editor, FetchError, Info, Organizer, PhotoLibrary, Provider, Settings,
+    Wake, Watching,
 };
 
 /// Where an original is, and what happens when it is asked for.
@@ -59,6 +60,10 @@ pub struct StandIn {
     pub view_only: bool,
     /// Tokens before this position have expired.
     pub expired_before: usize,
+    /// It tells when something changes ([`PhotoLibrary::watch`]), to those who listen.
+    pub tells: bool,
+    /// How many times the token was asked for.
+    pub looks: usize,
     /// How many times the photos of an album were asked for.
     pub albums_read: usize,
 }
@@ -282,14 +287,49 @@ impl PhotoLibrary for StandIn {
 /// A stand-in library that a test goes on changing, as another app would, while LightCraft has it.
 /// It is its own provider.
 #[derive(Clone, Default)]
-pub struct Shared(Arc<Mutex<StandIn>>);
+pub struct Shared {
+    library: Arc<Mutex<StandIn>>,
+    listening: Listening,
+}
+
+/// Who is told, each under a number of its own.
+type Listening = Arc<Mutex<Vec<(usize, Wake)>>>;
+
+/// Ends the telling when dropped.
+struct Listener(usize, Listening);
+
+impl Drop for Listener {
+    fn drop(&mut self) {
+        self.1.lock().unwrap_or_else(PoisonError::into_inner).retain(|(n, _)| *n != self.0);
+    }
+}
 
 /// The stand-in provider's name.
 pub const NAME: &str = "Photo Shelf";
 
 impl Shared {
     pub fn edit<T>(&self, f: impl FnOnce(&mut StandIn) -> T) -> T {
-        f(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+        let mut library = self.library.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = |l: &StandIn| (l.history.len(), l.swapped);
+        let before = now(&library);
+        let answer = f(&mut library);
+        let tells = library.tells && now(&library) != before;
+        drop(library);
+        if tells {
+            self.tell();
+        }
+        answer
+    }
+
+    /// Tell those who listen that something may have changed.
+    pub fn tell(&self) {
+        let listening: Vec<Wake> = self.listening.lock().unwrap_or_else(PoisonError::into_inner).iter().map(|(_, wake)| wake.clone()).collect();
+        listening.iter().for_each(|wake| wake());
+    }
+
+    /// How many listen.
+    pub fn listeners(&self) -> usize {
+        self.listening.lock().unwrap_or_else(PoisonError::into_inner).len()
     }
 }
 
@@ -367,7 +407,19 @@ impl PhotoLibrary for Shared {
         })
     }
     fn change_token(&self) -> Result<Vec<u8>, String> {
-        self.edit(|l| l.change_token())
+        self.edit(|l| {
+            l.looks += 1;
+            l.change_token()
+        })
+    }
+    fn watch(&self, wake: Wake) -> Option<Watching> {
+        if !self.edit(|l| l.tells) {
+            return None;
+        }
+        let mut listening = self.listening.lock().unwrap_or_else(PoisonError::into_inner);
+        let n = listening.last().map_or(0, |(n, _)| n + 1);
+        listening.push((n, wake));
+        Some(Box::new(Listener(n, self.listening.clone())))
     }
     fn changes_since(&self, token: &[u8]) -> Result<Option<Changes>, String> {
         self.edit(|l| l.changes_since(token))

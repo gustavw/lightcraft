@@ -13,7 +13,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use super::provider::{Ability, Album, Asset, Change, Changes, EditError, EditState, Editor, FetchError, Organizer, PhotoLibrary, Settings};
+use super::provider::{
+    Ability, Album, Asset, Change, Changes, EditError, EditState, Editor, FetchError, Organizer, PhotoLibrary, Settings, Wake, Watching,
+};
 
 /// In a linked library's folder, a [`Line`] a line.
 const FILE: &str = "linked-receipts.jsonl";
@@ -210,6 +212,9 @@ impl PhotoLibrary for Noted {
     }
     fn change_token(&self) -> Result<Vec<u8>, String> {
         self.library.change_token()
+    }
+    fn watch(&self, wake: Wake) -> Option<Watching> {
+        self.library.watch(wake)
     }
     fn changes_since(&self, token: &[u8]) -> Result<Option<Changes>, String> {
         self.library.changes_since(token)

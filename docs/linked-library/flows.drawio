@@ -40,7 +40,7 @@
         <mxCell id="follow_1" value="1. A photo is added or changed in Photos" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCE79B;strokeColor=none;fontColor=#202124;" vertex="1" parent="1">
           <mxGeometry x="130.0" y="532.0" width="166.0" height="80.0" as="geometry" />
         </mxCell>
-        <mxCell id="follow_2" value="2. Ask what changed, every 3 s" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CFE3F7;strokeColor=none;fontColor=#202124;" vertex="1" parent="1">
+        <mxCell id="follow_2" value="2. Told that something changed: ask what, at most every 0.3 s" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CFE3F7;strokeColor=none;fontColor=#202124;" vertex="1" parent="1">
           <mxGeometry x="326.0" y="416.0" width="166.0" height="80.0" as="geometry" />
         </mxCell>
         <mxCell id="follow_3" value="3. Read those photos; the albums once it is quiet" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CFE3F7;strokeColor=none;fontColor=#202124;" vertex="1" parent="1">

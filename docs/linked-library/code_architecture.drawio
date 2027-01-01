@@ -92,7 +92,7 @@
     </mxGraphModel>
   </diagram>
   <diagram id="diagram-1" name="photokit">
-    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="980" pageHeight="735" math="0" shadow="0">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2420" pageHeight="1815" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -100,7 +100,7 @@
           <mxGeometry x="0.0" y="0.0" width="900.0" height="34.0" as="geometry" />
         </mxCell>
         <mxCell id="code_pk_calls" value="PhotoKit calls" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
-          <mxGeometry x="0.0" y="60.0" width="242.0" height="452.0" as="geometry" />
+          <mxGeometry x="0.0" y="60.0" width="2340.0" height="452.0" as="geometry" />
         </mxCell>
         <mxCell id="photokit_imp" value="imp.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_calls">
           <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
@@ -128,6 +128,9 @@
         </mxCell>
         <mxCell id="photokit_imp_picture" value="picture.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_calls">
           <mxGeometry x="12.0" y="390.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_imp_watch" value="watch.rs" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="code_pk_calls">
+          <mxGeometry x="2190.0" y="30.0" width="120.0" height="60.0" as="geometry" />
         </mxCell>
         <mxCell id="code_pk_entry" value="Entry" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
           <mxGeometry x="250.0" y="60.0" width="242.0" height="100.0" as="geometry" />

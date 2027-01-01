@@ -1,7 +1,9 @@
 //! The thread that follows a provider: it lists its photos, then what changes, and hands it the changes made here.
 
 use std::collections::HashSet;
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use super::provider::{Change, Changes, PhotoLibrary};
@@ -13,6 +15,10 @@ use super::worker::Event;
 const PAGE: usize = 500;
 /// The longest wait before a provider that could not answer is asked again.
 const PATIENCE: Duration = Duration::from_secs(300);
+/// How often to look at a provider that tells when something changes: what it told may have been lost.
+pub(super) const IN_RESERVE: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 300 });
+/// The least time between two looks that the provider brings about: what comes close together is one look.
+const TOGETHER: Duration = Duration::from_millis(300);
 
 /// What the thread is asked to do, in order and before anything else.
 #[derive(Clone, Debug, PartialEq)]
@@ -20,6 +26,28 @@ pub(super) enum Ask {
     Change(Change),
     /// Read these assets and the albums again.
     Read(Vec<String>),
+    /// Something may have changed at the provider ([`Nudge`]).
+    Look,
+    /// Nobody listens any more. (A provider that is watched keeps the channel open.)
+    End,
+}
+
+/// Has the follower look for changes soon. However often it is called, at most one call waits.
+#[derive(Clone)]
+pub(super) struct Nudge {
+    ask: Sender<Ask>,
+    waits: Arc<AtomicBool>,
+}
+
+impl Nudge {
+    pub fn new(ask: Sender<Ask>) -> Nudge {
+        Nudge { ask, waits: Arc::default() }
+    }
+    pub fn look(&self) {
+        if !self.waits.swap(true, Ordering::AcqRel) {
+            let _ = self.ask.send(Ask::Look); // (a follower that ended needs to know nothing)
+        }
+    }
 }
 
 /// Why a look for changes ended early.
@@ -50,8 +78,11 @@ struct Owed {
 
 pub(super) struct Follower<'a> {
     pub library: &'a dyn PhotoLibrary,
-    /// How often to look for changes.
+    /// How often to look for changes at a provider that doesn't tell of them.
     pub every: Duration,
+    nudge: Nudge,
+    /// The provider, or a job for it, has said that something may have changed.
+    told_of: bool,
     /// How far this has followed the provider; empty: not at all.
     pub token: Vec<u8>,
     pub asked: &'a Receiver<Ask>,
@@ -62,8 +93,15 @@ pub(super) struct Follower<'a> {
 }
 
 impl<'a> Follower<'a> {
-    pub fn new(library: &'a dyn PhotoLibrary, every: Duration, token: Vec<u8>, asked: &'a Receiver<Ask>, tell: &'a dyn Fn(Event) -> bool) -> Self {
-        Self { library, every, token, asked, tell, owed: None, albums_take: Duration::ZERO }
+    pub fn new(
+        library: &'a dyn PhotoLibrary,
+        every: Duration,
+        token: Vec<u8>,
+        asked: &'a Receiver<Ask>,
+        nudge: Nudge,
+        tell: &'a dyn Fn(Event) -> bool,
+    ) -> Self {
+        Self { library, every, nudge, told_of: false, token, asked, tell, owed: None, albums_take: Duration::ZERO }
     }
 
     fn told(&self, event: Event) -> Step {
@@ -72,8 +110,12 @@ impl<'a> Follower<'a> {
 
     /// Ends when nobody listens any more, or when the library stops being the one that was opened.
     pub fn run(mut self) {
-        // (longer after each failure in a row)
-        let mut wait = self.every;
+        // Before the first look: what changes between the two is then told of.
+        let nudge = self.nudge.clone();
+        let watching = self.library.watch(Arc::new(move || nudge.look()));
+        let ordinary = if watching.is_some() { IN_RESERVE.max(self.every) } else { self.every };
+        // (after a failure, and longer after each in a row)
+        let mut failed: Option<Duration> = None;
         let mut looked: Option<Instant> = None;
         let mut behind = true;
         loop {
@@ -82,7 +124,10 @@ impl<'a> Follower<'a> {
                 Ok(false) => {}
                 Err(_) => return,
             }
-            let look = looked.is_none_or(|t| t.elapsed() >= wait);
+            let look = self.look_in(looked, failed, ordinary).is_zero();
+            if look {
+                self.told_of = false; // (what is told of from here on may have come too late for this look)
+            }
             if look || self.albums_due().is_some_and(|left| left.is_zero()) {
                 if let Err(why) = self.library.check() {
                     (self.tell)(Event::Refused(why));
@@ -97,14 +142,15 @@ impl<'a> Follower<'a> {
                             }
                             behind = false;
                         }
-                        wait = self.every;
+                        failed = None;
                     }
                     Err(Stop::Unheard) => return,
                     Err(Stop::Trouble(why)) => {
-                        if wait == self.every && self.told(Event::Trouble(why)).is_err() {
+                        if failed.is_none() && self.told(Event::Trouble(why)).is_err() {
                             return;
                         }
-                        (wait, behind) = ((wait * 2).min(PATIENCE.max(self.every * 2)), true);
+                        let wait = (failed.unwrap_or(self.every) * 2).min(PATIENCE.max(self.every * 2));
+                        (failed, behind) = (Some(wait), true);
                         // (the albums as well: not again at once)
                         if let Some(owed) = &mut self.owed {
                             (owed.since, owed.latest, owed.now) = (Instant::now(), Instant::now() + wait, false);
@@ -115,10 +161,11 @@ impl<'a> Follower<'a> {
                     looked = Some(Instant::now());
                 }
             }
-            let left = looked.map_or(Duration::ZERO, |t| wait.saturating_sub(t.elapsed()));
+            let left = self.look_in(looked, failed, ordinary);
             match self.asked.recv_timeout(self.albums_due().map_or(left, |due| due.min(left))) {
                 Ok(ask) => match self.answer(ask) {
-                    Ok(()) => looked = None,
+                    Ok(true) => looked = None,
+                    Ok(false) => {}
                     Err(_) => return,
                 },
                 Err(RecvTimeoutError::Timeout) => {}
@@ -127,28 +174,42 @@ impl<'a> Follower<'a> {
         }
     }
 
-    /// Whether there was anything.
+    /// How long until the next look for changes.
+    fn look_in(&self, looked: Option<Instant>, failed: Option<Duration>, ordinary: Duration) -> Duration {
+        let wait = match failed {
+            Some(wait) => wait, // what the provider tells doesn't cut it short
+            None if self.told_of => TOGETHER.min(ordinary),
+            None => ordinary,
+        };
+        looked.map_or(Duration::ZERO, |t| wait.saturating_sub(t.elapsed()))
+    }
+
+    /// Whether there was anything that wants a look at once.
     fn answer_waiting(&mut self) -> Step<bool> {
         let mut any = false;
         while let Ok(ask) = self.asked.try_recv() {
-            self.answer(ask)?;
-            any = true;
+            any |= self.answer(ask)?;
         }
         Ok(any)
     }
 
-    fn answer(&mut self, ask: Ask) -> Step {
+    /// Whether what came of it is there to see now.
+    fn answer(&mut self, ask: Ask) -> Step<bool> {
         match ask {
-            Ask::Change(change) => self.told(Event::Changed(make_change(self.library, &change))),
+            Ask::Change(change) => self.told(Event::Changed(make_change(self.library, &change)))?,
             Ask::Read(assets) => match self.read_again(assets) {
-                Ok(batch) => self.told(Event::Sync(Box::new(batch))),
+                Ok(batch) => self.told(Event::Sync(Box::new(batch)))?,
                 // everything then, as soon as it answers
-                Err(_) => {
-                    self.token.clear();
-                    Ok(())
-                }
+                Err(_) => self.token.clear(),
             },
+            Ask::Look => {
+                self.nudge.waits.store(false, Ordering::Release);
+                self.told_of = true;
+                return Ok(false);
+            }
+            Ask::End => return Err(Stop::Unheard),
         }
+        Ok(true)
     }
 
     fn read_again(&mut self, ids: Vec<String>) -> Result<Batch, String> {

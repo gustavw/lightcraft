@@ -188,6 +188,7 @@ trace pk_calls -> code.photokit_imp_host : realized-by
 trace pk_calls -> code.photokit_imp_organize : realized-by
 trace pk_calls -> code.photokit_imp_originals : realized-by
 trace pk_calls -> code.photokit_imp_picture : realized-by
+trace pk_calls -> code.photokit_imp_watch : realized-by
 trace pk_standin -> code.photokit_standin : realized-by
 trace iface -> code.provider_root : realized-by
 trace standin -> code.provider_standin : realized-by

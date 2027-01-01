@@ -14,7 +14,7 @@ Made by `cargo xtask model --write`. Do not edit it by hand.
 | engine | Sending | `crates/engine/src/linked/send.rs` |
 | engine | Taking in | `crates/engine/src/linked/sync.rs` |
 | engine | Provider threads | `crates/engine/src/linked/cache.rs`<br>`crates/engine/src/linked/follow.rs`<br>`crates/engine/src/linked/pictures.rs`<br>`crates/engine/src/linked/worker.rs` |
-| photokit | PhotoKit calls | `crates/photokit/src/imp.rs`<br>`crates/photokit/src/imp/albums.rs`<br>`crates/photokit/src/imp/assets.rs`<br>`crates/photokit/src/imp/changes.rs`<br>`crates/photokit/src/imp/edit.rs`<br>`crates/photokit/src/imp/host.rs`<br>`crates/photokit/src/imp/organize.rs`<br>`crates/photokit/src/imp/originals.rs`<br>`crates/photokit/src/imp/picture.rs` |
+| photokit | PhotoKit calls | `crates/photokit/src/imp.rs`<br>`crates/photokit/src/imp/albums.rs`<br>`crates/photokit/src/imp/assets.rs`<br>`crates/photokit/src/imp/changes.rs`<br>`crates/photokit/src/imp/edit.rs`<br>`crates/photokit/src/imp/host.rs`<br>`crates/photokit/src/imp/organize.rs`<br>`crates/photokit/src/imp/originals.rs`<br>`crates/photokit/src/imp/picture.rs`<br>`crates/photokit/src/imp/watch.rs` |
 | photokit | Entry | `crates/photokit/src/lib.rs` |
 | photokit | Guard | `crates/photokit/src/contract.rs`<br>`crates/photokit/src/guard.rs`<br>`crates/photokit/src/personal.rs` |
 | photokit | Live | `crates/photokit/src/guard/live.rs` |

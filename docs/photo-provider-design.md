@@ -127,7 +127,7 @@ has been built. What that asks of the interface, and how it is met:
 | The network fails | Every call that asks returns an error, never an empty list. The records stay, the user is told once, and the wait before the next try doubles, up to 5 minutes |
 | Only a chosen part is shared | A provider lists what it has access to. Nothing assumes that it is everything |
 | No change history | `changes_since` may answer "not known", which lists everything again. The token can be made from a count and a time |
-| Asking often costs | Each provider sets how often it is asked |
+| Asking often costs | A provider that can tells when something changes (`PhotoLibrary::watch`). That is only a hint to ask now, so nothing is lost with it: LightCraft still asks every 5 minutes. The others set how often they are asked |
 | Signing in | `open()` may wait for the person. It runs on a thread of its own |
 | Links that expire | The interface has none. A provider makes a new one for each picture or original |
 | No favourites, ratings or hidden photos | They can be left out |

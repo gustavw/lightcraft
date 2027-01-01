@@ -52,6 +52,7 @@ general.VerticalContainer(code_pk_calls, "PhotoKit calls"):
     general.RoundedRectangle(photokit_imp_organize, "organize.rs")
     general.RoundedRectangle(photokit_imp_originals, "originals.rs")
     general.RoundedRectangle(photokit_imp_picture, "picture.rs")
+    general.RoundedRectangle(photokit_imp_watch, "watch.rs")
 general.VerticalContainer(code_pk_entry, "Entry"):
     general.RoundedRectangle(photokit_root, "lib.rs")
 general.VerticalContainer(code_pk_guard, "Guard"):

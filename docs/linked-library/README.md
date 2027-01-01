@@ -33,7 +33,7 @@ The overview is drawn after Apple's own picture of PhotoKit. Two things differ f
 
 | Apple's picture | Here |
 |---|---|
-| A change notification comes from the library | LightCraft asks what changed, every 3 seconds. It also finds what changed while LightCraft was closed |
+| A change notification comes from the library | The same, but it only wakes LightCraft, which then asks what changed since it last looked. So nothing depends on a notification: one that is lost is made up for within 5 minutes, and what changed while LightCraft was closed is found too |
 | Prints, slideshows, books and cards beside PhotoKit | Not built. They would be extensions that run inside Photos |
 
 ## Rules

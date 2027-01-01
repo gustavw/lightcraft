@@ -237,3 +237,101 @@ fn an_opened_photo_goes_first_and_what_was_scrolled_past_is_not_asked_for() {
     assert!(events.recv_timeout(Duration::from_millis(200)).is_err(), "nothing else is made");
     assert_eq!(std::fs::read_dir(dir.0.join("made/00")).unwrap().count(), 1, "a small picture takes no place there");
 }
+
+/// A library whose provider tells when something changes, followed and up to date.
+fn told(dir: &Dir) -> (Shared, Vec<String>, Session, Live) {
+    let lib = Shared::default();
+    let ids = lib.edit(|l| {
+        l.tells = true;
+        ["a.jpg", "b.RW2"].map(|n| l.add(n, b"", Cloud::Here)).to_vec()
+    });
+    let mut s = Session::new().with_fs();
+    s.open_library(dir.library(), false).unwrap();
+    let live = start(dir, &lib, Vec::new());
+    settle(&mut s, &live);
+    (lib, ids, s, live)
+}
+
+/// How many looks it takes until photo `id` has `stars`, and the time.
+fn until_rated(s: &mut Session, lib: &Shared, live: &Live, id: &str, stars: u8) -> (usize, Duration) {
+    let (begin, before) = (Instant::now(), lib.edit(|l| l.looks));
+    while photo(s, id).rating != stars {
+        until(s, live, |e| matches!(e, Event::Sync(_)));
+    }
+    (lib.edit(|l| l.looks) - before, begin.elapsed())
+}
+
+#[test]
+fn a_change_that_is_told_of_comes_without_waiting_for_the_clock() {
+    let dir = Dir::new("told");
+    let (lib, ids, mut s, live) = told(&dir);
+    for stars in 1..=3 {
+        // (right after a look, where it must wait for its turn and no longer)
+        lib.edit(|l| l.change_elsewhere(&ids[0], |a| a.rating = stars));
+        let (_, took) = until_rated(&mut s, &lib, &live, &ids[0], stars);
+        assert!(took < super::super::follow::IN_RESERVE / 2, "{took:?}");
+    }
+}
+
+#[test]
+fn many_changes_in_a_row_are_few_looks_and_the_last_is_seen() {
+    let dir = Dir::new("told-often");
+    let (lib, ids, mut s, live) = told(&dir);
+    let before = lib.edit(|l| l.looks);
+    for n in 0..200 {
+        lib.edit(|l| l.change_elsewhere(&ids[0], |a| a.rating = 1 + (n % 4)));
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    lib.edit(|l| l.change_elsewhere(&ids[0], |a| a.rating = 5));
+    until_rated(&mut s, &lib, &live, &ids[0], 5);
+    let looks = lib.edit(|l| l.looks) - before;
+    assert!(looks < 20, "{looks} looks for 201 changes");
+}
+
+#[test]
+fn a_change_that_was_not_told_of_is_found_by_the_clock() {
+    let dir = Dir::new("told-not");
+    let (lib, ids, mut s, live) = told(&dir);
+    lib.edit(|l| l.tells = false);
+    lib.edit(|l| l.change_elsewhere(&ids[0], |a| a.rating = 4));
+    until_rated(&mut s, &lib, &live, &ids[0], 4);
+}
+
+#[test]
+fn a_failure_is_not_asked_about_more_often_because_changes_are_told_of() {
+    let dir = Dir::new("told-down");
+    let (lib, ids, mut s, live) = told(&dir);
+    lib.edit(|l| {
+        l.down = Some("no network".into());
+        l.change_elsewhere(&ids[0], |a| a.rating = 2);
+    });
+    until(&mut s, &live, |e| matches!(e, Event::Trouble(_)));
+    let before = lib.edit(|l| l.looks);
+    for _ in 0..50 {
+        lib.tell();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(lib.edit(|l| l.looks) - before <= 1);
+    lib.edit(|l| l.down = None);
+    until_rated(&mut s, &lib, &live, &ids[0], 2);
+}
+
+#[test]
+fn another_library_is_noticed_when_it_is_told_of_and_closing_ends_the_telling() {
+    let dir = Dir::new("told-end");
+    let (lib, _, mut s, live) = told(&dir);
+    assert_eq!(lib.listeners(), 1);
+    let begin = Instant::now();
+    lib.edit(|l| l.swapped = true);
+    until(&mut s, &live, |e| matches!(e, Event::Refused(_)));
+    assert!(begin.elapsed() < super::super::follow::IN_RESERVE / 2);
+    drop(live);
+    let dir = Dir::new("told-closed");
+    let (lib, _, s, live) = told(&dir);
+    drop((live, s));
+    let end = Instant::now() + Duration::from_secs(5);
+    while lib.listeners() > 0 {
+        assert!(Instant::now() < end, "it still listens");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}

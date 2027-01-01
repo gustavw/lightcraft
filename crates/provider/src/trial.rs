@@ -3,8 +3,9 @@
 //! both pass. Each step is read back, and all but a deletion is put back.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::{Album, Asset, Change, EditError, Edited, Editor, Organizer, PhotoLibrary, Settings};
 
@@ -164,7 +165,21 @@ impl<'a> Trial<'a> {
             Ok(lib.changes_since(token)?.ok_or("the token has expired")?.changed.contains(&photo.id))
         };
         self.step("a change is told to who asks what is new", rate(if was == 3 { 2 } else { 3 }), |lib, _| told(lib, &before));
+        // (a change made here stands for one made elsewhere: whether that wakes as well has to be seen by a person)
+        let (woken, wakes) = std::sync::mpsc::channel();
+        let watching = self.lib.watch(Arc::new(move || {
+            let _ = woken.send(());
+        }));
         self.step("the photo of that change: put back", rate(was), |lib, _| Ok(the(lib, &photo.id)?.rating == was));
+        match &watching {
+            Some(_) => {
+                let start = Instant::now();
+                let told = wakes.recv_timeout(Duration::from_secs(10)).is_ok();
+                self.note(told, &format!("a change is told of without asking ({:.1} s)", start.elapsed().as_secs_f32()));
+            }
+            None => self.line("  this provider doesn't tell of changes: it is asked".into()),
+        }
+        drop(watching);
         let after = self.lib.change_token()?;
         let again = told(self.lib, &after)?;
         self.note(!again, "a change is not told again");

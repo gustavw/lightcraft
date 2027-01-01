@@ -15,6 +15,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
@@ -31,8 +32,8 @@ pub struct Info {
     pub id: String,
     /// The name people know it by. Also names the linked library's folder.
     pub name: String,
-    /// How often to ask whether something changed. A service on the network wants longer than a
-    /// program on this computer.
+    /// How often to ask whether something changed, when the provider doesn't tell ([`PhotoLibrary::watch`]), and after
+    /// a failure. A service on the network wants longer than a program on this computer.
     pub follow_every: Duration,
 }
 
@@ -354,6 +355,11 @@ pub trait Provider: Send + Sync {
     fn open(&self) -> Result<Box<dyn PhotoLibrary>, String>;
 }
 
+/// Called when something may have changed at a provider. Returns at once, from any thread.
+pub type Wake = Arc<dyn Fn() + Send + Sync>;
+/// Watching goes on until this is dropped.
+pub type Watching = Box<dyn std::any::Any>;
+
 /// A provider's photos. Reasons in errors are shown to the user.
 pub trait PhotoLibrary: Send + Sync {
     /// Whether this is still the library that was opened. Called before each look for changes and
@@ -375,6 +381,12 @@ pub trait PhotoLibrary: Send + Sync {
     /// nothing has changed. A provider without a history makes one from what it can compare, a
     /// count and the latest time for example.
     fn change_token(&self) -> Result<Vec<u8>, String>;
+    /// Call `wake` from now on whenever something changes, whoever changes it, and when [`Self::check`] may have
+    /// another answer. That is a hint and no more: what changed is asked with [`Self::changes_since`], and a call too
+    /// many, or one that is lost, does no harm. `None`: the provider can't, and is asked every [`Info::follow_every`].
+    fn watch(&self, _wake: Wake) -> Option<Watching> {
+        None
+    }
     /// What happened since `token`; `None` when that is not known, so that everything must be
     /// listed again.
     fn changes_since(&self, token: &[u8]) -> Result<Option<Changes>, String>;

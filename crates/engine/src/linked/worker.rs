@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use super::cache::{Fetched, Job};
-use super::follow::{Ask, Follower};
+use super::follow::{Ask, Follower, Nudge};
 use super::pictures::Queue;
 use super::provider::{Change, EditState, PhotoLibrary, Provider};
 use super::receipts::Noted;
@@ -79,6 +79,7 @@ pub struct Live {
 impl Drop for Live {
     fn drop(&mut self) {
         self.pictures.close();
+        let _ = self.ask.send(Ask::End);
         match super::receipts::summary(&self.library) {
             Some(s) => log::info!(
                 "linked library: closed. Changes asked of the provider since {}: {:?}, {} done, {} refused",
@@ -98,6 +99,7 @@ impl Live {
     /// it may wait for the user to allow access. `wake` is called after each event.
     pub fn start(provider: Arc<dyn Provider>, token: Vec<u8>, library: &Path, wake: impl Fn() + Send + Sync + 'static) -> std::io::Result<Live> {
         let (ask, asked) = channel();
+        let nudge = Nudge::new(ask.clone());
         let (originals, jobs) = channel();
         let (tx, events) = channel();
         let tell: Tell = Arc::new(move |e| {
@@ -113,12 +115,21 @@ impl Live {
                 let library: Arc<dyn PhotoLibrary> = Arc::new(Noted::new(library, dir));
                 tell(Event::Opened(Can::of(&*library)));
                 super::pictures::start(library.clone(), queue.clone(), stand_ins, tell.clone(), Default::default());
-                let (fetching, told) = (library.clone(), tell.clone());
+                // (an edit that is saved here is a change there: it is looked for now, and not when its turn comes)
+                let (fetching, told, seen) = (library.clone(), tell.clone(), nudge.clone());
+                let told = move |event: Event| {
+                    let changed = matches!(event, Event::Saved(..) | Event::Reverted(..) | Event::Fetched(_));
+                    let heard = told(event);
+                    if changed {
+                        seen.look();
+                    }
+                    heard
+                };
                 let fetcher = std::thread::Builder::new().name("lc-originals".into());
-                if let Err(e) = fetcher.spawn(move || super::cache::serve(&*fetching, &jobs, &*told)) {
+                if let Err(e) = fetcher.spawn(move || super::cache::serve(&*fetching, &jobs, &told)) {
                     log::error!("linked library: originals can't be fetched: {e}");
                 }
-                Follower::new(&*library, provider.info().follow_every, token, &asked, &*tell).run();
+                Follower::new(&*library, provider.info().follow_every, token, &asked, nudge, &*tell).run();
                 queue.close(); // another library's pictures must not be made for this one
             }
             Err(why) => drop(tell(Event::Refused(why))),

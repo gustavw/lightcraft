@@ -64,7 +64,7 @@
         <mxCell id="ov_library-ov_a1" style="endArrow=classic;html=1;exitX=1;exitY=0.1786;entryX=0;entryY=0.5;" edge="1" parent="1" source="ov_library" target="ov_a1" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="Photos, albums, pictures">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="ov_library-ov_a2" style="endArrow=classic;html=1;exitX=1;exitY=0.35;entryX=0;entryY=0.5;" edge="1" parent="1" source="ov_library" target="ov_a2" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="What changed, asked every 3 s">
+        <mxCell id="ov_library-ov_a2" style="endArrow=classic;html=1;exitX=1;exitY=0.35;entryX=0;entryY=0.5;" edge="1" parent="1" source="ov_library" target="ov_a2" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="Something changed: then it is asked what">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="ov_library-ov_a3" style="endArrow=classic;html=1;exitX=1;exitY=0.5214;entryX=0;entryY=0.5;" edge="1" parent="1" source="ov_library" target="ov_a3" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="Original files">

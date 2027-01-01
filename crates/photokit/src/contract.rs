@@ -72,6 +72,9 @@ macro_rules! reads_through {
         fn change_token(&self) -> Result<Vec<u8>, String> {
             self.$photos.change_token()
         }
+        fn watch(&self, wake: lightcraft_provider::Wake) -> Option<lightcraft_provider::Watching> {
+            self.$photos.watch(wake)
+        }
         fn changes_since(&self, token: &[u8]) -> Result<Option<lightcraft_provider::Changes>, String> {
             self.$photos.changes_since(token)
         }

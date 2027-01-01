@@ -210,7 +210,7 @@ Choices made while building:
 - Photos hidden in Apple Photos are left out. When one is hidden later, its record, picture and fetched original are
   removed here, so it is not in Recently Deleted either. LightCraft's own marks on it are lost. Favourites are an album.
 - A photo deleted in Apple Photos goes to Recently Deleted here, and comes back with its marks if it is recovered.
-- Changes are found by asking for the change token every 3 seconds, not with an observer.
+- `PHPhotoLibraryPersistentChangesObserver` (macOS 27) tells that something changed, and `PHPhotoLibraryAvailabilityObserver` that the library is no longer there. Both only wake LightCraft, which then asks with its change token. It asks by itself every 5 minutes too, and 6 seconds after a failure, then ever more seldom. Which changes wake it, those from iCloud above all, has still to be seen with the real Photos.
 - Capture times are shown in this Mac's time zone. PhotoKit gives the moment, not the camera's zone.
 - Camera, lens and exposure are empty until the original has been read. PhotoKit does not give them.
 - Commands of the window (export, print, import) have their own list of allowed ones in `linked_library/rules.rs`, because they

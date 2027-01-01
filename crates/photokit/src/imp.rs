@@ -15,6 +15,7 @@ mod host;
 mod organize;
 mod originals;
 mod picture;
+mod watch;
 
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -24,7 +25,7 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
 use block2::RcBlock;
-use lightcraft_provider::{Album, Asset, Change, Changes, EditError, EditState, Edited, FetchError, PhotoLibrary, Settings};
+use lightcraft_provider::{Album, Asset, Change, Changes, EditError, EditState, Edited, FetchError, PhotoLibrary, Settings, Wake, Watching};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2_foundation::{NSError, NSKeyedArchiver, NSString};
 use objc2_photos::{
@@ -292,6 +293,10 @@ impl PhotoLibrary for PhotoKit {
             .map(|d| [TOKEN, &d.to_vec()].concat())
             .map_err(|e| reason(&e))
         })
+    }
+
+    fn watch(&self, wake: Wake) -> Option<Watching> {
+        Some(autoreleasepool(|_| watch::watch(wake)))
     }
 
     fn changes_since(&self, token: &[u8]) -> Result<Option<Changes>, String> {
