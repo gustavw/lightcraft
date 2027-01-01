@@ -50,6 +50,16 @@ fn mark(data: &[u8]) -> String {
     lightcraft_preview::hash_bytes(data).to_string()
 }
 
+/// What closing an open photo would show now.
+pub enum Closing {
+    /// The provider's picture as it was when the photo was opened.
+    Same,
+    /// Still the picture of before a save or a revert: the provider has not said what it shows now.
+    Outdated,
+    /// What the provider shows since. The record as it will be.
+    New(Box<Photo>),
+}
+
 /// An edit to save, set up from the session. [`Self::run`] needs no session.
 pub struct Save {
     pub asset: String,
@@ -68,7 +78,11 @@ impl Save {
             return Err(EditError::TooLarge);
         }
         // (now as well as when it is saved: rendering takes time)
-        let on = editor.state(&self.asset, cancel)?.revision;
+        let now = editor.state(&self.asset, cancel)?;
+        if now.edited == Edited::Here(self.settings.clone()) {
+            return Ok(now); // an earlier save did it, though its answer didn't say so
+        }
+        let on = now.revision;
         if self.on.is_some_and(|known| known != on) {
             return Err(EditError::Changed);
         }
@@ -169,6 +183,7 @@ impl Session {
             saved: String::new(),
             content: photo.content_hash.clone().unwrap_or_default(),
             size: (photo.width, photo.height),
+            before: None,
         };
         if let Some(develop) = &saved {
             open.saved = mark(&kept(develop)?);
@@ -233,6 +248,39 @@ impl Session {
             Some(id) => self.start_linked(id, None),
             None => Ok(()),
         }
+    }
+
+    /// The edits of `ids` are about to be saved or reverted: what the provider shows will be another picture.
+    pub fn expect_linked(&mut self, ids: &[PhotoId]) -> Result<()> {
+        let assets: Vec<String> = ids.iter().filter_map(|id| asset_of(self.catalog.photo(*id)?)).collect();
+        self.change_linked_state(|state| {
+            for asset in &assets {
+                if let Some(open) = state.open.get_mut(asset) {
+                    open.before = Some(open.content.clone());
+                }
+            }
+        })
+    }
+
+    /// What closing open photo `id` would show now.
+    pub fn closing_linked(&self, id: PhotoId) -> Closing {
+        let Some((library, photo)) = linked(self).zip(self.catalog.photo(id)) else { return Closing::Same };
+        let state = self.linked_state();
+        let Some((asset, open)) = asset_of(photo).and_then(|a| state.open.get(&a).map(|o| (a, o))) else { return Closing::Same };
+        match &open.before {
+            None => Closing::Same,
+            Some(before) if *before == open.content => Closing::Outdated,
+            Some(_) => Closing::New(Box::new(shown(photo, library, &asset, open))),
+        }
+    }
+
+    /// A save of `asset` found that something else has edited it: from now on a save would replace that.
+    pub fn conflict_linked(&mut self, asset: &str) -> Result<()> {
+        self.change_linked_state(|state| {
+            if let Some(open) = state.open.get_mut(asset) {
+                open.elsewhere = true;
+            }
+        })
     }
 
     /// Originals that must stay in the cache: those of the open photos.
@@ -338,6 +386,7 @@ impl Session {
             let on = open.filter(|_| !replace).map(|o| o.revision.clone());
             saves.push(Save { asset, file_name: photo.file_name.clone(), export, settings, on });
         }
+        self.expect_linked(ids)?;
         Ok(saves)
     }
 
@@ -346,6 +395,9 @@ impl Session {
         let Edited::Here(settings) = &now.edited else { return Ok(()) };
         self.change_linked_state(|state| {
             if let Some(open) = state.open.get_mut(asset) {
+                if open.revision == now.revision {
+                    open.before = None; // it was there already
+                }
                 (open.revision, open.elsewhere, open.saved) = (now.revision.clone(), false, mark(&settings.data));
             }
         })

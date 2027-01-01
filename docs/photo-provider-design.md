@@ -183,9 +183,17 @@ The flow in the engine and the window:
   original is fetched when it isn't here. A photo with another program's edit, or none, is not opened by being looked at.
 - Before that has happened, a slider that is moved on a photo with saved settings brings those back, and is not moved itself. It showed no value when
   it was moved.
-- The edit is saved and the photo closed when another photo is chosen, or in the grid after 5 seconds without a change. A
-  save makes a whole new picture, so it is not made for each change. Nothing is saved when the settings are those it began with.
-- Quitting saves first. What can't be saved stays, and is tried when the photo is next left or the library opened again.
+- The edit is saved 1.5 seconds after the last change, and at once when another photo is chosen. Not while a slider is held or
+  the crop frame is shown. Each save is a whole new picture that the provider may upload, so after a save that took longer
+  than that, the next pause is as long as that save, at most 10 seconds. Undo is a change like any other. Nothing is saved
+  when the settings are those that were saved last, or those it began with.
+- What is changed while an edit is saved is saved after it. A command that can't run beside a save that nobody asked for waits
+  for it, and answers `{waiting: true}`.
+- A photo that was left is closed once the provider's picture of its edit is here, or after 10 seconds. In the grid it counts
+  as left after 5 seconds without a change. Closed at once, it would show the picture from before the edit for a moment.
+- Whether to replace another program's edit is asked once for each time the photo is chosen. What can't be saved is said
+  once, stays in LightCraft, and is tried again after the next change or when the photo is next chosen.
+- Quitting saves first.
 - A change to more than 20 photos that are not open is refused, since it would fetch all their originals.
 
 These are the commands for scripts:

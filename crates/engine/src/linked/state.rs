@@ -88,4 +88,8 @@ pub struct Open {
     /// What the record says of the provider's picture while the photo is shown.
     pub(super) content: String,
     pub(super) size: (u32, u32),
+    /// What [`Self::content`] was when a save or a revert was asked for: as long as it is the same, the provider has not
+    /// said yet what it shows now.
+    #[serde(skip)]
+    pub(super) before: Option<String>,
 }

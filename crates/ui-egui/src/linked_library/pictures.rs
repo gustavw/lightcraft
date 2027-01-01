@@ -260,13 +260,23 @@ fn waits(app: &mut LightcraftApp, id: PhotoId, what: For) -> bool {
     wait(app, id, what, |_, stand_in| stand_in.exists())
 }
 
-/// Ask for the picture of `id` unless it is asked for, or `there`. That is looked at once, and not each frame it is
-/// waited for.
+/// Whether the picture of `photo`, as it will be when it is closed, is still to come. It is asked for.
+pub(super) fn waits_to_close(app: &mut LightcraftApp, photo: &Photo) -> bool {
+    wait_for(app, photo, For::View, |_, stand_in| stand_in.exists())
+}
+
 fn wait(app: &mut LightcraftApp, id: PhotoId, what: For, there: impl FnOnce(&mut LightcraftApp, &std::path::Path) -> bool) -> bool {
-    if app.linked_library.live.is_none() {
+    let Some(photo) = app.session.catalog.photo(id).filter(|p| !edit::is_open(p)).cloned() else { return false };
+    wait_for(app, &photo, what, there)
+}
+
+/// Ask for the picture of `photo` unless it is asked for, or `there`. That is looked at once, and not each frame it is
+/// waited for.
+fn wait_for(app: &mut LightcraftApp, photo: &Photo, what: For, there: impl FnOnce(&mut LightcraftApp, &std::path::Path) -> bool) -> bool {
+    if app.linked_library.live.is_none() || photo.is_video() {
         return false;
     }
-    let Some(photo) = app.session.catalog.photo(id).filter(|p| !p.is_video() && !edit::is_open(p)) else { return false };
+    let id = photo.id;
     let (Some(asset), Some(file)) = (asset_of(photo), stand_in_path(&app.session, photo)) else { return false };
     let key = (file, what == For::Grid);
     let shown = &mut app.linked_library.shown;

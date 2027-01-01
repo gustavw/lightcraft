@@ -22,6 +22,9 @@ pub fn run(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value,
     if let Err(why) = super::check(app, id) {
         return Some(Err(why));
     }
+    if let Some(answer) = super::developing::after_saving(app, id, p) {
+        return Some(answer);
+    }
     Some(match id {
         OPEN => open(app, p),
         FETCH => fetch(app, p),
@@ -125,11 +128,20 @@ fn save(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
 }
 
 /// Start saving the edits of open photos `ids`.
-pub(super) fn save_edits(app: &mut LightcraftApp, ids: &[PhotoId], replace: bool) -> Result<Value, String> {
+fn save_edits(app: &mut LightcraftApp, ids: &[PhotoId], replace: bool) -> Result<Value, String> {
+    saving(app, ids, replace, Doing::Save)
+}
+
+/// As [`save_edits`], for a save that nobody asked for.
+pub(super) fn save_by_itself(app: &mut LightcraftApp, ids: &[PhotoId]) -> Result<Value, String> {
+    saving(app, ids, false, Doing::SaveByItself)
+}
+
+fn saving(app: &mut LightcraftApp, ids: &[PhotoId], replace: bool, doing: Doing) -> Result<Value, String> {
     idle(app)?;
     let saves = app.session.save_linked(ids, replace).map_err(|e| e.to_string())?;
     let title = crate::i18n::tr_format!("Saving to {name}", name = name(app));
-    start(app, &title, Doing::Save, |cancel| Job::Save(saves, cancel))?;
+    start(app, &title, doing, |cancel| Job::Save(saves, cancel))?;
     Ok(json!({"started": ids.len()}))
 }
 
@@ -148,6 +160,7 @@ fn revert(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
     }
     let title = crate::i18n::tr_format!("Reverting in {name}", name = name(app));
     start(app, &title, Doing::Revert, |cancel| Job::Revert(photos, cancel))?;
+    app.session.expect_linked(&ids).map_err(|e| e.to_string())?;
     Ok(json!({"started": ids.len()}))
 }
 
@@ -334,6 +347,8 @@ pub(super) enum Doing {
     Fetch,
     Develop,
     Save,
+    /// It was not asked for, so what is asked for meanwhile waits for it ([`super::developing::after_saving`]).
+    SaveByItself,
     Revert,
     Clear,
     Delete,
@@ -356,6 +371,12 @@ fn start(app: &mut LightcraftApp, title: &str, doing: Doing, job: impl FnOnce(Ar
 /// Say how a job for originals went.
 pub(super) fn fetched(app: &mut LightcraftApp, ctx: &egui::Context, done: &Fetched) {
     let Some((job, ..)) = app.linked_library.originals.take() else { return };
+    for asset in &done.conflicts {
+        if let Err(e) = app.session.conflict_linked(asset) {
+            app.toast_error(ctx, e.to_string());
+        }
+    }
+    super::developing::saved(app);
     say(app, ctx, job, done);
     if job == Doing::Develop {
         super::developing::opened(app, ctx);
@@ -384,7 +405,7 @@ fn say(app: &mut LightcraftApp, ctx: &egui::Context, job: Doing, done: &Fetched)
         log::warn!("linked library: not done: {:?}", done.failed);
         let n = done.failed.len();
         let text = match job {
-            Doing::Save => crate::i18n::tr_format!("Not saved: {n}. {name}: {why}", n = n, name = photo, why = why),
+            Doing::Save | Doing::SaveByItself => crate::i18n::tr_format!("Not saved: {n}. {name}: {why}", n = n, name = photo, why = why),
             Doing::Delete => crate::i18n::tr_format!("Deleting in {name}: {why}", name = provider, why = why),
             Doing::Revert => crate::i18n::tr_format!("Not reverted: {n}. {name}: {why}", n = n, name = photo, why = why),
             Doing::Fetch | Doing::Develop | Doing::Clear => {
@@ -398,6 +419,8 @@ fn say(app: &mut LightcraftApp, ctx: &egui::Context, job: Doing, done: &Fetched)
     let text = match job {
         // (the question above says why there is none)
         Doing::Save if n == 0 && !done.cancelled => return,
+        // (after each pause: the row that is shown meanwhile says enough)
+        Doing::SaveByItself => return,
         // what was said of a photo as it was opened stays
         Doing::Develop if !done.cancelled => return,
         Doing::Save => crate::i18n::tr_format!("Saved to {name}: {n}", name = provider, n = n),

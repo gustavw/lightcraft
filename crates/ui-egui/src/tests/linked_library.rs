@@ -848,7 +848,7 @@ fn edit_of(photos: &Shared, n: usize) -> Edited {
 }
 
 #[test]
-fn a_change_opens_the_photo_and_is_saved_when_the_photo_is_left() {
+fn a_change_opens_the_photo_and_is_saved_after_a_pause() {
     let (_dir, photos, mut h, [id, other]) = in_detail("by-itself");
     h.app.run("photo.rate", json!({"ids": [other], "rating": 2})).unwrap();
     // a slider that is dragged while the original comes: where it ends counts
@@ -858,11 +858,18 @@ fn a_change_opens_the_photo_and_is_saved_when_the_photo_is_left() {
     expose(&mut h, 1.5);
     assert_eq!(exposure(&h, id), 0.0);
     assert!(h.step_until(WAIT, |h| exposure(h, id) == 1.5), "{:?}", h.app.ui.toast);
-    assert!(!h.step_until(Duration::from_secs(1), |_| edit_of(&photos, 0) != Edited::No), "not while it is worked on");
+    // not while a slider is held, however long that is
+    h.app.run("develop.beginInteraction", json!({"label": "Exposure"})).unwrap();
+    assert!(!h.step_until(Duration::from_secs(3), |_| edit_of(&photos, 0) != Edited::No));
+    h.app.run("develop.endInteraction", json!({})).unwrap();
+    assert!(h.step_until(WAIT, |h| matches!(edit_of(&photos, 0), Edited::Here(_)) && unsaved(h) == Some(false) && idle(h)), "{:?}", h.app.ui.toast);
+    // and nothing more is saved as long as nothing more is done
+    let edits = photos.edit(|l| l.items[0].edits);
+    assert!(!h.step_until(Duration::from_secs(3), |_| photos.edit(|l| l.items[0].edits) != edits));
     assert!(h.app.session.undo.iter().any(|e| e.label.contains("Rat")), "what was done to others can be undone");
 
     select(&mut h, &["b.RW2"]);
-    assert!(h.step_until(WAIT, |h| matches!(edit_of(&photos, 0), Edited::Here(_)) && unsaved(h).is_none()), "{:?}", h.app.ui.toast);
+    assert!(h.step_until(WAIT, |h| unsaved(h).is_none()), "{:?}", h.app.ui.toast);
 
     // its settings come back with the next change, which was made without seeing them
     select(&mut h, &["a.jpg"]);
@@ -874,6 +881,98 @@ fn a_change_opens_the_photo_and_is_saved_when_the_photo_is_left() {
     select(&mut h, &["b.RW2"]);
     assert!(h.step_until(WAIT, |h| unsaved(h).is_none()));
     assert_eq!(photos.edit(|l| l.items[0].asset.modified), saves);
+}
+
+/// Step until an edit is being saved that nobody asked to save.
+fn saves_by_itself(h: &mut Headless) {
+    let saving = |h: &Headless| {
+        h.app.linked_library.originals.as_ref().is_some_and(|(doing, ..)| *doing == crate::linked_library::commands::Doing::SaveByItself)
+    };
+    assert!(h.step_until(WAIT, saving), "{:?}", h.app.ui.toast);
+}
+
+#[test]
+fn what_is_done_while_an_edit_is_saved_is_not_lost() {
+    let (_dir, photos, mut h, [id, other]) = in_detail("meanwhile");
+    expose(&mut h, 1.0);
+    saves_by_itself(&mut h);
+    expose(&mut h, 2.0);
+    assert!(h.step_until(WAIT, |h| photos.edit(|l| l.items[0].edits) == 2 && unsaved(h) == Some(false)), "{:?}", h.app.ui.toast);
+    assert_eq!(exposure(&h, id), 2.0);
+
+    // a command that can't run beside the save waits for it, for the photo that was chosen then
+    expose(&mut h, 3.0);
+    saves_by_itself(&mut h);
+    assert_eq!(h.app.run(REVERT, json!({"confirmed": true})).unwrap(), json!({"waiting": true}));
+    select(&mut h, &["b.RW2"]);
+    assert!(h.step_until(WAIT, |h| edit_of(&photos, 0) == Edited::No && idle(h)), "{:?}", h.app.ui.toast);
+    assert_eq!(edit_of(&photos, 1), Edited::No);
+    assert!(!h.step_until(Duration::from_secs(3), |_| edit_of(&photos, 0) != Edited::No), "it is not saved again");
+    assert_eq!((exposure(&h, id), exposure(&h, other)), (0.0, 0.0));
+}
+
+#[test]
+fn undo_is_saved_like_any_change() {
+    let (_dir, photos, mut h, [id, _]) = in_detail("undo-edit");
+    expose(&mut h, 1.0);
+    assert!(h.step_until(WAIT, |h| photos.edit(|l| l.items[0].edits) == 1 && unsaved(h) == Some(false) && idle(h)));
+    let first = edit_of(&photos, 0);
+    expose(&mut h, 2.0);
+    assert!(h.step_until(WAIT, |h| photos.edit(|l| l.items[0].edits) == 2 && unsaved(h) == Some(false) && idle(h)));
+    h.app.run("edit.undo", json!({})).unwrap();
+    assert_eq!(exposure(&h, id), 1.0);
+    assert!(h.step_until(WAIT, |h| edit_of(&photos, 0) == first && unsaved(h) == Some(false)), "{:?}", h.app.ui.toast);
+}
+
+#[test]
+fn replacing_another_edit_is_asked_about_once_however_much_is_changed() {
+    let (_dir, photos, mut h, [id, _]) = in_detail("asks-in-use");
+    photos.edit(|l| {
+        let asset = l.items[0].asset.id.clone();
+        l.edit_elsewhere(&asset, &picture(), Edited::Elsewhere);
+    });
+    h.app.run(DEVELOP, json!({})).unwrap();
+    assert!(h.step_until(WAIT, |h| unsaved(h).is_some() && idle(h)), "{:?}", h.app.ui.toast);
+    expose(&mut h, 1.0);
+    assert!(h.step_until(WAIT, |h| asked(h) == Some(Question::Replace)));
+    h.app.ui.dialog = None; // no
+    for value in [1.5, 2.0] {
+        expose(&mut h, value);
+        assert!(!h.step_until(Duration::from_secs(2), |h| asked(h).is_some()), "asked again");
+    }
+    assert!(edit_of(&photos, 0) == Edited::Elsewhere && exposure(&h, id) == 2.0, "neither is lost");
+}
+
+#[test]
+fn a_refused_save_is_said_once_and_tried_again_after_the_next_change() {
+    let (_dir, photos, mut h, _) = in_detail("refused-edit");
+    photos.edit(|l| l.refuses = Some(lightcraft_provider::EditError::Declined));
+    expose(&mut h, 1.0);
+    let said = |h: &Headless| h.app.ui.toast.as_ref().is_some_and(|t| t.0.contains("Not saved"));
+    assert!(h.step_until(WAIT, said), "{:?}", h.app.ui.toast);
+    h.app.ui.toast = None;
+    assert!(!h.step_until(Duration::from_secs(3), said), "said again");
+    photos.edit(|l| l.refuses = None);
+    expose(&mut h, 1.5);
+    assert!(h.step_until(WAIT, |h| matches!(edit_of(&photos, 0), Edited::Here(_)) && unsaved(h) == Some(false)), "{:?}", h.app.ui.toast);
+}
+
+/// The content of photo `id` as the catalog has it, which is what its picture is shown by.
+fn content(h: &Headless, id: u64) -> String {
+    h.app.session.catalog.photo(lightcraft_catalog::PhotoId(id)).unwrap().content_hash.clone().unwrap()
+}
+
+#[test]
+fn the_picture_from_before_an_edit_is_not_shown_after_it() {
+    let (_dir, photos, mut h, [id, _]) = in_detail("old-picture");
+    let before = content(&h, id);
+    expose(&mut h, 1.5);
+    assert!(h.step_until(WAIT, |h| exposure(h, id) == 1.5), "{:?}", h.app.ui.toast);
+    select(&mut h, &["b.RW2"]);
+    assert!(h.step_until(WAIT, |h| matches!(edit_of(&photos, 0), Edited::Here(_)) && unsaved(h).is_none()), "{:?}", h.app.ui.toast);
+    assert_ne!(content(&h, id), before, "what is shown now is the picture from before the edit");
+    let photo = h.app.session.catalog.photo(lightcraft_catalog::PhotoId(id)).unwrap();
+    assert!(lightcraft_engine::linked::stand_in_path(&h.app.session, photo).unwrap().exists(), "and the new one is here");
 }
 
 #[test]

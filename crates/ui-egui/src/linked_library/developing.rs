@@ -1,23 +1,35 @@
 //! Developing without a Save: the first change to a photo fetches its original and is made then, and the edit is saved
-//! when the photo is left. A photo with such an edit is opened as it is shown next to the controls, so that they have its
+//! after each pause. The photo is closed once it is left and the provider's picture of that edit is here. A photo with such an edit is opened as it is shown next to the controls, so that they have its
 //! settings. The commands that do each step by itself are in [`super::commands`].
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use lightcraft_catalog::PhotoId;
 use lightcraft_develop::DevelopSettings;
+use lightcraft_engine::linked::edit::Closing;
 use lightcraft_engine::linked::{asset_of, edit, policy};
 use serde_json::{Value, json};
 
-use super::commands::{Doing, idle, originals, question, save_edits};
+use super::commands::{Doing, idle, originals, question, save_by_itself};
 use super::rules::keeps_edits;
-use super::{Question, is_open, name};
+use super::{CLEAR, CLOSE, DELETE, DEVELOP, FETCH, Question, REVERT, SAVE, is_open, name};
 use crate::LightcraftApp;
 use crate::state::{RightPanel, ViewMode};
 
-/// In the grid no photo is left by going to the next one: there an edit is saved once nothing has changed for this long.
+/// An edit is saved once it has not changed for this long, or for as long as the last save took if that is more: each is a
+/// whole new picture, and making them one after the other would slow down what the person does.
+const PAUSE: Duration = Duration::from_millis(1500);
+
+/// The longest pause that is waited for.
+const LONGEST: Duration = Duration::from_secs(10);
+
+/// How long a photo that was left is kept open for the provider's picture of its edit. Closed before that, it would show
+/// the picture from before for a moment.
+const FOR_PICTURE: Duration = Duration::from_secs(10);
+
+/// In the grid no photo is left by going to the next one: there it is closed once nothing has changed for this long.
 const SETTLED: Duration = Duration::from_secs(5);
 
 /// The most photos that a change opens. More would be a long download that nobody asked for by name.
@@ -71,12 +83,29 @@ struct Looked {
     done: bool,
 }
 
+/// The settings of an open photo in use, since when they are as they are, and whether that has been dealt with.
+struct Settled {
+    settings: Arc<DevelopSettings>,
+    since: Instant,
+    done: bool,
+}
+
 #[derive(Default)]
 pub struct Developing {
     looked: Option<Looked>,
     held: VecDeque<Held>,
-    /// The settings that a save has been tried for since the photo was last in use.
+    /// The settings that a save has been tried for since the photo was chosen.
     tried: HashMap<PhotoId, Arc<DevelopSettings>>,
+    settled: HashMap<PhotoId, Settled>,
+    /// The open photos that were in use the last time.
+    used: HashSet<PhotoId>,
+    /// Those that were left, since when they could be closed.
+    closing: HashMap<PhotoId, Instant>,
+    /// When the save that runs by itself was begun, and how long the last one took.
+    saving: Option<Instant>,
+    took: Duration,
+    /// Commands that were given meanwhile.
+    after: VecDeque<(String, Value)>,
     /// The open photos, as of a count of commits, and when that count was new.
     open: Option<(u64, Instant, Vec<PhotoId>)>,
 }
@@ -192,9 +221,45 @@ pub(super) fn tick(app: &mut LightcraftApp, ctx: &egui::Context) {
         }
         return;
     }
-    if app.ui.dialog.is_none() {
-        leave(app, ctx);
-        look(app, ctx);
+    if app.ui.dialog.is_some() {
+        return;
+    }
+    if let Some((id, p)) = app.linked_library.developing.after.pop_front() {
+        if let Err(why) = app.run(&id, p) {
+            app.toast_error(ctx, why);
+        }
+        return;
+    }
+    leave(app, ctx);
+    look(app, ctx);
+}
+
+/// Keep a command that needs the thread for originals while that saves an edit by itself: the person didn't start that, and
+/// should not be told to wait for it. `None`: it can run now.
+pub(super) fn after_saving(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value, String>> {
+    let saves = app.linked_library.originals.as_ref().is_some_and(|(doing, ..)| *doing == Doing::SaveByItself);
+    // (a revert asks first, which needs no waiting)
+    let asks = id == REVERT && p.get("confirmed").and_then(Value::as_bool) != Some(true);
+    if !saves || asks || ![CLEAR, CLOSE, DELETE, DEVELOP, FETCH, REVERT, SAVE].contains(&id) {
+        return None;
+    }
+    let mut p = if p.is_object() { p.clone() } else { json!({}) };
+    if id != CLEAR {
+        // those that are chosen now, and not later
+        match app.session.targets(&p) {
+            Ok(ids) => p["ids"] = ids.iter().map(|id| id.0).collect(),
+            Err(why) => return Some(Err(why.to_string())),
+        }
+    }
+    app.linked_library.developing.after.push_back((id.to_owned(), p));
+    Some(Ok(json!({"waiting": true})))
+}
+
+/// A job of the thread for originals has ended.
+pub(super) fn saved(app: &mut LightcraftApp) {
+    let developing = &mut app.linked_library.developing;
+    if let Some(begun) = developing.saving.take() {
+        developing.took = begun.elapsed();
     }
 }
 
@@ -274,7 +339,7 @@ pub(super) fn opened(app: &mut LightcraftApp, ctx: &egui::Context) {
     }
 }
 
-/// Save the edit of an open photo that is no longer in use, or close it when it has none to save.
+/// Save the edits of open photos after a pause, and close those that are no longer in use.
 fn leave(app: &mut LightcraftApp, ctx: &egui::Context) {
     let commits = app.session.commits();
     let developing = &mut app.linked_library.developing;
@@ -283,28 +348,84 @@ fn leave(app: &mut LightcraftApp, ctx: &egui::Context) {
     }
     let Some((_, since, open)) = &developing.open else { return };
     if open.is_empty() {
+        developing.forget();
         return;
     }
     let left = SETTLED.checked_sub(since.elapsed());
     let grid = matches!(app.ui.view, ViewMode::PhotoGrid | ViewMode::SquareGrid | ViewMode::People | ViewMode::Map);
-    let open = open.clone();
     let in_use = |id: &PhotoId| (!grid || left.is_some()) && (app.session.selection.ids.contains(id) || app.session.active() == Some(*id));
-    app.linked_library.developing.tried.retain(|id, _| !in_use(id));
-    let done: Vec<PhotoId> = open.into_iter().filter(|id| !in_use(id)).collect();
+    let (used, done): (Vec<PhotoId>, Vec<PhotoId>) = open.iter().copied().partition(in_use);
     if let (true, Some(left)) = (grid, left) {
         ctx.request_repaint_after(left);
     }
+    // (one that is chosen anew may be tried again)
+    developing.tried.retain(|id, _| developing.used.contains(id) || !used.contains(id));
+    developing.used = used.iter().copied().collect();
+    developing.settled.retain(|id, _| used.contains(id));
+    developing.closing.retain(|id, _| done.contains(id));
     let (unsaved, saved): (Vec<_>, Vec<_>) = done.into_iter().partition(|id| app.session.unsaved_linked(*id));
-    if !saved.is_empty()
-        && let Err(e) = app.session.close_linked(&saved)
+    let close: Vec<PhotoId> = saved.into_iter().filter(|id| may_close(app, ctx, *id)).collect();
+    if !close.is_empty()
+        && let Err(e) = app.session.close_linked(&close)
     {
         return app.toast_error(ctx, e.to_string());
     }
-    let Some(id) = unsaved.into_iter().find(|id| untried(app, *id)) else { return };
-    try_save(app, ctx, id);
+    let next = unsaved.into_iter().find(|id| untried(app, *id));
+    if let Some(id) = next.or_else(|| used.into_iter().find(|id| paused(app, ctx, *id))) {
+        try_save(app, ctx, id);
+    }
 }
 
-/// Whether the settings of `id` have not been tried to be saved since it was in use.
+impl Developing {
+    /// No photo is open.
+    fn forget(&mut self) {
+        self.tried.clear();
+        self.settled.clear();
+        self.used.clear();
+        self.closing.clear();
+    }
+}
+
+/// Whether the provider's picture of photo `id`, that was left, is here, or has been waited for long enough.
+fn may_close(app: &mut LightcraftApp, ctx: &egui::Context, id: PhotoId) -> bool {
+    let since = *app.linked_library.developing.closing.entry(id).or_insert_with(Instant::now);
+    let Some(left) = FOR_PICTURE.checked_sub(since.elapsed()).filter(|_| app.linked_library.live.is_some()) else { return true };
+    let waits = match app.session.closing_linked(id) {
+        Closing::Same => false,
+        Closing::Outdated => true,
+        Closing::New(photo) => super::pictures::waits_to_close(app, &photo),
+    };
+    if waits {
+        ctx.request_repaint_after(left);
+    }
+    !waits
+}
+
+/// Whether the settings of photo `id`, which is in use, are to be saved now. Says so once for the same settings.
+fn paused(app: &mut LightcraftApp, ctx: &egui::Context, id: PhotoId) -> bool {
+    let Some(settings) = app.session.catalog.photo(id).map(|p| p.develop.clone()) else { return false };
+    let developing = &mut app.linked_library.developing;
+    let pause = PAUSE.max(developing.took.min(LONGEST));
+    let new = || Settled { settings: settings.clone(), since: Instant::now(), done: false };
+    let settled = developing.settled.entry(id).or_insert_with(new);
+    if settled.settings != settings {
+        *settled = new();
+    }
+    // (a crop is not done as long as its frame is shown)
+    if settled.done || app.ui.right == RightPanel::Crop {
+        return false;
+    }
+    if let Some(left) = pause.checked_sub(settled.since.elapsed()) {
+        ctx.request_repaint_after(left);
+        return false;
+    }
+    settled.done = true;
+    // whether to replace another program's edit is asked once, and not after each change
+    let declined = developing.tried.contains_key(&id) && !app.session.linked_elsewhere(&[id]).is_empty();
+    !declined && untried(app, id) && app.session.unsaved_linked(id)
+}
+
+/// Whether the settings of `id` have not been tried to be saved since it was chosen.
 fn untried(app: &LightcraftApp, id: PhotoId) -> bool {
     let now = app.session.catalog.photo(id).map(|p| &p.develop);
     app.linked_library.developing.tried.get(&id) != now
@@ -313,10 +434,16 @@ fn untried(app: &LightcraftApp, id: PhotoId) -> bool {
 fn try_save(app: &mut LightcraftApp, ctx: &egui::Context, id: PhotoId) {
     let Some(settings) = app.session.catalog.photo(id).map(|p| p.develop.clone()) else { return };
     app.linked_library.developing.tried.insert(id, settings);
-    let asked = if app.session.linked_elsewhere(&[id]).is_empty() { save_edits(app, &[id], false) } else { question(app, Question::Replace, &[id]) };
+    let asked = if app.session.linked_elsewhere(&[id]).is_empty() { begin(app, &[id]) } else { question(app, Question::Replace, &[id]) };
     if let Err(why) = asked {
         app.toast_error(ctx, why);
     }
+}
+
+fn begin(app: &mut LightcraftApp, ids: &[PhotoId]) -> Result<Value, String> {
+    let begun = save_by_itself(app, ids)?;
+    app.linked_library.developing.saving = Some(Instant::now());
+    Ok(begun)
 }
 
 /// Before the program ends: start saving an edit that is not saved, or say that something is not done. Those that can't be
@@ -329,7 +456,7 @@ pub fn before_quitting(app: &mut LightcraftApp) -> Option<String> {
     if idle && is_open(app) {
         let unsaved = app.session.developing_linked().into_iter().filter(|id| app.session.unsaved_linked(*id));
         let ids: Vec<PhotoId> = unsaved.filter(|id| untried(app, *id) && app.session.linked_elsewhere(&[*id]).is_empty()).collect();
-        if !ids.is_empty() && save_edits(app, &ids, false).is_ok() {
+        if !ids.is_empty() && begin(app, &ids).is_ok() {
             for id in ids {
                 if let Some(photo) = app.session.catalog.photo(id) {
                     app.linked_library.developing.tried.insert(id, photo.develop.clone());
@@ -343,7 +470,7 @@ pub fn before_quitting(app: &mut LightcraftApp) -> Option<String> {
 
 /// Refuse to open another library while changes wait for the provider of this one.
 pub fn may_leave(app: &LightcraftApp) -> Result<(), String> {
-    if app.linked_library.originals.as_ref().is_some_and(|(doing, ..)| *doing == Doing::Save) {
+    if app.linked_library.originals.as_ref().is_some_and(|(doing, ..)| matches!(doing, Doing::Save | Doing::SaveByItself)) {
         return Err("wait until your edit has been saved before switching libraries".into());
     }
     match super::sending(app) {
