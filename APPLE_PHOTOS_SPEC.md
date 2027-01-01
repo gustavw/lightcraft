@@ -5,8 +5,9 @@
 - **Design:** [docs/linked-library/](docs/linked-library/README.md) has the drawings and the rules. The reasons are in
   [docs/apple-photos-integration.md](docs/apple-photos-integration.md) and
   [docs/photo-provider-design.md](docs/photo-provider-design.md)
-- **Next step:** the user tries the build of Phase 6 in the test account, and the viewer (3.6) on their own library. Live
-  Photos are left for later. iCloud is unverified.
+- **Next step:** the user has tried the build of Phase 6 in the test account, and the viewer (3.6) on their own library with
+  iCloud Photos. Whether a build may write to that library is the user's decision, and it needs a checked backup first
+  (3.6). On 1 January 2027 the computer had no Time Machine disk set up. Live Photos are left for later.
 
 MUST, SHOULD and MAY are used as in RFC 2119. `AGENTS.md` applies to all work. Section 3 takes precedence over every
 functional requirement.

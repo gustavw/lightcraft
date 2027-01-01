@@ -100,7 +100,21 @@ The user ran the viewer on their own library of about 19,000 photos and videos, 
 With small pictures for the grid, the same day: 6 to 12 ms for a picture, and 84 ms in one period of the log. Nothing failed
 and nothing queued. The user found it slow all the same. What was not on screen, or one screen away, was not loaded, so
 every scroll met empty cells. Thumbnails of the whole library are made in the background since then, and the log says how
-long cells on screen wait. **That has not been measured with Apple Photos yet.**
+long cells on screen wait.
+
+The user ran that build on the same library, still on 1 January 2027:
+
+| Case | Result |
+|---|---|
+| Thumbnails made in the background | 11,875 in the first 30 seconds, and 17,689 within five and a half minutes of starting the app |
+| Time for each | 7 to 8 ms on average |
+| Disk space for all thumbnails | 615 MB |
+| Skipped, because the computer has no picture that is good enough | 4,874. They are made when they are scrolled to |
+| Failed | 2 |
+| Changes asked of Photos, by the receipts | None |
+
+Only 13 cells had to wait for a thumbnail on screen in that run: half within 24 ms, and the slowest 67 ms. **That is too few
+to say how scrolling through the photos that are only in iCloud feels.**
 
 ## What was changed at the provider, and how it goes
 
