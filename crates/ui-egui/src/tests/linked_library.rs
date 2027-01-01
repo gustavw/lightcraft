@@ -6,7 +6,7 @@ use std::time::Duration;
 use lightcraft_engine::Session;
 use lightcraft_engine::linked::folder_name;
 use lightcraft_provider::standin::{Cloud, NAME, Shared};
-use lightcraft_provider::{Edited, Provider};
+use lightcraft_provider::{Ability, Edited, Provider};
 use serde_json::json;
 
 use crate::headless::Headless;
@@ -533,6 +533,131 @@ fn a_shared_album_is_marked_and_its_photos_can_only_be_looked_at() {
         assert!(asked(&h).is_none(), "{id} asks nothing");
     }
     assert!(photos.edit(|l| l.made.is_empty()));
+}
+
+/// A provider that keeps what is said of photos and their edits, but deletes nothing and leaves albums alone.
+fn marks_only(name: &str) -> (Dir, Shared, Headless) {
+    let (dir, photos, mut h) = app(name);
+    photos.edit(|l| l.marks_only = true);
+    assert!(h.step_until(WAIT, |h| pictures(h) == 2 && h.app.session.linked_lets().is_some_and(|can| !can.changes.contains(&Ability::Delete))));
+    photos.edit(|l| {
+        let ids = l.items.iter().map(|i| i.asset.id.clone()).collect();
+        l.set_albums(vec![(lightcraft_provider::Album { id: "trip".into(), title: "Trip".into(), ..Default::default() }, ids)]);
+    });
+    assert!(h.step_until(WAIT, |h| h.app.session.catalog.albums().any(|a| a.name == "Trip")));
+    (dir, photos, h)
+}
+
+/// What is said for long enough to be read, and then taken away.
+fn refusal(h: &mut Headless) -> String {
+    let (text, until, _) = h.app.ui.toast.take().unwrap_or_default();
+    assert!(text.is_empty() || until - h.app.tick_now() > 4.0, "{text}");
+    text
+}
+
+#[test]
+fn whatever_way_a_photo_is_deleted_a_refusal_is_shown() {
+    let (_dir, photos, mut h) = marks_only("delete-refused");
+    select(&mut h, &["a.jpg"]);
+    let key = |h: &mut Headless| {
+        h.request("ui.key", json!({"key": "Backspace"}), WAIT);
+        h.step();
+    };
+    h.app.ui.toast = None;
+    key(&mut h);
+    assert!(refusal(&mut h).contains("doesn't delete"), "the key");
+    crate::menubar::run_native_command(&mut h.app, "photo.delete", json!({}));
+    assert!(refusal(&mut h).contains("doesn't delete"), "the menu");
+    let _ = crate::menubar::run_item(&mut h.app, "photo.delete", json!({}));
+    assert!(refusal(&mut h).contains("doesn't delete"), "the context menu");
+
+    // in an album the key takes a photo out of it
+    let trip = h.app.session.catalog.albums().find(|a| a.name == "Trip").unwrap().id.0;
+    h.app.run("library.source", json!({"kind": "album", "id": trip})).unwrap();
+    select(&mut h, &["a.jpg"]);
+    h.app.ui.toast = None;
+    key(&mut h);
+    let said = refusal(&mut h);
+    assert!(said.starts_with("Albums and folders can't be changed"), "{said}");
+    assert!(asked(&h).is_none() && photos.edit(|l| l.made.is_empty() && l.items.len() == 3));
+}
+
+#[test]
+fn every_refused_change_is_said() {
+    let (_dir, photos, mut h) = marks_only("says-no");
+    let id = select(&mut h, &["a.jpg"])[0];
+    let trip = h.app.session.catalog.albums().find(|a| a.name == "Trip").unwrap().id.0;
+    let refused = |h: &mut Headless, id: &str, p: serde_json::Value| {
+        h.app.ui.toast = None;
+        let _ = h.app.run(id, p);
+        let said = refusal(h);
+        assert!(!said.is_empty() && !said.contains("command `"), "{id}: {said:?}");
+    };
+    for (command, p) in [
+        ("photo.delete", json!({})),
+        ("album.create", json!({"name": "New"})),
+        ("album.rename", json!({"id": trip, "name": "New"})),
+        ("album.delete", json!({"id": trip})),
+        ("album.removePhotos", json!({"id": trip, "ids": [id]})),
+        ("album.move", json!({"id": trip})),
+        ("photo.setMeta", json!({"title": "x"})),
+        ("photo.restore", json!({"ids": [id]})),
+        ("photo.virtualCopy", json!({})),
+        ("version.create", json!({"name": "x"})),
+        ("develop.merge", json!({})),
+        ("library.import", json!({})),
+        ("app.export", json!({})),
+        ("dialog.export", json!({})),
+        ("dialog.rename", json!({})),
+        ("photo.editInExternal", json!({})),
+        (SAVE, json!({})),
+        (CLOSE, json!({})),
+    ] {
+        refused(&mut h, command, p);
+    }
+    // where nothing can be changed, nor can what ends in an edit
+    photos.edit(|l| l.view_only = true);
+    h.app.run(crate::linked_library::OPEN, json!({})).unwrap();
+    assert!(h.step_until(WAIT, |h| crate::linked_library::view_only(&h.app)));
+    select(&mut h, &["a.jpg"]);
+    for (command, p) in [
+        ("photo.rate", json!({"rating": 3})),
+        ("develop.set", json!({"control": "light.exposure", "value": 1.0})),
+        ("photo.rotateRight", json!({})),
+        ("tool.brush", json!({})),
+        (REVERT, json!({})),
+        (FAVOURITE, json!({})),
+    ] {
+        refused(&mut h, command, p);
+    }
+}
+
+#[test]
+fn nothing_is_refused_aloud_that_nobody_asked_for() {
+    let (_dir, _photos, mut h) = marks_only("quiet");
+    select(&mut h, &["a.jpg"]);
+    let quiet = |h: &mut Headless, command: &str, p: serde_json::Value| {
+        h.app.ui.toast = None;
+        // (what is refused was asked for; what is shown must not ask for more)
+        if h.app.run(command, p.clone()).is_err() {
+            return;
+        }
+        (0..4).for_each(|_| h.step());
+        // (a panel that is turned off says so, briefly)
+        let refused = h.app.ui.toast.as_ref().is_some_and(|t| t.1 - h.app.tick_now() > 4.0);
+        assert!(!refused, "{command} {p}: {:?}", h.app.ui.toast);
+        h.app.ui.dialog = None;
+    };
+    for command in ["view.photoGrid", "view.squareGrid", "view.detail", "view.compare", "view.survey", "view.map", "view.people"] {
+        quiet(&mut h, command, json!({}));
+    }
+    h.app.run("view.detail", json!({})).unwrap();
+    for (command, ..) in crate::menus::ui_commands().filter(|c| c.0.starts_with("panel.") || c.0.starts_with("dialog.")) {
+        quiet(&mut h, command, json!({}));
+    }
+    for (tab, _) in crate::panels::settings::TABS {
+        quiet(&mut h, "app.settings", json!({"tab": tab}));
+    }
 }
 
 #[test]

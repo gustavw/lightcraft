@@ -369,6 +369,9 @@ impl LightcraftApp {
         let (photo, left_out) = self.masks_left_out();
         let toast_before = self.ui.toast.clone();
         let r = self.run_command(id, params);
+        if let Some(why) = r.as_ref().err().and_then(|e| crate::linked_library::refusal_text(self, id, e)) {
+            self.toast_error_now(why); // (many callers pass over a refusal: what an ordinary library refuses is greyed out)
+        }
         // (the commands that add or show a mask: Lens Blur's Find Subject adds one too)
         if ["mask.", "tool.", "lensBlur."].iter().any(|family| id.starts_with(family)) {
             let (now, past) = self.masks_left_out();

@@ -58,6 +58,8 @@ pub struct StandIn {
     pub made: Vec<Change>,
     /// It keeps no changes at all.
     pub view_only: bool,
+    /// Neither photos nor albums can be made, changed in number or deleted: only what is said of a photo, and its edit.
+    pub marks_only: bool,
     /// Tokens before this position have expired.
     pub expired_before: usize,
     /// It tells when something changes ([`PhotoLibrary::watch`]), to those who listen.
@@ -371,6 +373,9 @@ impl Editor for Shared {
 impl Organizer for Shared {
     fn abilities(&self) -> &[Ability] {
         use Ability::*;
+        if self.edit(|l| l.marks_only) {
+            return &[Rating, Favourite, Caption, Keywords, Created, Location];
+        }
         &[Rating, Favourite, Caption, Keywords, Albums, Folders, Delete, Created, Location]
     }
     fn change(&self, change: &Change) -> Result<Option<String>, EditError> {

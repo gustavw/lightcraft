@@ -94,7 +94,10 @@ impl Before {
             (Ok(changes), _) if changes.is_empty() => return Ok(()),
             (Ok(changes), Some((of, can))) if of == library => match changes.iter().find(|c| !can.changes.contains(&ability(&self.catalog, c))) {
                 None => Ok(changes),
-                Some(_) => Err("this can't be changed there"),
+                Some(c) if matches!(ability(&self.catalog, c), Ability::Albums | Ability::Folders) => {
+                    Err("albums and folders can't be changed from this program")
+                }
+                Some(_) => Err("this can't be changed from this program"),
             },
             (Ok(_), _) => Err("the photos can't be reached now"),
             (Err(why), _) => Err(why),

@@ -21,7 +21,9 @@ pub fn delete_in_album(app: &mut LightcraftApp, ctx: &egui::Context) -> bool {
             let what = crate::i18n::tr_format!("{n} photo{}", if n == 1 { "" } else { "s" }, n = n);
             app.toast(ctx, crate::i18n::tr_format!("Removed {what} from {name}", what = what, name = name));
         }
-        Err(e) => app.toast(ctx, e),
+        // (in a linked library the reason has been said)
+        Err(e) if !crate::linked_library::is_open(app) => app.toast(ctx, e),
+        Err(_) => {}
     }
     true
 }

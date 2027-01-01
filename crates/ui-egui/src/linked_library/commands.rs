@@ -228,7 +228,11 @@ fn delete(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
         return Err(crate::i18n::tr("Select the photos to delete").into());
     }
     if !app.session.linked_can(Ability::Delete) {
-        return Err(crate::i18n::tr_format!("Photos in {name} can't be deleted from here now", name = name(app)));
+        let text = match app.session.linked_lets() {
+            Some(_) => crate::i18n::tr_format!("This program doesn't delete photos in {name}. Delete them there", name = name(app)),
+            None => crate::i18n::tr_format!("Photos in {name} can't be deleted from here now", name = name(app)),
+        };
+        return Err(text);
     }
     idle(app)?;
     question(app, Question::Delete, &ids)
@@ -478,5 +482,5 @@ fn say(app: &mut LightcraftApp, ctx: &egui::Context, job: Doing, done: &Fetched)
         Doing::Fetch | Doing::Develop if done.cancelled => crate::i18n::tr_format!("Stopped. Originals fetched: {n}", n = n),
         Doing::Fetch | Doing::Develop => crate::i18n::tr_format!("Originals fetched: {n}. They take {size}", n = n, size = size),
     };
-    app.toast(ctx, text);
+    super::rules::note(app, ctx, text);
 }

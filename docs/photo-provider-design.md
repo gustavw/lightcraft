@@ -231,6 +231,11 @@ It is not known whether Apple Photos tells of hidden photos while its Hidden alb
 be saved. If it doesn't tell, a hidden photo looks deleted, and is shown in Recently Deleted here. The live build always ends
 at 3: it may only change the photos of one album, and an album is read without its hidden photos.
 
+**A refusal is always shown.** What an ordinary library would have done, and this one refuses, is said for six seconds, whether
+it was asked for with a key, in a menu or by dragging (`rules::refusal_text`, called by `LightcraftApp::run_typed`). Many of the
+callers pass over an error, since an ordinary library greys out what it can't do. Questions that a panel asks by itself are not
+answered aloud. Other messages stay for as long as it takes to read them.
+
 These are the commands for scripts:
 
 | Command | What it does |

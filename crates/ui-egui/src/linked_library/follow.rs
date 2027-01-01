@@ -231,14 +231,14 @@ fn apply(app: &mut LightcraftApp, ctx: &egui::Context, event: Event) {
             app.linked_library.shown.fetched(asset.clone());
             let back = app.session.keeps_hidden_edit(&asset);
             match app.session.develop_linked(&asset, &info, edit) {
-                Ok(_) if back => app.toast(ctx, crate::i18n::tr("Your edit from before this photo was hidden is back")),
+                Ok(_) if back => super::rules::note(app, ctx, crate::i18n::tr("Your edit from before this photo was hidden is back")),
                 // (its settings are on the controls, as when it was left)
                 Ok(false) if app.linked_library.developing.comes_back(&asset) => {}
-                Ok(false) => app.toast(ctx, crate::i18n::tr("Open for developing. Your changes are saved as you make them")),
+                Ok(false) => super::rules::note(app, ctx, crate::i18n::tr("Open for developing. Your changes are saved as you make them")),
                 Ok(true) => {
                     let text =
                         crate::i18n::tr_format!("Its edit in {name} was made by another program: you start from the original", name = name(app));
-                    app.toast(ctx, text);
+                    super::rules::note(app, ctx, text);
                 }
                 Err(e) => app.toast_error(ctx, e.to_string()),
             }

@@ -347,11 +347,11 @@ pub(super) fn opened(app: &mut LightcraftApp, ctx: &egui::Context) {
     }
     if elsewhere && !edited {
         let text = crate::i18n::tr_format!("Its edit in {name} was made by another program: you start from the original", name = name(app));
-        app.toast(ctx, text);
+        super::rules::note(app, ctx, text);
     } else if edited && lost {
-        app.toast(ctx, crate::i18n::tr("Your settings are back. Change them from here"));
+        super::rules::note(app, ctx, crate::i18n::tr("Your settings are back. Change them from here"));
     } else if lost {
-        app.toast(ctx, crate::i18n::tr("The original is here. Make the change again"));
+        super::rules::note(app, ctx, crate::i18n::tr("The original is here. Make the change again"));
     }
 }
 

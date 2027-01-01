@@ -1,10 +1,12 @@
 //! What the window offers and refuses while a linked library is open. The engine checks its own commands
 //! ([`lightcraft_engine::linked::policy`]).
 
+use lightcraft_engine::ErrorKind;
 use serde_json::Value;
 
 use super::{Asked, DELETE, PUT_BACK, Question, is_open, name};
 use crate::LightcraftApp;
+use crate::command_error::CommandError;
 
 /// Whether the Info panel only shows the field `key` (its `photo.setMeta` name): the provider does not take it.
 pub fn read_only(app: &LightcraftApp, key: &str) -> bool {
@@ -67,6 +69,40 @@ pub fn changed_text(app: &LightcraftApp, id: &str, answer: &Value) -> Option<Str
         return Some(crate::i18n::tr_format!("Earlier values put back. Photos: {n}, albums: {albums}", n = n, albums = albums));
     }
     (n > 1).then(|| crate::i18n::tr_format!("Changed in {name}. Photos: {n}", name = name(app), n = n))
+}
+
+/// Say `text`, for as long as it takes to read: a toast is made for a word or two.
+pub(super) fn note(app: &mut LightcraftApp, ctx: &egui::Context, text: impl Into<String>) {
+    const LETTERS_A_SECOND: f64 = 15.0;
+    let text = text.into();
+    let long = text.chars().count() as f64 / LETTERS_A_SECOND;
+    app.toast_for(ctx, text, long.clamp(crate::TOAST_SECONDS, crate::ERROR_TOAST_SECONDS));
+}
+
+/// Whether a panel or a page of the settings runs command `id` with every frame, to show what it answers.
+fn asks_by_itself(id: &str) -> bool {
+    id.ends_with(".list") || id == "library.smartPreviewsLocation"
+}
+
+/// What to say when command `id` was refused since the photos are another program's: in an ordinary library it would have
+/// done something, so the person expects it to. `None`: that is not why, or nobody asked for it.
+pub fn refusal_text(app: &LightcraftApp, id: &str, e: &CommandError) -> Option<String> {
+    use lightcraft_engine::linked::policy;
+    if !is_open(app)
+        || e.kind == ErrorKind::Cancelled
+        || app.session.selected().is_empty() && app.session.active().is_none() && check(app, id).is_ok()
+    {
+        return None;
+    }
+    let ours = id.starts_with("linkedLibrary.") || id == DELETE || policy::sends(id) || policy::develops(id);
+    if !ours && (asks_by_itself(id) || check(app, id).is_ok()) {
+        return None;
+    }
+    // (the name of the command is for programs)
+    let why = e.message.strip_prefix("command `").and_then(|m| m.split_once("` is not available right now: ")).map_or(&*e.message, |(_, why)| why);
+    let mut letters = why.chars();
+    let first = letters.next()?;
+    Some(first.to_uppercase().chain(letters).collect())
 }
 
 /// What is being sent to the provider, as an activity's name; `None`: nothing. Whoever quits now loses it: at the next start

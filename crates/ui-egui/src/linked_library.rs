@@ -47,7 +47,7 @@ pub use open::{is_open, name, providers, read_only_album};
 #[cfg(not(target_arch = "wasm32"))]
 pub use pictures::{only_in_cloud, original_note, thumb_size, waits_for_picture};
 pub use question::{Asked, Question};
-pub use rules::{album_note, changed_text, check, fields_note, for_a_person, read_only, recover_note, sending, view_only};
+pub use rules::{album_note, changed_text, check, fields_note, for_a_person, read_only, recover_note, refusal_text, sending, view_only};
 #[cfg(target_arch = "wasm32")]
 pub use web::{State, before_quitting, is_open, may_leave, name, only_in_cloud, original_note, providers, read_only_album, run, thumb_size, tick};
 
