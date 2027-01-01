@@ -13,7 +13,7 @@ use super::provider::standin::{Cloud, NAME, Shared};
 use super::provider::{Change, EditError, Edited, Settings};
 use super::send::Next;
 use super::sync::Applied;
-use super::worker::{Event, Live, Wanted};
+use super::worker::{Event, For, Live, Wanted};
 use super::*;
 use crate::Result;
 use lightcraft_catalog::Flag;
@@ -47,7 +47,7 @@ impl Drop for Dir {
 }
 
 fn start(dir: &Dir, photos: &Shared, token: Vec<u8>) -> Live {
-    Live::start(Arc::new(photos.clone()), token, crate::smart::dir(&dir.library()), || ()).unwrap()
+    Live::start(Arc::new(photos.clone()), token, &dir.library(), || ()).unwrap()
 }
 
 /// Apply what the thread says until `done`.

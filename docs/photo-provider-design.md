@@ -303,6 +303,10 @@ it (favourites too), and a deleted album or folder with its photos.
 Undo follows the same rule: when a rating, a time, words or an album were changed elsewhere, the undo steps that would
 take that back are forgotten.
 
+**Receipts.** Apart from the values, `linked-receipts.jsonl` notes each change before the provider is asked, and its answer:
+also deleted photos, new albums and saved edits. It has identifiers and no values, so it says what was done and not how to
+put it back (`crates/engine/src/linked/receipts.rs`).
+
 Not kept: a new album (delete it), deleted photos (recovered at the provider), and an edit that a later edit replaced (the
 original is never changed).
 

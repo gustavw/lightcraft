@@ -43,12 +43,12 @@ pub use menu::{COMMANDS, menu};
 #[cfg(not(target_arch = "wasm32"))]
 pub use open::{is_open, name, providers, read_only_album};
 #[cfg(not(target_arch = "wasm32"))]
-pub use pictures::{only_in_cloud, original_note, waits_for_picture};
+pub use pictures::{only_in_cloud, original_note, waits_for_picture, waits_for_thumb};
 pub use question::{Asked, Question};
 pub use rules::{album_note, changed_text, check, fields_note, for_a_person, read_only, recover_note, sending, view_only};
 #[cfg(target_arch = "wasm32")]
 pub use web::{
-    State, before_quitting, is_open, may_leave, name, only_in_cloud, original_note, providers, read_only_album, run, tick, waits_for_picture,
+    State, before_quitting, is_open, may_leave, name, only_in_cloud, original_note, providers, read_only_album, run, tick, waits_for_thumb,
 };
 
 /// The command that opens a provider's linked library.

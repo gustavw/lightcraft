@@ -49,12 +49,14 @@ c4.Container_Boundary(engine_box, "Engine"):
     c4.Component(sync, "Taking in", "Turns what the provider says into catalog changes.", technology="sync")
     c4.Component(send, "Sending", "Finds what a command changed, and queues it for the provider.", technology="send")
     c4.Component(journal, "Earlier values", "Writes down what a change replaces, and puts it back.", technology="journal")
+    c4.Component(receipts, "Receipts", "Notes every change asked of the provider before it is asked, and the answer.", technology="receipts")
     c4.Component(develop, "Developing", "Opens an original, saves the edit and reverts it.", technology="edit")
     c4.Component(policy, "Allowed commands", "The list of what runs in a linked library.", technology="policy")
     c4.Component(cull, "Culling", "Scores the pictures already here.", technology="cull")
 
 c4.Rel(threads, sync, "Hears what changed", description="")
 c4.Rel(threads, send, "Makes changes with", description="")
+c4.Rel(threads, receipts, "Reaches the provider through", description="")
 c4.Rel(threads, develop, "Saves with", description="")
 c4.Rel(sync, send, "Drops undo steps that no longer hold", description="")
 c4.Rel(sync, journal, "Forgets hidden photos in", description="")
@@ -64,6 +66,7 @@ c4.Rel(send, policy, "Asks what is sent", description="")
 c4.Rel(policy, journal, "Lists the command of", description="")
 c4.Rel(policy, develop, "Asks whether a photo is open", description="")
 c4.Rel(known, send, "Holds the queue of", description="")
+c4.Rel(known, receipts, "Sums up", description="")
 c4.Rel(known, cull, "Holds the scores of", description="")
 c4.Rel(known, develop, "Counts open photos", description="")
 c4.Rel(known, threads, "Measures the originals of", description="")
@@ -80,7 +83,7 @@ c4.Container_Boundary(window_box, "Window"):
     c4.Component(win_open, "What is open", "Whether a linked library is open, and whose photos it shows.", technology="linked_library, open")
     c4.Component(win_commands, "Commands", "Those that ask a person or need the threads. Opens a photo when it is changed, and saves it when it is left.", technology="commands, developing, web")
     c4.Component(win_question, "Questions", "What is asked before something is lost.", technology="question")
-    c4.Component(win_pictures, "Pictures", "Asks for those on screen.", technology="pictures")
+    c4.Component(win_pictures, "Pictures", "Asks for small ones on screen, and a large one of what is opened.", technology="pictures")
     c4.Component(win_rules, "Offered or refused", "What the window shows as possible.", technology="rules, menu, fields")
     c4.Component(win_cull, "Culling", "Has missing pictures made, then scores in parts.", technology="cull")
 
@@ -151,6 +154,7 @@ trace known -> code.engine_linked_status : realized-by
 trace sync -> code.engine_linked_sync : realized-by
 trace send -> code.engine_linked_send : realized-by
 trace journal -> code.engine_linked_journal : realized-by
+trace receipts -> code.engine_linked_receipts : realized-by
 trace develop -> code.engine_linked_edit : realized-by
 trace policy -> code.engine_linked_policy : realized-by
 trace cull -> code.engine_linked_cull : realized-by
@@ -178,6 +182,7 @@ trace pk_calls -> code.photokit_imp_edit : realized-by
 trace pk_calls -> code.photokit_imp_host : realized-by
 trace pk_calls -> code.photokit_imp_organize : realized-by
 trace pk_calls -> code.photokit_imp_originals : realized-by
+trace pk_calls -> code.photokit_imp_picture : realized-by
 trace pk_standin -> code.photokit_standin : realized-by
 trace iface -> code.provider_root : realized-by
 trace standin -> code.provider_standin : realized-by
@@ -187,6 +192,7 @@ trace pk_guard -> decisions.d02 : satisfies
 trace pk_viewer -> decisions.d03 : satisfies
 trace journal -> decisions.d04 : satisfies
 trace send -> decisions.d04 : satisfies
+trace receipts -> decisions.d15 : satisfies
 trace win_commands -> decisions.d05 : satisfies
 trace win_commands -> decisions.d14 : satisfies
 trace win_rules -> decisions.d05 : satisfies

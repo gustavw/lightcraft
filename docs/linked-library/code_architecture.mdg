@@ -22,6 +22,8 @@ general.VerticalContainer(code_library, "Foundation"):
     general.RoundedRectangle(engine_linked_state, "state.rs")
 general.VerticalContainer(code_policy, "Allowed commands"):
     general.RoundedRectangle(engine_linked_policy, "policy.rs")
+general.VerticalContainer(code_receipts, "Receipts"):
+    general.RoundedRectangle(engine_linked_receipts, "receipts.rs")
 general.VerticalContainer(code_send, "Sending"):
     general.RoundedRectangle(engine_linked_send, "send.rs")
 general.VerticalContainer(code_sync, "Taking in"):
@@ -49,6 +51,7 @@ general.VerticalContainer(code_pk_calls, "PhotoKit calls"):
     general.RoundedRectangle(photokit_imp_host, "host.rs")
     general.RoundedRectangle(photokit_imp_organize, "organize.rs")
     general.RoundedRectangle(photokit_imp_originals, "originals.rs")
+    general.RoundedRectangle(photokit_imp_picture, "picture.rs")
 general.VerticalContainer(code_pk_entry, "Entry"):
     general.RoundedRectangle(photokit_root, "lib.rs")
 general.VerticalContainer(code_pk_guard, "Guard"):

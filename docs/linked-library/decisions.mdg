@@ -13,6 +13,7 @@ general.VerticalContainer(safety, "Nothing is lost"):
     general.RoundedRectangle(d04, "D04: A value is noted before it is replaced, and can be put back")
     general.RoundedRectangle(d05, "D05: Only a person can say yes to deleting photos")
     general.RoundedRectangle(d06, "D06: An edit is saved only on the version it was made from")
+    general.RoundedRectangle(d15, "D15: No change is asked for without a receipt")
 general.VerticalContainer(shape, "The parts stay apart"):
     general.RoundedRectangle(d07, "D07: Apple Photos is one provider, and only the app names it")
     general.RoundedRectangle(d08, "D08: What a provider can do is optional, and said when it is missing")

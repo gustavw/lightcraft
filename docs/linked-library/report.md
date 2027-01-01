@@ -86,10 +86,30 @@ originals say went from 2.2 s to under 1 ms. 100 captions went from 3.6 s to 0.5
 Run them again with `--release --ignored`: `linked::tests::measure` in the engine, and
 `a_large_library_in_the_window` in `ui-egui`. `PHOTOS` sets how many.
 
+### With Apple Photos
+
+The user ran the viewer on their own library of about 19,000 photos and videos, with iCloud Photos, on 1 January 2027.
+
+| Case | Result |
+|---|---|
+| Everything listed | Within two and a half minutes |
+| Disk space for the list | About 86 MB |
+| Pictures of 1,440 pixels for a grid of the whole library | 4.4 a second, 0.65 MB each. It would have taken over an hour, and the limit of 2 GB would have been reached at about 3,000 |
+| Deleting a photo | Refused |
+
+Since then a grid asks for small pictures instead. **That has not been measured with Apple Photos yet.**
+
+## What was changed at the provider, and how it goes
+
+- `linked-receipts.jsonl` in the library's folder has a line before each change and one with the answer, by the provider's
+  identifiers. Without the first line nothing is asked. `linkedLibrary.status` sums up what was asked since the library
+  was opened, as `receipts`.
+- The log of the app has how long listing took, how many pictures were made and how long each took, and what the receipts
+  say when the library is closed.
+
 ## Not shown
 
-- **iCloud Photos and shared albums.** The test account has neither. That is what the viewer is for, and it has never been started.
-- **A large library in Apple Photos.** The test library has 33 items.
+
 - **Windows, Linux and the web build** with these changes.
 - **A screen reader** on what is new.
 - **Writing to a person's own library.** No build can do it.

@@ -322,3 +322,31 @@ fn undo_never_takes_back_a_rating_or_time_given_elsewhere() {
     assert_eq!((s.undo.len(), s.redo.len(), s.linked_waiting()), (0, 0, 0));
     assert_eq!(lib.edit(|l| (l.items[0].asset.rating, l.items[0].asset.created)), (3, time));
 }
+
+#[test]
+fn every_change_and_its_answer_is_noted_and_without_a_note_nothing_is_changed() {
+    let dir = Dir::new("receipts");
+    let (lib, ids, mut s, live) = changing(&dir);
+    let summary = || crate::linked::receipts::summary(&dir.library()).unwrap();
+    assert!(summary().can_change && summary().asked.is_empty(), "opened, and nothing asked for");
+
+    let numbers = numbers(&s, &ids[..2]);
+    s.execute("photo.rate", &json!({"ids": numbers, "rating": 4})).unwrap();
+    settle(&mut s, &live);
+    let gone = develop::work(&mut s, &live, Job::Delete(ids[..1].to_vec()));
+    assert_eq!(gone.fetched, 1);
+    let now = summary();
+    assert_eq!((now.asked.get("rating"), now.asked.get("deletePhotos"), now.done, now.refused), (Some(&1), Some(&1), 2, 0));
+    let text = std::fs::read_to_string(dir.library().join("linked-receipts.jsonl")).unwrap();
+    assert!(text.contains(&ids[0]) && !text.contains(".jpg") && !text.contains(".RW2"), "identifiers, and no names: {text}");
+
+    // the file can't be written to
+    let file = dir.library().join("linked-receipts.jsonl");
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    let before = lib.edit(|l| l.items.iter().map(|i| i.asset.rating).collect::<Vec<_>>());
+    s.execute("photo.rate", &json!({"ids": numbers[1..], "rating": 1})).unwrap();
+    let refused = settle(&mut s, &live);
+    assert!(refused.iter().any(|why| why.contains("could not be noted")), "{refused:?}");
+    assert_eq!(lib.edit(|l| l.items.iter().map(|i| i.asset.rating).collect::<Vec<_>>()), before);
+}

@@ -2,7 +2,8 @@
 //! and one has the originals ([`super::cache`]). They tell the session's thread through [`Live::poll`]. Nothing here
 //! waits on that thread, and that thread never waits on these.
 
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
@@ -10,9 +11,12 @@ use super::cache::{Fetched, Job};
 use super::follow::{Ask, Follower};
 use super::pictures::Queue;
 use super::provider::{Change, EditState, PhotoLibrary, Provider};
+use super::receipts::Noted;
 use super::send::{Can, Changed};
 use super::sync::Batch;
 use crate::media::ProbeInfo;
+
+pub use super::pictures::For;
 
 /// Tells the session's thread something. False when it doesn't listen any more.
 pub(super) type Tell = Arc<dyn Fn(Event) -> bool + Send + Sync>;
@@ -40,6 +44,8 @@ pub enum Event {
     UpToDate,
     /// A stand-in was made, or why not.
     StandIn(Wanted, Result<(), String>),
+    /// The small picture for a grid came, or why not. Its file is not written: it is where the stand-in would be.
+    Small(Wanted, Result<Arc<lightcraft_raster::Rgb32f>, String>),
     /// Whether an asset's original is on this computer, and not only online; `None`: not known.
     Place(String, Option<bool>),
     /// How far a fetch, save or revert is: `at` of `total`, with a fraction for the one under way.
@@ -64,19 +70,30 @@ pub struct Live {
     pictures: Arc<Queue>,
     originals: Sender<Job>,
     events: Receiver<Event>,
+    library: PathBuf,
 }
 
 impl Drop for Live {
     fn drop(&mut self) {
         self.pictures.close();
+        match super::receipts::summary(&self.library) {
+            Some(s) => log::info!(
+                "linked library: closed. Changes asked of the provider since {}: {:?}, {} done, {} refused",
+                s.since,
+                s.asked,
+                s.done,
+                s.refused
+            ),
+            None => log::warn!("linked library: closed. There are no receipts"),
+        }
     }
 }
 
 impl Live {
-    /// Start following `provider`, from `token` (empty: from the beginning). `stand_ins` is the
-    /// folder their pictures go in, kept within its limit. The provider is opened on the new thread:
+    /// Start following `provider` for the linked library in the folder `library`, from `token` (empty: from the
+    /// beginning). Its stand-ins are kept within their limit. The provider is opened on the new thread:
     /// it may wait for the user to allow access. `wake` is called after each event.
-    pub fn start(provider: Arc<dyn Provider>, token: Vec<u8>, stand_ins: PathBuf, wake: impl Fn() + Send + Sync + 'static) -> std::io::Result<Live> {
+    pub fn start(provider: Arc<dyn Provider>, token: Vec<u8>, library: &Path, wake: impl Fn() + Send + Sync + 'static) -> std::io::Result<Live> {
         let (ask, asked) = channel();
         let (originals, jobs) = channel();
         let (tx, events) = channel();
@@ -87,10 +104,11 @@ impl Live {
         });
         let pictures = Arc::new(Queue::default());
         let queue = pictures.clone();
+        let (dir, stand_ins) = (library.to_path_buf(), crate::smart::dir(library));
         std::thread::Builder::new().name("lc-linked".into()).spawn(move || match provider.open() {
             Ok(library) => {
+                let library: Arc<dyn PhotoLibrary> = Arc::new(Noted::new(library, dir));
                 tell(Event::Opened(Can::of(&*library)));
-                let library: Arc<dyn PhotoLibrary> = Arc::from(library);
                 super::pictures::start(library.clone(), queue.clone(), stand_ins, tell.clone(), Default::default());
                 let (fetching, told) = (library.clone(), tell.clone());
                 let fetcher = std::thread::Builder::new().name("lc-originals".into());
@@ -102,7 +120,7 @@ impl Live {
             }
             Err(why) => drop(tell(Event::Refused(why))),
         })?;
-        Ok(Live { ask, pictures, originals, events })
+        Ok(Live { ask, pictures, originals, events, library: library.to_path_buf() })
     }
 
     /// Fetch originals, save or revert. False when nothing can do it any more.
@@ -110,9 +128,15 @@ impl Live {
         self.originals.send(job).is_ok()
     }
 
-    /// Ask for a stand-in. The latest asked for is made first: it is what is on screen.
-    pub fn want(&self, wanted: Wanted) {
-        self.pictures.picture(wanted);
+    /// Ask for a picture ([`For`] says which size, and which go first). Of one kind the latest asked for is made first:
+    /// it is what is on screen.
+    pub fn want(&self, what: For, wanted: Wanted) {
+        self.pictures.picture(what, wanted);
+    }
+
+    /// The grid no longer shows these: their small pictures are not made, if that has not begun.
+    pub fn no_longer(&self, files: &HashSet<PathBuf>) {
+        self.pictures.no_longer(files);
     }
 
     /// Ask whether the original of `asset` is on this computer ([`Event::Place`]).

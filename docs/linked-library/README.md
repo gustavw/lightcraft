@@ -51,6 +51,7 @@ Each is checked by a program, or by the test that is named.
 | The engine and the window don't depend on `photokit` | `cargo xtask layers` |
 | `unsafe` is only in the PhotoKit calls | `cargo xtask roots`, for the crates |
 | Only listed commands run | the test `only_known_commands_run_in_a_linked_library` |
+| No change is asked for without a receipt | the test `every_change_and_its_answer_is_noted_and_without_a_note_nothing_is_changed` |
 | The stand-in does what a real provider does | the same trial (`crates/provider/src/trial.rs`) on both: in the tests, and by a person in the test account |
 
 What the check can't see: whether a decision is really kept, and whether the words in a drawing are true. The arrows of

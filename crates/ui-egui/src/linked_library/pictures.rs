@@ -1,12 +1,14 @@
-//! The pictures of a linked library's photos, and where their originals are: asked for when a photo is shown.
+//! The pictures of a linked library's photos, and where their originals are: asked for when a photo is shown. A grid
+//! asks for a small one and keeps the thumbnail that is made of it; a photo that is opened has a stand-in made.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use lightcraft_catalog::{Photo, PhotoId};
-use lightcraft_engine::linked::worker::Wanted;
+use lightcraft_engine::linked::worker::{For, Wanted};
 use lightcraft_engine::linked::{asset_of, edit, fetched_path, linked, stand_in_made, stand_in_path};
 
 use super::{IN_CLOUD, is_open, name};
@@ -16,10 +18,13 @@ use crate::render::Slot;
 /// When a picture that failed is asked for again: the computer may be online by then.
 const RETRY: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 30 });
 
+/// How many frames a grid may leave a photo out before its picture is no longer waited for.
+const FRAMES: u64 = 3;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Picture {
-    Asked,
-    Made,
+    /// And the last frame that waited for it.
+    Asked(u64),
     /// Not to be had now; the grid shows its ordinary mark, and it is asked for again after [`RETRY`].
     Failed(Instant),
 }
@@ -38,18 +43,15 @@ enum Place {
 /// What is known of the photos shown so far.
 #[derive(Default)]
 pub(super) struct Shown {
-    /// By the file of the stand-in.
-    pictures: HashMap<PathBuf, (PhotoId, Picture)>,
+    /// Counts frames.
+    frame: u64,
+    /// Those that are not there, by the file of the stand-in and whether it is the small one.
+    pictures: HashMap<(PathBuf, bool), (PhotoId, Picture)>,
     /// By asset.
     places: RefCell<HashMap<String, Place>>,
 }
 
 impl Shown {
-    /// Old stand-ins may have been deleted: they are made again when they are shown.
-    pub fn trimmed(&mut self) {
-        self.pictures.retain(|_, (_, picture)| *picture != Picture::Made);
-    }
-
     /// Whether the original of `asset` is on this computer; `None`: not known.
     pub fn found(&self, asset: &str, here: Option<bool>) {
         let place = here.map_or(Place::Unknown, |here| if here { Place::Here } else { Place::Cloud });
@@ -70,46 +72,76 @@ impl Shown {
     }
 }
 
-/// Forget pictures that failed a while ago; those on screen are then asked for again.
-pub(super) fn retry(app: &mut LightcraftApp) {
-    let mut again = Vec::new();
-    app.linked_library.shown.pictures.retain(|_, (id, picture)| {
-        let due = matches!(picture, Picture::Failed(at) if at.elapsed() >= RETRY);
-        if due {
+/// Every frame: ask again for what failed a while ago, take back what a grid has scrolled past, and ask for the
+/// stand-ins of the photos that are open.
+pub(super) fn tick(app: &mut LightcraftApp) {
+    let shown = &mut app.linked_library.shown;
+    shown.frame += 1;
+    let (now, mut again, mut passed) = (shown.frame, Vec::new(), HashSet::new());
+    shown.pictures.retain(|(file, small), (id, picture)| match picture {
+        Picture::Failed(at) if at.elapsed() >= RETRY => {
             again.push(*id);
+            false
         }
-        !due
+        Picture::Asked(last) if *small && now.saturating_sub(*last) > FRAMES => {
+            passed.insert(file.clone());
+            false
+        }
+        _ => true,
     });
     for id in again {
         app.renderer.forgive_thumb(id);
     }
+    if !passed.is_empty()
+        && let Some(live) = &app.linked_library.live
+    {
+        live.no_longer(&passed);
+    }
+    for id in app.renderer.failed_views().into_iter().chain(app.session.active()) {
+        waits(app, id, For::View);
+    }
+}
+
+/// The small picture that was `wanted` came, or why not.
+pub(super) fn small(app: &mut LightcraftApp, ctx: &egui::Context, wanted: &Wanted, picture: Result<Arc<lightcraft_raster::Rgb32f>, String>) {
+    let key = (wanted.file.clone(), true);
+    // (not one that was scrolled past, nor one of the photo as it was before)
+    let Some((id, _)) = app.linked_library.shown.pictures.remove(&key) else { return };
+    match picture {
+        Ok(picture) => {
+            app.session.use_linked_small(id, picture);
+            app.renderer.forgive_thumb(id);
+        }
+        Err(e) => failed(app, ctx, key, id, &e),
+    }
+}
+
+fn failed(app: &mut LightcraftApp, ctx: &egui::Context, key: (PathBuf, bool), id: PhotoId, why: &str) {
+    app.linked_library.shown.pictures.insert(key, (id, Picture::Failed(Instant::now())));
+    ctx.request_repaint_after(RETRY);
+    log::warn!("linked library: a picture could not be made: {why}");
 }
 
 /// The stand-in that was `wanted` was made, or why not.
 pub(super) fn made(app: &mut LightcraftApp, ctx: &egui::Context, wanted: &Wanted, made: Result<(), String>) {
-    let Some((id, picture)) = app.linked_library.shown.pictures.get_mut(&wanted.file) else { return };
-    let id = *id;
+    let key = (wanted.file.clone(), false);
+    let Some((id, _)) = app.linked_library.shown.pictures.remove(&key) else { return };
     if app.session.catalog.photo(id).is_none() {
         // hidden by its owner meanwhile: nothing of it is kept
         let _ = std::fs::remove_file(&wanted.file);
-        app.linked_library.shown.pictures.remove(&wanted.file);
         return;
     }
     match made {
         Ok(()) => {
-            *picture = Picture::Made;
             stand_in_made(&app.session, &wanted.file);
-            app.renderer.retry_thumb(id);
+            app.renderer.forgive_thumb(id);
+            app.renderer.forgive_views(id);
             if app.session.active() == Some(id) {
                 app.renderer.forget(Slot::Main);
                 app.renderer.forget(Slot::Preview);
             }
         }
-        Err(e) => {
-            *picture = Picture::Failed(Instant::now());
-            ctx.request_repaint_after(RETRY);
-            log::warn!("linked library: a picture could not be made: {e}");
-        }
+        Err(e) => failed(app, ctx, key, id, &e),
     }
 }
 
@@ -152,24 +184,45 @@ pub fn original_note(app: &LightcraftApp, photo: &Photo) -> Option<String> {
     })
 }
 
-/// Whether photo `id` is a linked library's whose picture is still to come: it is asked for,
-/// and there is nothing to render until it has.
+/// Whether the stand-in of photo `id` of a linked library is still to come: it is asked for, and there is nothing to
+/// measure until it has.
 pub fn waits_for_picture(app: &mut LightcraftApp, id: PhotoId) -> bool {
+    waits(app, id, For::Measuring)
+}
+
+/// Whether there is nothing yet to make the thumbnail of photo `id`, `size` pixels, from: its picture is asked for.
+pub fn waits_for_thumb(app: &mut LightcraftApp, id: PhotoId, size: usize) -> bool {
+    wait(app, id, For::Grid, |app, _| app.session.linked_thumb_ready(id, size))
+}
+
+fn waits(app: &mut LightcraftApp, id: PhotoId, what: For) -> bool {
+    wait(app, id, what, |_, stand_in| stand_in.exists())
+}
+
+/// Ask for the picture of `id` unless it is asked for, or `there`. That is looked at once, and not each frame it is
+/// waited for.
+fn wait(app: &mut LightcraftApp, id: PhotoId, what: For, there: impl FnOnce(&mut LightcraftApp, &std::path::Path) -> bool) -> bool {
     if app.linked_library.live.is_none() {
         return false;
     }
     let Some(photo) = app.session.catalog.photo(id).filter(|p| !p.is_video() && !edit::is_open(p)) else { return false };
     let (Some(asset), Some(file)) = (asset_of(photo), stand_in_path(&app.session, photo)) else { return false };
-    let live = &mut app.linked_library;
-    let known = live.shown.pictures.get(&file).map(|(_, p)| *p);
-    let picture = known.unwrap_or_else(|| {
-        let there = file.exists();
-        if !there && let Some(thread) = &live.live {
-            thread.want(Wanted { asset, file: file.clone() });
+    let key = (file, what == For::Grid);
+    let shown = &mut app.linked_library.shown;
+    match shown.pictures.get_mut(&key) {
+        Some((_, Picture::Asked(last))) => {
+            *last = shown.frame;
+            return true;
         }
-        let picture = if there { Picture::Made } else { Picture::Asked };
-        live.shown.pictures.insert(file, (id, picture));
-        picture
-    });
-    picture == Picture::Asked
+        Some((_, Picture::Failed(_))) => return false,
+        None => {}
+    }
+    if there(app, &key.0) {
+        return false;
+    }
+    let state = &mut app.linked_library;
+    let Some(live) = &state.live else { return false };
+    live.want(what, Wanted { asset, file: key.0.clone() });
+    state.shown.pictures.insert(key, (id, Picture::Asked(state.shown.frame)));
+    true
 }

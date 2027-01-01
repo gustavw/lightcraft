@@ -46,7 +46,8 @@ impl Session {
             let Some(photo) = self.catalog.photo(*id).filter(|p| !p.is_video()) else { continue };
             let key = content_key(photo);
             if !self.linked.scores.contains_key(&key) {
-                reads.push((key, self.media.source_ref(photo, SourceLevel::Thumb)));
+                // (never the small picture of the grid: sharpness is measured in the stand-in)
+                reads.push((key, self.media.source_ref_uncached(photo, SourceLevel::Thumb)));
             }
         }
         Reads(reads)

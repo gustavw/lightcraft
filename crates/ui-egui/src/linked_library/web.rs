@@ -42,7 +42,7 @@ pub fn only_in_cloud(_: &LightcraftApp, _: &Photo) -> bool {
 pub fn original_note(_: &LightcraftApp, _: &Photo) -> Option<String> {
     None
 }
-pub fn waits_for_picture(_: &mut LightcraftApp, _: PhotoId) -> bool {
+pub fn waits_for_thumb(_: &mut LightcraftApp, _: PhotoId, _: usize) -> bool {
     false
 }
 impl Question {

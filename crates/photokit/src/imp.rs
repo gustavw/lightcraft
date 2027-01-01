@@ -14,6 +14,7 @@ mod edit;
 mod host;
 mod organize;
 mod originals;
+mod picture;
 
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -25,13 +26,10 @@ use std::time::Duration;
 use block2::RcBlock;
 use lightcraft_provider::{Album, Asset, Change, Changes, EditError, EditState, Edited, FetchError, PhotoLibrary, Settings};
 use objc2::rc::{Retained, autoreleasepool};
-use objc2_app_kit::NSImage;
-use objc2_core_foundation::CGSize;
-use objc2_foundation::{NSDictionary, NSError, NSKeyedArchiver, NSString};
+use objc2_foundation::{NSError, NSKeyedArchiver, NSString};
 use objc2_photos::{
     PHAccessLevel, PHAssetChangeRequest, PHAssetCollection, PHAssetCollectionChangeRequest, PHAssetCollectionSubtype, PHAssetCollectionType,
-    PHAssetEditOperation, PHAssetMediaType, PHAuthorizationStatus, PHCollection, PHFetchResult, PHImageContentMode, PHImageErrorKey, PHImageManager,
-    PHImageRequestOptions, PHImageRequestOptionsDeliveryMode, PHImageRequestOptionsResizeMode, PHObject, PHPhotoLibrary,
+    PHAssetEditOperation, PHAssetMediaType, PHAuthorizationStatus, PHCollection, PHFetchResult, PHObject, PHPhotoLibrary,
 };
 
 use crate::{Access, AskAccess, Clear, PhotosLibrary};
@@ -42,6 +40,7 @@ use changes::{TOKEN, changes};
 use edit::{EDIT_FORMAT, editing, named, output, revision};
 use organize::{Outcome, album_named, commit, prepare};
 use originals::{Enough, download, originals};
+use picture::picture;
 
 pub use host::ThisProcess;
 
@@ -294,45 +293,7 @@ impl PhotoLibrary for PhotoKit {
     fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, String> {
         autoreleasepool(|_| {
             let asset = assets_named(&[id.to_owned()]).into_iter().next().ok_or("the photo is no longer there")?;
-            // SAFETY: `new` makes default options and the setters take bools and declared enum values.
-            // Synchronous: the handler is called once, before the request returns.
-            let options = unsafe {
-                let o = PHImageRequestOptions::new();
-                o.setSynchronous(true);
-                o.setNetworkAccessAllowed(true);
-                o.setDeliveryMode(PHImageRequestOptionsDeliveryMode::HighQualityFormat);
-                o.setResizeMode(PHImageRequestOptionsResizeMode::Fast);
-                o
-            };
-            let (tx, rx) = mpsc::channel();
-            let handler = RcBlock::new(move |image: *mut NSImage, info: *mut NSDictionary| {
-                // SAFETY: each is nil or a valid object that lives for the call. The info's error
-                // key is documented to hold an NSError.
-                let answer = unsafe {
-                    match image.as_ref().and_then(|i| i.TIFFRepresentation()) {
-                        Some(data) => Ok(data.to_vec()),
-                        None => Err(info
-                            .as_ref()
-                            .and_then(|i| i.objectForKey(PHImageErrorKey))
-                            .and_then(|e| e.downcast::<NSError>().ok())
-                            .map_or_else(|| "no picture".to_owned(), |e| reason(&e))),
-                    }
-                };
-                let _ = tx.send(answer);
-            });
-            let edge = f64::from(long_edge);
-            // SAFETY: the shared manager, a live asset, plain values, and a block of the declared
-            // signature that only sends owned bytes on a channel.
-            unsafe {
-                PHImageManager::defaultManager().requestImageForAsset_targetSize_contentMode_options_resultHandler(
-                    &asset,
-                    CGSize { width: edge, height: edge },
-                    PHImageContentMode::AspectFit,
-                    Some(&options),
-                    &handler,
-                );
-            }
-            rx.try_recv().unwrap_or_else(|_| Err("no answer".to_owned()))
+            picture(&asset, long_edge)
         })
     }
 

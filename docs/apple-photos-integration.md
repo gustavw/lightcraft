@@ -60,8 +60,8 @@ When the file is absent, LightCraft treats the photo as offline and uses its sma
 **Sync.** The first run lists all assets and adds records in batches. Later runs use the persistent change token, and
 fall back to a full comparison when it has expired. Photos wins for the fields it owns.
 
-**Thumbnails.** Stand-ins are made for what is on screen, plus a margin ahead. They are keyed by asset and modification
-time through the record's `content_hash`, so a changed asset gets a new one. Their disk use needs a limit.
+**Thumbnails.** Small pictures are asked for what is on screen, plus a margin ahead. They are keyed by asset and modification
+time through the record's `content_hash`, so a changed asset gets a new one.
 
 **Develop.** Opening Edit fetches the original into the cache, then reloads the record. Develop controls stay disabled
 until then, because the stand-in is an already developed picture and white balance means something else on it.
@@ -216,7 +216,10 @@ Choices made while building:
 - Commands of the window (export, print, import) have their own list of allowed ones in `linked_library/rules.rs`, because they
   never reach the engine's check. A command on neither list is refused.
 - A picture that could not be had is asked for again after 30 seconds.
-- Stand-in pictures are 1,440 pixels on the long edge and take at most 2 GB.
+- A grid asks for pictures of 512 pixels. What is made of them are ordinary thumbnails, which the library keeps. Photos is
+  asked for what it has on this Mac first, and iCloud only when that is missing or too small.
+- Stand-in pictures are 1,440 pixels on the long edge and take at most 2 GB. They are made for a photo that is opened, and
+  for culling.
 
 - Originals are fetched when asked for (Photo > Metadata > Fetch Originals), on a thread of their own, into
   `Fetched Originals` in the library's folder. That is not where the records point, so a photo keeps the look it has in

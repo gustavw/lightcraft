@@ -10,10 +10,11 @@ Made by `cargo xtask model --write`. Do not edit it by hand.
 | engine | Held by the session | `crates/engine/src/linked/session.rs`<br>`crates/engine/src/linked/status.rs` |
 | engine | Foundation | `crates/engine/src/linked.rs`<br>`crates/engine/src/linked/known.rs`<br>`crates/engine/src/linked/records.rs`<br>`crates/engine/src/linked/state.rs` |
 | engine | Allowed commands | `crates/engine/src/linked/policy.rs` |
+| engine | Receipts | `crates/engine/src/linked/receipts.rs` |
 | engine | Sending | `crates/engine/src/linked/send.rs` |
 | engine | Taking in | `crates/engine/src/linked/sync.rs` |
 | engine | Provider threads | `crates/engine/src/linked/cache.rs`<br>`crates/engine/src/linked/follow.rs`<br>`crates/engine/src/linked/pictures.rs`<br>`crates/engine/src/linked/worker.rs` |
-| photokit | PhotoKit calls | `crates/photokit/src/imp.rs`<br>`crates/photokit/src/imp/albums.rs`<br>`crates/photokit/src/imp/assets.rs`<br>`crates/photokit/src/imp/changes.rs`<br>`crates/photokit/src/imp/edit.rs`<br>`crates/photokit/src/imp/host.rs`<br>`crates/photokit/src/imp/organize.rs`<br>`crates/photokit/src/imp/originals.rs` |
+| photokit | PhotoKit calls | `crates/photokit/src/imp.rs`<br>`crates/photokit/src/imp/albums.rs`<br>`crates/photokit/src/imp/assets.rs`<br>`crates/photokit/src/imp/changes.rs`<br>`crates/photokit/src/imp/edit.rs`<br>`crates/photokit/src/imp/host.rs`<br>`crates/photokit/src/imp/organize.rs`<br>`crates/photokit/src/imp/originals.rs`<br>`crates/photokit/src/imp/picture.rs` |
 | photokit | Entry | `crates/photokit/src/lib.rs` |
 | photokit | Guard | `crates/photokit/src/contract.rs`<br>`crates/photokit/src/guard.rs` |
 | photokit | Stand-in | `crates/photokit/src/standin.rs` |
@@ -39,6 +40,7 @@ Made by `cargo xtask model --write`. Do not edit it by hand.
 | D04: A value is noted before it is replaced, and can be put back | Earlier values, Sending |
 | D05: Only a person can say yes to deleting photos | Commands, Offered or refused |
 | D06: An edit is saved only on the version it was made from | Developing, PhotoKit calls |
+| D15: No change is asked for without a receipt | Receipts |
 | D07: Apple Photos is one provider, and only the app names it | Interface |
 | D08: What a provider can do is optional, and said when it is missing | Interface, Offered or refused |
 | D09: A command that is not listed is refused | Allowed commands, Offered or refused |

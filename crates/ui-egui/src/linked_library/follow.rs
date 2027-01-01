@@ -12,7 +12,6 @@ use lightcraft_engine::activity::{Cancel, TaskGuard};
 use lightcraft_engine::linked::send::{Changed, Next};
 use lightcraft_engine::linked::worker::{Event, Live};
 use lightcraft_engine::linked::{linked, name_of, provider_of};
-use lightcraft_engine::smart;
 
 use super::commands::Doing;
 use super::pictures::{self, Shown};
@@ -86,7 +85,7 @@ pub fn tick(app: &mut LightcraftApp, ctx: &egui::Context) {
         app.waiting_import = Default::default();
         app.toast_error(ctx, e);
     }
-    pictures::retry(app);
+    pictures::tick(app);
     super::cull::tick(app, ctx);
     super::developing::tick(app, ctx);
     // a large library arrives in many steps, of which a frame takes only what fits in it
@@ -144,7 +143,7 @@ fn follow(app: &mut LightcraftApp, ctx: &egui::Context, dir: &std::path::Path) -
     app.session.close_saved_linked().map_err(|e| e.to_string())?;
     let token = app.session.follow_linked(&provider.info()).map_err(|e| e.to_string())?;
     let ctx = ctx.clone();
-    let live = Live::start(provider, token, smart::dir(dir), move || ctx.request_repaint_of(egui::ViewportId::ROOT));
+    let live = Live::start(provider, token, dir, move || ctx.request_repaint_of(egui::ViewportId::ROOT));
     app.linked_library.live = Some(live.map_err(|e| e.to_string())?);
     let row = crate::i18n::tr_format!("Reading {name}", name = name(app));
     app.linked_library.syncing = Some(app.session.activity.start("linkedLibrary", &row, Cancel::No));
@@ -223,13 +222,14 @@ fn apply(app: &mut LightcraftApp, ctx: &egui::Context, event: Event) {
                 app.toast_error(ctx, e.to_string());
             }
         }
-        // made again when they are shown
-        Event::Trimmed => app.linked_library.shown.trimmed(),
+        // (made again when they are shown: nothing is noted of those that are there)
+        Event::Trimmed => {}
         Event::Fetched(done) => {
             // copies came, or went to make room: looked for again when shown
             app.linked_library.shown.moved();
             super::commands::fetched(app, ctx, &done);
         }
+        Event::Small(wanted, picture) => pictures::small(app, ctx, &wanted, picture),
         Event::StandIn(wanted, made) => pictures::made(app, ctx, &wanted, made),
     }
 }

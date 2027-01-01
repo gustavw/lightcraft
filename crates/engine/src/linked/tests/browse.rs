@@ -136,8 +136,8 @@ fn a_photo_without_its_original_shows_the_picture_from_photos() {
     until(&mut s, &live, up_to_date);
     let want = |s: &Session, asset: &str| Wanted { asset: asset.into(), file: stand_in_path(s, photo(s, asset)).unwrap() };
     let (first, second) = (want(&s, &good), want(&s, &offline));
-    live.want(first.clone());
-    live.want(second.clone());
+    live.want(For::View, first.clone());
+    live.want(For::View, second.clone());
     let mut answers = Vec::new();
     until(&mut s, &live, |e| {
         if let Event::StandIn(w, r) = e {

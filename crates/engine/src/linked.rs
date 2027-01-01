@@ -18,6 +18,7 @@
 //! * [`edit`] opens a photo for developing, saves the edit to the provider and reverts it.
 //! * [`send`] sends ratings, words and albums that were changed here.
 //! * [`journal`] keeps the values those replaced, to put them back.
+//! * [`receipts`] notes every change that is asked of a provider, and its answer.
 //! * [`policy`] lets only commands through that make sense here.
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -32,6 +33,8 @@ mod known;
 #[cfg(not(target_arch = "wasm32"))]
 mod pictures;
 pub mod policy;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod receipts;
 mod records;
 pub mod send;
 mod session;
@@ -218,10 +221,42 @@ pub fn stand_in(picture: &[u8]) -> Result<Vec<u8>, String> {
     crate::smart::encode(&picture.into_working(), None)
 }
 
+/// A small picture a provider gave, as a grid's thumbnails are made from.
+#[cfg(not(target_arch = "wasm32"))]
+fn small(picture: &[u8]) -> Result<Arc<lightcraft_raster::Rgb32f>, String> {
+    use lightcraft_raster::resample::{Filter, fit};
+    let picture = lightcraft_codecs::decode(picture, Default::default()).map_err(|e| e.to_string())?.into_working();
+    let edge = crate::media::SourceLevel::Thumb.max_edge();
+    // (a provider may give a larger one than it was asked for)
+    let fits = picture.width.max(picture.height) <= edge;
+    Ok(Arc::new(if fits { picture } else { fit(&picture, edge, edge, Filter::Lanczos3) }))
+}
+
 /// A stand-in was just written to `file`: what was known about it no longer holds.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn stand_in_made(s: &Session, file: &Path) {
     s.media.smart_availability.invalidate(&[file.to_path_buf()]);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Session {
+    /// Whether the thumbnail of `id`, `size` pixels, can be had without asking its provider: it was made before, or
+    /// there is a picture to make it from.
+    pub fn linked_thumb_ready(&mut self, id: lightcraft_catalog::PhotoId, size: usize) -> bool {
+        if self.media.has_source(id, crate::media::SourceLevel::Thumb) {
+            return true;
+        }
+        if self.catalog.photo(id).and_then(|p| stand_in_path(self, p)).is_some_and(|file| file.exists()) {
+            return true;
+        }
+        let Some(job) = self.queued_thumb_job(id, size) else { return true };
+        job.cache_reads().any(|(cache, key)| cache.dims(key).is_some())
+    }
+
+    /// Have the thumbnails of `id` made from `picture`, which its provider gave.
+    pub fn use_linked_small(&mut self, id: lightcraft_catalog::PhotoId, picture: Arc<lightcraft_raster::Rgb32f>) {
+        self.media.insert(id, crate::media::SourceLevel::Thumb, picture);
+    }
 }
 
 #[cfg(test)]

@@ -21,6 +21,7 @@ pub(crate) fn status(s: &mut Session, _: &serde_json::Value) -> crate::Result<se
         out["photos"] = s.catalog.photos().filter(|p| !p.deleted).count().into();
         let open = s.catalog.photos().filter(|p| edit::is_open(p));
         out["developing"] = open.map(|p| serde_json::json!({"id": p.id.0, "unsaved": s.unsaved_linked(p.id)})).collect::<Vec<_>>().into();
+        out["receipts"] = serde_json::json!(super::receipts::summary(library));
         out["sending"] = s.linked_waiting().into();
         out["fetched"] = serde_json::json!({"originals": count, "bytes": bytes, "limit": limit});
     }

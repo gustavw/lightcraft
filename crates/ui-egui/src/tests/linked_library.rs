@@ -972,3 +972,35 @@ fn the_menus_are_those_of_the_drawing() {
         assert_eq!(missing, drawn.iter().collect::<Vec<_>>(), "{name}");
     }
 }
+
+/// How many stand-ins are on disk.
+fn stand_ins(h: &Headless) -> usize {
+    let there = |p: &lightcraft_catalog::Photo| lightcraft_engine::linked::stand_in_path(&h.app.session, p).is_some_and(|f| f.exists());
+    h.app.session.catalog.photos().filter(|p| there(p)).count()
+}
+
+#[test]
+fn a_grid_keeps_its_thumbnails_and_only_an_opened_photo_has_a_large_picture_made() {
+    let (dir, photos, mut h) = app("small");
+    h.app.run("view.photoGrid", json!({})).unwrap();
+    h.app.run("library.selectNone", json!({})).unwrap();
+    assert!(h.step_until(WAIT, |h| pictures(h) == 2 && h.app.session.linked_favourites().is_some()));
+    let active = usize::from(h.app.session.active().is_some());
+    assert!(stand_ins(&h) <= active, "the grid needs none");
+
+    select(&mut h, &["b.RW2"]);
+    h.app.run("view.detail", json!({})).unwrap();
+    assert!(h.step_until(WAIT, |h| h.app.renderer.textures.contains_key(&Slot::Main)), "{:?}", h.app.ui.toast);
+    assert!(stand_ins(&h) >= 1);
+
+    // opened again, with no provider to ask: the thumbnails are the library's own by now
+    let library = dir.0.join(folder_name(&photos.info()));
+    h.app.run("view.photoGrid", json!({})).unwrap();
+    h.step_until(Duration::from_secs(2), |_| false); // (they are written in the background)
+    h.app.run("app.openLibrary", json!({"path": dir.0.join("own").to_string_lossy()})).unwrap();
+    h.step();
+    std::fs::remove_dir_all(library.join("Smart Previews")).unwrap();
+    photos.edit(|l| l.items.iter_mut().for_each(|i| i.picture = Vec::new()));
+    h.app.run("app.openLibrary", json!({"path": library.to_string_lossy()})).unwrap();
+    assert!(h.step_until(WAIT, |h| pictures(h) == 2), "{} pictures", pictures(&h));
+}

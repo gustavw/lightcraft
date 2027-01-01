@@ -92,9 +92,9 @@ fn a_picture_that_is_slow_to_come_does_not_hold_up_the_others() {
     let dir = Dir::new("slow-picture");
     let (lib, ids, _s, _) = changing(&dir);
     let (release, slow) = std::sync::mpsc::channel::<()>();
-    let live = Live::start(Arc::new(Slow { lib, id: ids[0].clone(), wait: Arc::new(slow.into()) }), Vec::new(), dir.0.join("made"), || ()).unwrap();
+    let live = Live::start(Arc::new(Slow { lib, id: ids[0].clone(), wait: Arc::new(slow.into()) }), Vec::new(), &dir.library(), || ()).unwrap();
     for id in ids.iter().rev() {
-        live.want(Wanted { asset: id.clone(), file: dir.0.join("made/00").join(encode(id)) });
+        live.want(For::View, Wanted { asset: id.clone(), file: dir.0.join("made/00").join(encode(id)) });
     }
     let mut come = Vec::new();
     let end = Instant::now() + Duration::from_secs(20);
@@ -187,7 +187,7 @@ fn stand_ins_make_room_while_more_are_made() {
     let room = crate::linked::pictures::Room { bytes: one * 4, between: 3 };
     crate::linked::pictures::start(Arc::new(lib), queue.clone(), made.clone(), Arc::new(move |e| tx.send(e).is_ok()), room);
     for id in &ids {
-        queue.picture(Wanted { asset: id.clone(), file: made.join("00").join(encode(id)) });
+        queue.picture(For::View, Wanted { asset: id.clone(), file: made.join("00").join(encode(id)) });
     }
     let (mut come, mut trimmed) = (0, 0);
     while come < ids.len() || trimmed < ids.len() / 3 {
@@ -203,4 +203,37 @@ fn stand_ins_make_room_while_more_are_made() {
     queue.close();
     let left = std::fs::read_dir(made.join("00")).unwrap().count();
     assert!((1..=4).contains(&left), "{left} of {} are left", ids.len());
+}
+
+#[test]
+fn an_opened_photo_goes_first_and_what_was_scrolled_past_is_not_asked_for() {
+    let dir = Dir::new("order");
+    let lib = Shared::default();
+    let ids: Vec<String> = (0..40).map(|n| lib.edit(|l| l.add(&format!("{n}.jpg"), b"", Cloud::Here))).collect();
+    lib.edit(|l| l.items.iter_mut().for_each(|i| i.picture = png(600, 400)));
+    let wanted = |id: &String| Wanted { asset: id.clone(), file: dir.0.join("made/00").join(encode(id)) };
+    let (tx, events) = std::sync::mpsc::channel();
+    let queue = Arc::new(crate::linked::pictures::Queue::default());
+    ids[..39].iter().for_each(|id| queue.picture(For::Grid, wanted(id)));
+    queue.picture(For::View, wanted(&ids[39]));
+    queue.no_longer(&ids[..30].iter().map(|id| wanted(id).file).collect());
+    let tell: crate::linked::worker::Tell = Arc::new(move |e| tx.send(e).is_ok());
+    crate::linked::pictures::start(Arc::new(lib), queue.clone(), dir.0.join("made"), tell, Default::default());
+    let (mut small, mut large) = (Vec::new(), Vec::new());
+    while small.len() < 9 || large.is_empty() {
+        match events.recv_timeout(Duration::from_secs(20)).unwrap() {
+            Event::Small(wanted, picture) => {
+                let picture = picture.unwrap();
+                assert!(picture.width <= 512 && picture.width > picture.height, "no larger than a thumbnail");
+                small.push(wanted.asset);
+            }
+            Event::StandIn(wanted, made) => large.push((wanted.asset, made)),
+            _ => {}
+        }
+    }
+    queue.close();
+    assert_eq!(large, [(ids[39].clone(), Ok(()))]);
+    assert!(small.iter().all(|id| ids[30..39].contains(id)), "{small:?}");
+    assert!(events.recv_timeout(Duration::from_millis(200)).is_err(), "nothing else is made");
+    assert_eq!(std::fs::read_dir(dir.0.join("made/00")).unwrap().count(), 1, "a small picture takes no place there");
 }

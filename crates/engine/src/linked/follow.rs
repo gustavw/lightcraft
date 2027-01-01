@@ -225,6 +225,7 @@ impl<'a> Follower<'a> {
         if !(changed.is_empty() && deleted.is_empty()) {
             // What is there now decides: an asset deleted and then recovered is in both lists.
             let (assets, deleted) = self.read(changed.into_iter().chain(deleted).collect())?;
+            log::info!("linked library: {} photos changed at the provider, and {} are gone", assets.len(), deleted.len());
             self.told(Event::Sync(Box::new(Batch { assets, deleted, ..Batch::default() })))?;
         }
         // (the albums after every change of a photo: a new favourite is a change of the photo, not of an album)
@@ -238,6 +239,7 @@ impl<'a> Follower<'a> {
     }
 
     fn tell_everything(&mut self, token: Vec<u8>) -> Step {
+        let begin = Instant::now();
         let all = self.library.asset_ids()?;
         for ids in all.chunks(PAGE) {
             let assets = self.library.assets_by_id(ids)?;
@@ -245,7 +247,13 @@ impl<'a> Follower<'a> {
             // a long listing doesn't hold up what is changed here
             self.answer_waiting()?;
         }
+        let count = all.len();
         let (all, albums) = (Some(all.into_iter().collect()), Some(self.list_albums()?));
+        log::info!(
+            "linked library: listed {count} photos and {} albums in {:.1} s",
+            albums.as_ref().map_or(0, Vec::len),
+            begin.elapsed().as_secs_f32()
+        );
         self.owed = None;
         self.told(Event::Sync(Box::new(Batch { all, albums, token: Some(token), ..Batch::default() })))
     }

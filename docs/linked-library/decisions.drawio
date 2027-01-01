@@ -8,7 +8,7 @@
           <mxGeometry x="0.0" y="0.0" width="900.0" height="34.0" as="geometry" />
         </mxCell>
         <mxCell id="safety" value="Nothing is lost" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
-          <mxGeometry x="0.0" y="60.0" width="322.0" height="440.0" as="geometry" />
+          <mxGeometry x="0.0" y="60.0" width="322.0" height="504.0" as="geometry" />
         </mxCell>
         <mxCell id="d01" value="D01: Photos is reached through PhotoKit only" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="safety">
           <mxGeometry x="12.0" y="38.0" width="280.0" height="52.0" as="geometry" />
@@ -27,6 +27,9 @@
         </mxCell>
         <mxCell id="d06" value="D06: An edit is saved only on the version it was made from" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="safety">
           <mxGeometry x="12.0" y="358.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d15" value="D15: No change is asked for without a receipt" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="safety">
+          <mxGeometry x="12.0" y="422.0" width="280.0" height="52.0" as="geometry" />
         </mxCell>
         <mxCell id="shape" value="The parts stay apart" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
           <mxGeometry x="330.0" y="60.0" width="322.0" height="312.0" as="geometry" />
