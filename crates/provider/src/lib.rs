@@ -200,6 +200,9 @@ pub trait Editor {
     /// The largest [`Settings::data`] it keeps.
     fn limit(&self) -> usize;
     fn state(&self, id: &str, cancel: &AtomicBool) -> Result<EditState, EditError>;
+    /// Whether it shows an edit saved by LightCraft, as far as is known at once: without the network, and without the
+    /// settings. [`Self::state`] decides.
+    fn is_ours(&self, id: &str) -> bool;
     /// Shows the image file `picture`, upright and in full size, for the photo. Refused with
     /// [`EditError::Changed`] when its revision is not `on` right before the change. The caller
     /// reads the state back.

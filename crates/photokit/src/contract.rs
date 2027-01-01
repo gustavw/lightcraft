@@ -39,6 +39,8 @@ pub trait PhotosLibrary: PhotoLibrary + AskAccess {
     /// Makes an empty album and returns its identifier.
     fn create_album(&mut self, title: &str) -> Result<String, String>;
     fn edit_state(&self, id: &str, cancel: &AtomicBool) -> Result<EditState, EditError>;
+    /// Whether an edit of LightCraft's is there, without reading it or using the network.
+    fn is_ours(&self, id: &str) -> bool;
     /// Saves an edit, or reverts when there is none. `clear` is asked right before the change is
     /// made, after everything that takes time: without its pass nothing is written.
     fn change_content(&self, id: &str, edit: Option<(&Path, &Settings)>, on: &str, clear: Clear<'_>, cancel: &AtomicBool) -> Result<(), EditError>;

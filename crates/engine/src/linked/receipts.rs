@@ -169,6 +169,9 @@ impl Editor for Noted {
     fn state(&self, id: &str, cancel: &AtomicBool) -> Result<EditState, EditError> {
         self.library.editor().ok_or_else(gone)?.state(id, cancel)
     }
+    fn is_ours(&self, id: &str) -> bool {
+        self.library.editor().is_some_and(|e| e.is_ours(id))
+    }
     fn save(&self, id: &str, picture: &Path, settings: &Settings, on: &str, cancel: &AtomicBool) -> Result<(), EditError> {
         let editor = self.library.editor().ok_or_else(gone)?;
         self.noted("saveEdit", None, &[id.to_owned()], || editor.save(id, picture, settings, on, cancel))

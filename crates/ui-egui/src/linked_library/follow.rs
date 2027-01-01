@@ -197,7 +197,10 @@ fn apply(app: &mut LightcraftApp, ctx: &egui::Context, event: Event) {
                 row.progress((at * 100.0 / total.max(1) as f64) as u64, 100);
             }
         }
-        Event::Place(asset, here) => app.linked_library.shown.found(&asset, here),
+        Event::Place { asset, here, ours } => {
+            app.linked_library.shown.found(&asset, here);
+            app.linked_library.developing.found(&asset, ours);
+        }
         Event::Original(asset, info) => {
             app.linked_library.shown.fetched(asset.clone());
             if let Err(e) = app.session.apply_linked_original(&asset, *info) {
@@ -211,6 +214,8 @@ fn apply(app: &mut LightcraftApp, ctx: &egui::Context, event: Event) {
         Event::Develop(asset, info, edit) => {
             app.linked_library.shown.fetched(asset.clone());
             match app.session.develop_linked(&asset, &info, edit) {
+                // (its settings are on the controls, as when it was left)
+                Ok(false) if app.linked_library.developing.comes_back(&asset) => {}
                 Ok(false) => app.toast(ctx, crate::i18n::tr("Open for developing. Saved when you leave the photo")),
                 Ok(true) => {
                     let text =

@@ -89,6 +89,9 @@ impl<P: PhotosLibrary> Editor for Live<P> {
     fn state(&self, id: &str, cancel: &AtomicBool) -> Result<EditState, EditError> {
         self.photos.edit_state(id, cancel)
     }
+    fn is_ours(&self, id: &str) -> bool {
+        self.photos.is_ours(id)
+    }
     fn save(&self, id: &str, picture: &Path, settings: &Settings, on: &str, cancel: &AtomicBool) -> Result<(), EditError> {
         if settings.data.len() > MAX_SETTINGS {
             return Err(EditError::TooLarge);

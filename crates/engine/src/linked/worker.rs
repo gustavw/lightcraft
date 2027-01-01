@@ -48,8 +48,9 @@ pub enum Event {
     Small(Wanted, Result<Arc<lightcraft_raster::Rgb32f>, String>),
     /// A thumbnail was made ahead ([`Live::keep`]), or there is no picture of it here.
     Kept,
-    /// Whether an asset's original is on this computer, and not only online; `None`: not known.
-    Place(String, Option<bool>),
+    /// Whether an asset's original is on this computer, and not only online (`None`: not known), and whether an edit
+    /// saved by LightCraft is shown.
+    Place { asset: String, here: Option<bool>, ours: bool },
     /// How far a fetch, save or revert is: `at` of `total`, with a fraction for the one under way.
     Fetching { at: f64, total: usize },
     /// An asset's original is in the cache, and what the file says about itself.
@@ -146,7 +147,7 @@ impl Live {
         self.pictures.no_longer(files);
     }
 
-    /// Ask whether the original of `asset` is on this computer ([`Event::Place`]).
+    /// Ask where the original of `asset` is, and whose edit it has ([`Event::Place`]).
     pub fn locate(&self, asset: String) {
         self.pictures.place(asset);
     }

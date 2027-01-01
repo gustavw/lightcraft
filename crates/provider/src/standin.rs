@@ -316,6 +316,9 @@ impl Editor for Shared {
     fn state(&self, id: &str, _: &AtomicBool) -> Result<EditState, EditError> {
         self.edit(|l| l.state(id))
     }
+    fn is_ours(&self, id: &str) -> bool {
+        self.edit(|l| l.items.iter().any(|i| i.asset.id == id && matches!(i.edited, Edited::Here(_))))
+    }
     fn save(&self, id: &str, picture: &Path, settings: &Settings, on: &str, _: &AtomicBool) -> Result<(), EditError> {
         let picture = std::fs::read(picture).map_err(|e| EditError::Failed(e.to_string()))?;
         self.edit(|l| l.change(id, &picture, Edited::Here(settings.clone()), on))

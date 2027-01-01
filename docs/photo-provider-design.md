@@ -178,7 +178,10 @@ The flow in the engine and the window:
 - The first change to a photo fetches its original, and is made once that is here. Until then the command answers
   `{opening: [ids]}`. Sliders, rotation, presets, paste and the like are run again. A crop, a mask or a brush stroke was drawn
   on another picture, and is not: LightCraft asks for it again. Choosing a tool opens the photo too.
-- A slider that is moved on a photo with saved settings brings those back, and is not moved itself. It showed no value when
+- A photo with an edit that LightCraft saved is opened when it is shown in Detail next to the Edit panel, after 0.3 seconds,
+  so that the controls have its settings. The provider says whose edit it is without the network (`Editor::is_ours`). The
+  original is fetched when it isn't here. A photo with another program's edit, or none, is not opened by being looked at.
+- Before that has happened, a slider that is moved on a photo with saved settings brings those back, and is not moved itself. It showed no value when
   it was moved.
 - The edit is saved and the photo closed when another photo is chosen, or in the grid after 5 seconds without a change. A
   save makes a whole new picture, so it is not made for each change. Nothing is saved when the settings are those it began with.

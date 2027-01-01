@@ -146,6 +146,15 @@ impl PhotosLibrary for PhotoKit {
         })
     }
 
+    fn is_ours(&self, id: &str) -> bool {
+        autoreleasepool(|_| {
+            let Ok(asset) = named(id) else { return false };
+            // SAFETY: a getter without arguments returning an optional NSString.
+            let format = unsafe { asset.adjustmentFormatIdentifier() };
+            revision(&asset).1 && format.is_some_and(|f| f.to_string() == EDIT_FORMAT)
+        })
+    }
+
     fn change_content(&self, id: &str, edit: Option<(&Path, &Settings)>, on: &str, clear: Clear<'_>, cancel: &AtomicBool) -> Result<(), EditError> {
         autoreleasepool(|_| {
             let asset = named(id)?;

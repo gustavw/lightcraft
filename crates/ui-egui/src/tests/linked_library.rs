@@ -877,6 +877,49 @@ fn a_change_opens_the_photo_and_is_saved_when_the_photo_is_left() {
 }
 
 #[test]
+fn a_photo_shown_next_to_the_controls_has_its_saved_settings() {
+    let (_dir, photos, mut h, [id, other]) = in_detail("comes-back");
+    assert_eq!(h.app.ui.right, crate::state::RightPanel::Edit);
+    expose(&mut h, 1.5);
+    assert!(h.step_until(WAIT, |h| exposure(h, id) == 1.5), "{:?}", h.app.ui.toast);
+    select(&mut h, &["b.RW2"]);
+    assert!(h.step_until(WAIT, |h| matches!(edit_of(&photos, 0), Edited::Here(_)) && unsaved(h).is_none()), "{:?}", h.app.ui.toast);
+
+    let saved = photos.edit(|l| l.items[0].asset.modified);
+    select(&mut h, &["a.jpg"]);
+    assert!(h.step_until(WAIT, |h| exposure(h, id) == 1.5 && idle(h)), "{:?}", h.app.ui.toast);
+    assert_eq!(unsaved(&h), Some(false));
+    // the next change is made to them, and not lost
+    expose(&mut h, 0.5);
+    assert_eq!(exposure(&h, id), 0.5);
+    select(&mut h, &["b.RW2"]);
+    assert!(h.step_until(WAIT, |h| photos.edit(|l| l.items[0].asset.modified) != saved && unsaved(h).is_none()));
+    select(&mut h, &["a.jpg"]);
+    assert!(h.step_until(WAIT, |h| exposure(h, id) == 0.5 && idle(h)));
+    // closed on purpose, it stays closed
+    h.app.run(CLOSE, json!({})).unwrap();
+    assert!(!h.step_until(Duration::from_secs(1), |h| unsaved(h).is_some()));
+
+    // nor does one come back that is closed as soon as its edit is saved
+    expose(&mut h, 2.0); // (made without seeing them, it only brings them back)
+    assert!(h.step_until(WAIT, |h| exposure(h, id) == 0.5 && idle(h)), "{:?}", h.app.ui.toast);
+    expose(&mut h, 2.0);
+    h.app.run(SAVE, json!({})).unwrap();
+    assert!(h.step_until(WAIT, |h| unsaved(h) == Some(false) && idle(h)));
+    h.app.run(CLOSE, json!({})).unwrap();
+    assert!(!h.step_until(Duration::from_secs(1), |h| unsaved(h).is_some()));
+
+    // another program's edit has no settings to show, and is left alone
+    photos.edit(|l| {
+        let asset = l.items[1].asset.id.clone();
+        l.edit_elsewhere(&asset, &picture(), Edited::Elsewhere);
+    });
+    select(&mut h, &["b.RW2"]);
+    assert!(!h.step_until(Duration::from_secs(1), |h| unsaved(h).is_some()));
+    assert_eq!(exposure(&h, other), 0.0);
+}
+
+#[test]
 fn looking_at_a_photo_opens_nothing_and_a_tool_does() {
     let (_dir, _photos, mut h, _) = in_detail("looking");
     for panel in ["panel.edit", "panel.presets", "panel.crop", "panel.masking", "panel.remove", "panel.info", "panel.edit"] {

@@ -53,6 +53,9 @@ impl PhotosLibrary for StandIn {
     fn edit_state(&self, _: &str, _: &AtomicBool) -> Result<EditState, EditError> {
         Ok(EditState::default())
     }
+    fn is_ours(&self, _: &str) -> bool {
+        false
+    }
     fn change_content(&self, _: &str, _: Option<(&Path, &Settings)>, _: &str, clear: Clear<'_>, _: &AtomicBool) -> Result<(), EditError> {
         let pass = clear()?;
         self.written.lock().unwrap().extend(pass.ids().iter().map(|id| id.to_string()));

@@ -199,7 +199,8 @@ impl Maker {
                 }
                 Ask::Place(asset) => {
                     let here = self.library.original_here(&asset);
-                    (self.tell)(Event::Place(asset, here))
+                    let ours = self.library.editor().is_some_and(|e| e.is_ours(&asset));
+                    (self.tell)(Event::Place { asset, here, ours })
                 }
                 Ask::Ahead(asset, job) => {
                     let begin = Instant::now();

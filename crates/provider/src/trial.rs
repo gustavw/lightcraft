@@ -283,6 +283,10 @@ pub fn edit(lib: &dyn PhotoLibrary, editor: &dyn Editor, asset: &Asset, picture:
             went = Err(format!("what was saved with {size} bytes of settings did not come back"));
             break;
         }
+        if !editor.is_ours(id) {
+            went = Err("what was saved is not known to be ours".into());
+            break;
+        }
         on = now.revision;
         lines.push(format!("  saved and read back with {size} bytes of settings"));
     }
@@ -299,6 +303,9 @@ pub fn edit(lib: &dyn PhotoLibrary, editor: &dyn Editor, asset: &Asset, picture:
     }
     if editor.state(id, &go).map_err(|e| e.to_string())?.edited != Edited::No {
         return Err("still edited after reverting".into());
+    }
+    if editor.is_ours(id) {
+        return Err("what was reverted is still said to be ours".into());
     }
     if original("after")? != first { Err("the original has changed".into()) } else { Ok(()) }
 }

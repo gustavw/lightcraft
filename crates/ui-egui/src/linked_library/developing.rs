@@ -1,5 +1,6 @@
 //! Developing without a Save: the first change to a photo fetches its original and is made then, and the edit is saved
-//! when the photo is left. The commands that do each step by itself are in [`super::commands`].
+//! when the photo is left. A photo with such an edit is opened as it is shown next to the controls, so that they have its
+//! settings. The commands that do each step by itself are in [`super::commands`].
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -7,20 +8,23 @@ use std::time::{Duration, Instant};
 
 use lightcraft_catalog::PhotoId;
 use lightcraft_develop::DevelopSettings;
-use lightcraft_engine::linked::{edit, policy};
+use lightcraft_engine::linked::{asset_of, edit, policy};
 use serde_json::{Value, json};
 
 use super::commands::{Doing, idle, originals, question, save_edits};
 use super::rules::keeps_edits;
 use super::{Question, is_open, name};
 use crate::LightcraftApp;
-use crate::state::ViewMode;
+use crate::state::{RightPanel, ViewMode};
 
 /// In the grid no photo is left by going to the next one: there an edit is saved once nothing has changed for this long.
 const SETTLED: Duration = Duration::from_secs(5);
 
 /// The most photos that a change opens. More would be a long download that nobody asked for by name.
 const MOST: usize = 20;
+
+/// How long a photo is shown before its settings are fetched: those that are only passed are left alone.
+const LOOKED_AT: Duration = Duration::from_millis(300);
 
 /// The commands that are run again once the original is here: they say all there is to do. A brush stroke or a crop was
 /// drawn on another picture.
@@ -54,13 +58,40 @@ struct Held {
     fetching: bool,
 }
 
+/// The photo that is shown next to the controls.
+struct Looked {
+    id: PhotoId,
+    asset: String,
+    since: Instant,
+    /// The provider has been asked whose edit it has.
+    asked: bool,
+    /// It has one of LightCraft's.
+    ours: bool,
+    /// It is, or was, open. One that is closed again or can't be opened is left so until it is chosen anew.
+    done: bool,
+}
+
 #[derive(Default)]
 pub struct Developing {
+    looked: Option<Looked>,
     held: VecDeque<Held>,
     /// The settings that a save has been tried for since the photo was last in use.
     tried: HashMap<PhotoId, Arc<DevelopSettings>>,
     /// The open photos, as of a count of commits, and when that count was new.
     open: Option<(u64, Instant, Vec<PhotoId>)>,
+}
+
+impl Developing {
+    /// The provider's answer: whether what it shows for `asset` is LightCraft's edit.
+    pub(super) fn found(&mut self, asset: &str, ours: bool) {
+        if let Some(looked) = self.looked.as_mut().filter(|l| l.asked && l.asset == asset) {
+            looked.ours = ours;
+        }
+    }
+    /// Whether `asset` is opened because it is shown, and nothing was asked for.
+    pub(super) fn comes_back(&self, asset: &str) -> bool {
+        self.looked.as_ref().is_some_and(|l| l.ours && l.asset == asset)
+    }
 }
 
 /// Whether command `id` is for an original, so that a finished picture won't do.
@@ -141,7 +172,11 @@ fn controls(p: &Value) -> (&Value, &Value, Vec<&String>) {
 
 /// Every frame: fetch what changes wait for, then save and close what has been left. One thing at a time.
 pub(super) fn tick(app: &mut LightcraftApp, ctx: &egui::Context) {
-    if !is_open(app) || app.session.interaction_serial().is_some() || idle(app).is_err() {
+    if !is_open(app) {
+        return;
+    }
+    note_looked(app);
+    if app.session.interaction_serial().is_some() || idle(app).is_err() {
         return;
     }
     if let Some(held) = app.linked_library.developing.held.front_mut() {
@@ -159,6 +194,47 @@ pub(super) fn tick(app: &mut LightcraftApp, ctx: &egui::Context) {
     }
     if app.ui.dialog.is_none() {
         leave(app, ctx);
+        look(app, ctx);
+    }
+}
+
+/// Note which photo is shown next to the controls, and whether it has been open. Every frame, also while something is
+/// saved: one that is closed right after must not come back.
+fn note_looked(app: &mut LightcraftApp) {
+    let controls = app.ui.view == ViewMode::Detail && matches!(app.ui.right, RightPanel::Edit | RightPanel::Profiles);
+    let photo = app.session.active().filter(|_| controls).and_then(|id| app.session.catalog.photo(id));
+    let photo = photo.filter(|p| !(p.local || p.deleted || p.is_video())).and_then(|p| Some((p.id, asset_of(p)?, edit::is_open(p))));
+    let looked = &mut app.linked_library.developing.looked;
+    let Some((id, asset, open)) = photo else {
+        *looked = None;
+        return;
+    };
+    match looked {
+        Some(looked) if looked.id == id => looked.done |= open,
+        _ => *looked = Some(Looked { id, asset, since: Instant::now(), asked: false, ours: false, done: open }),
+    }
+}
+
+/// Open the photo that is shown next to the controls when it has an edit of LightCraft's: they would otherwise say that
+/// nothing is set.
+fn look(app: &mut LightcraftApp, ctx: &egui::Context) {
+    let busy = app.linked_library.originals.is_some();
+    let Some(looked) = app.linked_library.developing.looked.as_mut().filter(|l| !l.done && !busy) else { return };
+    if let Some(left) = LOOKED_AT.checked_sub(looked.since.elapsed()) {
+        return ctx.request_repaint_after(left);
+    }
+    if !looked.asked {
+        // (without the thread it is asked once there is one)
+        if let Some(live) = &app.linked_library.live {
+            live.locate(looked.asset.clone());
+            looked.asked = true;
+        }
+    } else if looked.ours {
+        looked.done = true;
+        let id = looked.id;
+        if let Err(why) = originals(app, &[id], true) {
+            app.toast_error(ctx, why);
+        }
     }
 }
 

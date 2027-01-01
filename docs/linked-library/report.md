@@ -128,8 +128,10 @@ to say how scrolling through the photos that are only in iCloud feels.**
 
 - **Windows, Linux and the web build** with these changes.
 - **A screen reader** on what is new.
-- **Writing to a person's own library.** The live build can, for at most 20 photos in one album. It has passed its tests on
-  the stand-in library and has not been tried with Photos.
+- **Writing to a person's own library.** The live build can, for at most 20 photos in one album. The user
+  saved, reverted and saved an edit with it on 1 January 2027, and Photos showed each. The controls stood at their defaults
+  when the photo was shown again, until one was moved. They have the saved settings at once since then; **that has not been
+  tried with Photos yet**, and nor have ratings, captions, keywords, dates and places.
 
 ## Known limits
 
