@@ -241,8 +241,10 @@ impl<'a> Follower<'a> {
     fn tell_everything(&mut self, token: Vec<u8>) -> Step {
         let begin = Instant::now();
         let all = self.library.asset_ids()?;
+        let mut videos = 0;
         for ids in all.chunks(PAGE) {
             let assets = self.library.assets_by_id(ids)?;
+            videos += assets.iter().filter(|a| a.video).count();
             self.told(Event::Sync(Box::new(Batch { assets, ..Batch::default() })))?;
             // a long listing doesn't hold up what is changed here
             self.answer_waiting()?;
@@ -250,7 +252,8 @@ impl<'a> Follower<'a> {
         let count = all.len();
         let (all, albums) = (Some(all.into_iter().collect()), Some(self.list_albums()?));
         log::info!(
-            "linked library: listed {count} photos and {} albums in {:.1} s",
+            "linked library: listed {} photos and {} albums in {:.1} s, and left out {videos} videos",
+            count.saturating_sub(videos),
             albums.as_ref().map_or(0, Vec::len),
             begin.elapsed().as_secs_f32()
         );

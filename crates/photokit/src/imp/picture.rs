@@ -21,20 +21,20 @@ const THUMBNAIL: u32 = 512;
 /// iCloud is asked last for a thumbnail. Photos keeps a small picture of every photo on the Mac, and to scroll through
 /// a library must not download it.
 pub(super) fn picture(asset: &PHAsset, long_edge: u32) -> Result<Vec<u8>, String> {
+    let here = if long_edge <= THUMBNAIL { picture_here(asset, long_edge) } else { None };
+    here.map_or_else(|| ask(asset, long_edge, PHImageRequestOptionsDeliveryMode::HighQualityFormat, true).map(|(data, _)| data), Ok)
+}
+
+/// The same from what is on this Mac, somewhat smaller perhaps. `None`: iCloud would have to be asked.
+pub(super) fn picture_here(asset: &PHAsset, long_edge: u32) -> Option<Vec<u8>> {
     use PHImageRequestOptionsDeliveryMode as Mode;
-    if long_edge <= THUMBNAIL {
-        if let Ok((data, _)) = ask(asset, long_edge, Mode::HighQualityFormat, false) {
-            return Ok(data);
-        }
-        // SAFETY: getters without arguments returning integers.
-        let whole = unsafe { asset.pixelWidth().max(asset.pixelHeight()) } as f64;
-        if let Ok((data, edge)) = ask(asset, long_edge, Mode::FastFormat, false)
-            && edge >= f64::from(long_edge).min(whole) * 0.6
-        {
-            return Ok(data);
-        }
+    if let Ok((data, _)) = ask(asset, long_edge, Mode::HighQualityFormat, false) {
+        return Some(data);
     }
-    ask(asset, long_edge, Mode::HighQualityFormat, true).map(|(data, _)| data)
+    // SAFETY: getters without arguments returning integers.
+    let whole = unsafe { asset.pixelWidth().max(asset.pixelHeight()) } as f64;
+    let (data, edge) = ask(asset, long_edge, Mode::FastFormat, false).ok()?;
+    (edge >= f64::from(long_edge).min(whole) * 0.6).then_some(data)
 }
 
 /// Ask Photos once: an encoded image, and its long edge.

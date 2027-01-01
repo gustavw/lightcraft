@@ -3,12 +3,9 @@
 use super::{PhotoId, Renderer, Slot};
 
 impl Renderer {
-    /// Forget photo `id`'s thumbnail, and that it failed: it is asked for again though the catalog has not changed.
-    pub(crate) fn retry_thumb(&mut self, id: PhotoId) {
-        self.forgive_thumb(id);
-        for slot in [Slot::Thumb(id), Slot::ThumbQuick(id)] {
-            self.forget(slot);
-        }
+    /// Whether something showed photo `id`'s thumbnail, or its place, in this frame or the last.
+    pub(crate) fn thumb_wanted(&self, id: PhotoId) -> bool {
+        self.thumbs_asked.contains(&id) || self.thumbs_asked_last.contains(&id)
     }
 
     /// The photos that a view, and not a thumbnail, failed to show.

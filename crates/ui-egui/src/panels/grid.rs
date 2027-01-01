@@ -880,9 +880,7 @@ pub(crate) fn request_thumb_with(app: &mut LightcraftApp, id: PhotoId, size: usi
     {
         return;
     }
-    if crate::linked_library::waits_for_thumb(app, id, size) {
-        return;
-    }
+    let Some(size) = crate::linked_library::thumb_size(app, id, size, priority) else { return };
     let Some(job) = app.session.thumb_job(id, size) else { return };
     #[cfg(test)]
     {

@@ -218,6 +218,10 @@ Choices made while building:
 - A picture that could not be had is asked for again after 30 seconds.
 - A grid asks for pictures of 512 pixels. What is made of them are ordinary thumbnails, which the library keeps. Photos is
   asked for what it has on this Mac first, and iCloud only when that is missing or too small.
+- The thumbnails of the rest of the library are made in the background, 384 pixels, when nothing else is waiting. Nothing is
+  downloaded for it: a photo that is only in iCloud gets its thumbnail when it is scrolled to. An activity row shows how
+  far it is, and can stop it until the library is opened again.
+- Videos are left out. An album that holds only videos is shown empty.
 - Stand-in pictures are 1,440 pixels on the long edge and take at most 2 GB. They are made for a photo that is opened, and
   for culling.
 

@@ -69,8 +69,7 @@ fn record(id: PhotoId, library: &Path, asset: &Asset, now: &str) -> Photo {
     let mut p = Photo::new(id, Source::File { path: path.to_string_lossy().into_owned() }, name, &format, asset.width, asset.height, now);
     // An image until its original is here, a raw too: what is shown is the provider's finished picture,
     // which must not be developed as sensor data.
-    p.kind = if asset.video { MediaKind::Video } else { MediaKind::Image };
-    p.duration = asset.duration;
+    p.kind = MediaKind::Image;
     p.captured = captured(asset);
     p.content_hash = Some(content(asset));
     p.rating = asset.rating.min(5);
@@ -176,8 +175,8 @@ impl Session {
         let mut done = Applied::default();
         let mut ops = Vec::new();
         let now = crate::import::system_clock();
-        // Hidden by their owner, and there perhaps behind a password: nothing of them is kept here.
-        let (hidden, shown): (Vec<_>, Vec<_>) = batch.assets.into_iter().partition(|a| a.hidden);
+        // Hidden by their owner, and there perhaps behind a password: nothing of them is kept here. Videos can't be played.
+        let (hidden, shown): (Vec<_>, Vec<_>) = batch.assets.into_iter().partition(|a| a.hidden || a.video);
         let mut state = self.linked_state().into_owned();
         let zone = super::zone_name();
         let waiting = self.linked.outbox.assets();
@@ -264,6 +263,16 @@ impl Session {
         self.change_linked_state(|known| *known = state)?;
         self.keep_linked_records(records);
         Ok(done)
+    }
+
+    /// Take out the videos that an earlier version took in. They stay with the provider.
+    pub fn leave_out_linked_videos(&mut self) -> Result<()> {
+        let videos = self.catalog.photos().filter(|p| p.is_video()).filter_map(|p| asset_of(p));
+        let assets: Vec<_> = videos.map(|id| Asset { id, video: true, ..Asset::default() }).collect();
+        if !assets.is_empty() {
+            self.apply_linked(Batch { assets, ..Batch::default() })?;
+        }
+        Ok(())
     }
 
     /// Take over what the original of `asset` says about itself, camera and exposure for example.

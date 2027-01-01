@@ -76,13 +76,11 @@ pub(super) fn describe(asset: &PHAsset) -> Asset {
     // SAFETY: getters without arguments returning the types the header declares; the bindings
     // check the optional ones for nil.
     let mut out = unsafe {
-        let video = asset.mediaType() == PHAssetMediaType::Video;
         Asset {
             id: local_id(asset),
             file_name,
             raw_name,
-            video,
-            duration: video.then(|| asset.duration()).filter(|d| d.is_finite()),
+            video: asset.mediaType() == PHAssetMediaType::Video,
             width: u32::try_from(asset.pixelWidth()).unwrap_or(0),
             height: u32::try_from(asset.pixelHeight()).unwrap_or(0),
             created: seconds(asset.creationDate()),

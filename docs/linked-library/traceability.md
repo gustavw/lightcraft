@@ -26,7 +26,7 @@ Made by `cargo xtask model --write`. Do not edit it by hand.
 | window | Culling | `crates/ui-egui/src/linked_library/cull.rs` |
 | window | Every frame | `crates/ui-egui/src/linked_library/follow.rs` |
 | window | What is open | `crates/ui-egui/src/linked_library.rs`<br>`crates/ui-egui/src/linked_library/open.rs` |
-| window | Pictures | `crates/ui-egui/src/linked_library/pictures.rs` |
+| window | Pictures | `crates/ui-egui/src/linked_library/ahead.rs`<br>`crates/ui-egui/src/linked_library/pictures.rs` |
 | window | Questions | `crates/ui-egui/src/linked_library/question.rs` |
 | window | Offered or refused | `crates/ui-egui/src/linked_library/fields.rs`<br>`crates/ui-egui/src/linked_library/menu.rs`<br>`crates/ui-egui/src/linked_library/rules.rs` |
 

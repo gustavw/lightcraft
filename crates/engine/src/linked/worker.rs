@@ -46,6 +46,8 @@ pub enum Event {
     StandIn(Wanted, Result<(), String>),
     /// The small picture for a grid came, or why not. Its file is not written: it is where the stand-in would be.
     Small(Wanted, Result<Arc<lightcraft_raster::Rgb32f>, String>),
+    /// A thumbnail was made ahead ([`Live::keep`]), or there is no picture of it here.
+    Kept,
     /// Whether an asset's original is on this computer, and not only online; `None`: not known.
     Place(String, Option<bool>),
     /// How far a fetch, save or revert is: `at` of `total`, with a fraction for the one under way.
@@ -132,6 +134,11 @@ impl Live {
     /// it is what is on screen.
     pub fn want(&self, what: For, wanted: Wanted) {
         self.pictures.picture(what, wanted);
+    }
+
+    /// Make a thumbnail that nothing shows yet, after everything else and without the network. The library keeps it.
+    pub fn keep(&self, asset: String, job: crate::media::RenderJob) {
+        self.pictures.keep(asset, job);
     }
 
     /// The grid no longer shows these: their small pictures are not made, if that has not begun.

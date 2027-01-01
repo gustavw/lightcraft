@@ -43,7 +43,7 @@ direction: TB
 
 c4.Component_DiagramTitle(engine_title, "[Components] Engine", "crates/engine/src/linked. An arrow means: uses. Every part also uses Foundation, which uses none of them.")
 c4.Container_Boundary(engine_box, "Engine"):
-    c4.Component(threads, "Provider threads", "One lists and follows, a few make pictures, one downloads originals.", technology="worker, follow, pictures, cache")
+    c4.Component(threads, "Provider threads", "One lists and follows, a few make pictures and thumbnails, one downloads originals.", technology="worker, follow, pictures, cache")
     c4.Component(known, "Held by the session", "What each part keeps while a library is open, and what programs are told of it.", technology="session, status")
     c4.Component(library, "Foundation", "Where its files are, its state, and which photo is which asset.", technology="linked, state, records, known")
     c4.Component(sync, "Taking in", "Turns what the provider says into catalog changes.", technology="sync")
@@ -83,7 +83,7 @@ c4.Container_Boundary(window_box, "Window"):
     c4.Component(win_open, "What is open", "Whether a linked library is open, and whose photos it shows.", technology="linked_library, open")
     c4.Component(win_commands, "Commands", "Those that ask a person or need the threads. Opens a photo when it is changed, and saves it when it is left.", technology="commands, developing, web")
     c4.Component(win_question, "Questions", "What is asked before something is lost.", technology="question")
-    c4.Component(win_pictures, "Pictures", "Asks for small ones on screen, and a large one of what is opened.", technology="pictures")
+    c4.Component(win_pictures, "Pictures", "Asks for small ones on screen, a large one of what is opened, and thumbnails of the rest.", technology="pictures, ahead")
     c4.Component(win_rules, "Offered or refused", "What the window shows as possible.", technology="rules, menu, fields")
     c4.Component(win_cull, "Culling", "Has missing pictures made, then scores in parts.", technology="cull")
 
@@ -166,6 +166,7 @@ trace win_commands -> code.window_linked_library_developing : realized-by
 trace win_commands -> code.window_linked_library_web : realized-by
 trace win_question -> code.window_linked_library_question : realized-by
 trace win_pictures -> code.window_linked_library_pictures : realized-by
+trace win_pictures -> code.window_linked_library_ahead : realized-by
 trace win_rules -> code.window_linked_library_rules : realized-by
 trace win_rules -> code.window_linked_library_menu : realized-by
 trace win_rules -> code.window_linked_library_fields : realized-by

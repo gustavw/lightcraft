@@ -14,9 +14,12 @@ use std::time::{Duration, Instant};
 use super::cache::trim;
 use super::provider::PhotoLibrary;
 use super::worker::{Event, Tell, Wanted};
+use crate::media::{DecodedSource, RenderJob, SourceRef};
 
 /// How many are made at once.
 const LANES: usize = 6;
+/// How many of them may be busy with what nothing shows yet.
+const AHEAD: usize = 4;
 /// Long edge of a stand-in.
 const EDGE: u32 = 1440;
 /// Long edge of a picture for a grid: no thumbnail is larger.
@@ -53,6 +56,9 @@ impl Default for Room {
 struct Asked {
     /// By [`For`].
     pictures: [Vec<Wanted>; 3],
+    /// Thumbnails to make ahead, by asset, and how many are being made.
+    ahead: Vec<(String, Box<RenderJob>)>,
+    making: usize,
     /// Assets of which to say whether the original is on this computer.
     places: Vec<String>,
     closed: bool,
@@ -69,6 +75,7 @@ enum Ask {
     /// And how many more wait.
     Picture(For, Wanted, usize),
     Place(String),
+    Ahead(String, Box<RenderJob>),
 }
 
 impl Queue {
@@ -84,6 +91,10 @@ impl Queue {
     /// Small pictures that nobody shows any more, by file.
     pub fn no_longer(&self, files: &HashSet<PathBuf>) {
         self.change(|asked| asked.pictures[For::Grid as usize].retain(|w| !files.contains(&w.file)));
+    }
+
+    pub fn keep(&self, asset: String, job: RenderJob) {
+        self.change(|asked| asked.ahead.push((asset, Box::new(job))));
     }
 
     pub fn place(&self, asset: String) {
@@ -111,6 +122,12 @@ impl Queue {
                 asked.places.retain(|a| *a != asset);
                 return Some(Ask::Place(asset));
             }
+            if asked.making < AHEAD
+                && let Some((asset, job)) = asked.ahead.pop()
+            {
+                asked.making += 1;
+                return Some(Ask::Ahead(asset, job));
+            }
             asked = self.more.wait(asked).unwrap_or_else(PoisonError::into_inner);
         }
     }
@@ -134,6 +151,9 @@ struct Tally {
     since: Instant,
     small: usize,
     large: usize,
+    ahead: usize,
+    /// Not made ahead, because they are only online.
+    online: usize,
     failed: usize,
     /// Time that the provider took, of all threads together.
     took: Duration,
@@ -141,7 +161,7 @@ struct Tally {
 
 impl Tally {
     fn new() -> Tally {
-        Tally { since: Instant::now(), small: 0, large: 0, failed: 0, took: Duration::ZERO }
+        Tally { since: Instant::now(), small: 0, large: 0, ahead: 0, online: 0, failed: 0, took: Duration::ZERO }
     }
 }
 
@@ -168,18 +188,31 @@ impl Maker {
                     let picture = self.library.picture(&wanted.asset, SMALL_EDGE);
                     let took = begin.elapsed();
                     let small = picture.and_then(|p| super::small(&p));
-                    self.count(true, small.is_ok(), took, waiting);
+                    self.count(if small.is_ok() { |t| &mut t.small } else { |t| &mut t.failed }, took, waiting);
                     (self.tell)(Event::Small(wanted, small))
                 }
                 Ask::Picture(_, wanted, waiting) => {
                     let begin = Instant::now();
                     let made = self.make(&wanted);
-                    self.count(false, made.is_ok(), begin.elapsed(), waiting);
+                    self.count(if made.is_ok() { |t| &mut t.large } else { |t| &mut t.failed }, begin.elapsed(), waiting);
                     (self.tell)(Event::StandIn(wanted, made)) && self.make_room()
                 }
                 Ask::Place(asset) => {
                     let here = self.library.original_here(&asset);
                     (self.tell)(Event::Place(asset, here))
+                }
+                Ask::Ahead(asset, job) => {
+                    let begin = Instant::now();
+                    let made = self.keep(&asset, *job);
+                    self.queue.change(|asked| asked.making -= 1);
+                    let what: fn(&mut Tally) -> &mut usize = match made {
+                        Ok(true) => |t| &mut t.ahead,
+                        Ok(false) => |t| &mut t.online,
+                        Err(_) => |t| &mut t.failed,
+                    };
+                    // (never "nothing left": these are handed over a few at a time)
+                    self.count(what, begin.elapsed(), 1);
+                    (self.tell)(Event::Kept)
                 }
             };
             if !heard {
@@ -189,32 +222,35 @@ impl Maker {
     }
 
     /// Say in the log how it goes, now and then and when there is nothing left to make.
-    fn count(&self, small: bool, made: bool, took: Duration, waiting: usize) {
+    fn count(&self, kind: fn(&mut Tally) -> &mut usize, took: Duration, waiting: usize) {
         let mut tally = self.tally.lock().unwrap_or_else(PoisonError::into_inner);
         let what = &mut *tally;
-        if what.small + what.large + what.failed == 0 {
+        let count = |t: &Tally| t.small + t.large + t.ahead + t.online + t.failed;
+        if count(what) == 0 {
             what.since = Instant::now(); // (not the quiet before it)
         }
-        *(if !made {
-            &mut what.failed
-        } else if small {
-            &mut what.small
-        } else {
-            &mut what.large
-        }) += 1;
+        *kind(what) += 1;
         what.took += took;
-        let count = what.small + what.large + what.failed;
-        if what.since.elapsed() >= SAID_EVERY || waiting == 0 && count >= 100 {
+        if what.since.elapsed() >= SAID_EVERY || waiting == 0 && count(what) >= 100 {
             log::info!(
-                "linked library: {} small and {} large pictures in {:.1} s, {} ms each on average, {} failed, {waiting} wait",
+                "linked library: {} small and {} large pictures, and {} thumbnails ahead, in {:.1} s, {} ms each on average, {} only online, {} failed",
                 what.small,
                 what.large,
+                what.ahead,
                 what.since.elapsed().as_secs_f32(),
-                what.took.as_millis() / count as u128,
+                what.took.as_millis() / count(what) as u128,
+                what.online,
                 what.failed,
             );
             *what = Tally::new();
         }
+    }
+
+    /// Make the thumbnail of `asset` with `job`, which keeps it. Whether there was a picture here to make it from.
+    fn keep(&self, asset: &str, mut job: RenderJob) -> Result<bool, String> {
+        let Some(picture) = self.library.picture_here(asset, SMALL_EDGE)? else { return Ok(false) };
+        job.source = SourceRef::Loaded(Box::new(DecodedSource::new(super::small(&picture)?, None)));
+        crate::memory::in_background(|| job.run()).rendered.map(|_| true)
     }
 
     fn make(&self, wanted: &Wanted) -> Result<(), String> {

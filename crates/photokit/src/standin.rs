@@ -90,6 +90,9 @@ impl PhotoLibrary for StandIn {
     fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, String> {
         self.lib.picture(id, long_edge)
     }
+    fn picture_here(&self, id: &str, long_edge: u32) -> Result<Option<Vec<u8>>, String> {
+        self.lib.picture_here(id, long_edge)
+    }
     fn original_here(&self, id: &str) -> Option<bool> {
         self.lib.original_here(id)
     }

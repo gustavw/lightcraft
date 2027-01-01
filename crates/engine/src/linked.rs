@@ -240,17 +240,27 @@ pub fn stand_in_made(s: &Session, file: &Path) {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Session {
-    /// Whether the thumbnail of `id`, `size` pixels, can be had without asking its provider: it was made before, or
-    /// there is a picture to make it from.
-    pub fn linked_thumb_ready(&mut self, id: lightcraft_catalog::PhotoId, size: usize) -> bool {
-        if self.media.has_source(id, crate::media::SourceLevel::Thumb) {
-            return true;
+    /// The size to make the thumbnail of `id` in, for a view that wants `size` pixels: a larger one that is kept does as
+    /// well. `None`: there is nothing to make it from before its provider has given a picture.
+    pub fn linked_thumb_size(&mut self, id: lightcraft_catalog::PhotoId, size: usize) -> Option<usize> {
+        let size = crate::media::thumb_bucket(size);
+        if let Some(kept) = crate::media::THUMB_SIZES.into_iter().find(|s| *s >= size && self.keeps_linked_thumb(id, *s)) {
+            return Some(kept);
         }
-        if self.catalog.photo(id).and_then(|p| stand_in_path(self, p)).is_some_and(|file| file.exists()) {
-            return true;
-        }
-        let Some(job) = self.queued_thumb_job(id, size) else { return true };
-        job.cache_reads().any(|(cache, key)| cache.dims(key).is_some())
+        let there = self.media.has_source(id, crate::media::SourceLevel::Thumb)
+            || self.catalog.photo(id).and_then(|p| stand_in_path(self, p)).is_none_or(|file| file.exists());
+        there.then_some(size)
+    }
+
+    fn keeps_linked_thumb(&mut self, id: lightcraft_catalog::PhotoId, size: usize) -> bool {
+        self.queued_thumb_job(id, size).is_some_and(|job| job.cache_reads().any(|(cache, key)| cache.dims(key).is_some()))
+    }
+
+    /// What makes the thumbnail of `id`, `size` pixels, before anything shows it ([`worker::Live::keep`]); `None` when
+    /// there is one of any size.
+    pub fn linked_thumb_ahead(&mut self, id: lightcraft_catalog::PhotoId, size: usize) -> Option<crate::media::RenderJob> {
+        let kept = crate::media::THUMB_SIZES.into_iter().any(|s| self.keeps_linked_thumb(id, s));
+        if kept { None } else { self.queued_thumb_job(id, size) }
     }
 
     /// Have the thumbnails of `id` made from `picture`, which its provider gave.

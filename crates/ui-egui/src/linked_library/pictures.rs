@@ -18,6 +18,12 @@ use crate::render::Slot;
 /// When a picture that failed is asked for again: the computer may be online by then.
 const RETRY: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 30 });
 
+/// The priority the grid asks for a cell on screen with; the others are near it.
+const ON_SCREEN: u32 = 10;
+
+/// How often the log says how long thumbnails took.
+const SAID_EVERY: Duration = Duration::from_secs(30);
+
 /// How many frames a grid may leave a photo out before its picture is no longer waited for.
 const FRAMES: u64 = 3;
 
@@ -40,6 +46,37 @@ enum Place {
     Fetched,
 }
 
+/// How long cells of the grid on screen have waited for their thumbnails, for the log.
+#[derive(Default)]
+struct Waits {
+    /// Since when.
+    begun: HashMap<PhotoId, Instant>,
+    done: Vec<Duration>,
+    said: Option<Instant>,
+}
+
+impl Waits {
+    fn say(&mut self) {
+        self.done.sort();
+        let Some(last) = self.done.len().checked_sub(1) else { return };
+        let of = |part: usize| self.done[last * part / 100].as_millis();
+        log::info!(
+            "linked library: {} thumbnails came on screen: half within {} ms, 95 % within {} ms, the slowest after {} ms",
+            last + 1,
+            of(50),
+            of(95),
+            of(100)
+        );
+        self.done.clear();
+    }
+}
+
+impl Drop for Waits {
+    fn drop(&mut self) {
+        self.say();
+    }
+}
+
 /// What is known of the photos shown so far.
 #[derive(Default)]
 pub(super) struct Shown {
@@ -47,6 +84,7 @@ pub(super) struct Shown {
     frame: u64,
     /// Those that are not there, by the file of the stand-in and whether it is the small one.
     pictures: HashMap<(PathBuf, bool), (PhotoId, Picture)>,
+    waits: Waits,
     /// By asset.
     places: RefCell<HashMap<String, Place>>,
 }
@@ -97,6 +135,18 @@ pub(super) fn tick(app: &mut LightcraftApp) {
     {
         live.no_longer(&passed);
     }
+    let cells = &mut app.linked_library.shown.waits;
+    cells.begun.retain(|id, since| {
+        let there = app.renderer.thumb(*id).is_some();
+        if there {
+            cells.done.push(since.elapsed());
+        }
+        !there && app.renderer.thumb_wanted(*id) // (or scrolled past)
+    });
+    if cells.said.get_or_insert_with(Instant::now).elapsed() >= SAID_EVERY {
+        cells.say();
+        cells.said = None;
+    }
     for id in app.renderer.failed_views().into_iter().chain(app.session.active()) {
         waits(app, id, For::View);
     }
@@ -105,14 +155,19 @@ pub(super) fn tick(app: &mut LightcraftApp) {
 /// The small picture that was `wanted` came, or why not.
 pub(super) fn small(app: &mut LightcraftApp, ctx: &egui::Context, wanted: &Wanted, picture: Result<Arc<lightcraft_raster::Rgb32f>, String>) {
     let key = (wanted.file.clone(), true);
-    // (not one that was scrolled past, nor one of the photo as it was before)
-    let Some((id, _)) = app.linked_library.shown.pictures.remove(&key) else { return };
+    let asked = app.linked_library.shown.pictures.remove(&key).is_some();
+    // (one that was scrolled past is used as well, but not one of the photo as it was before)
+    let Some(id) = app.session.linked_photo(&wanted.asset) else { return };
+    if app.session.catalog.photo(id).and_then(|p| stand_in_path(&app.session, p)).as_ref() != Some(&wanted.file) {
+        return;
+    }
     match picture {
         Ok(picture) => {
             app.session.use_linked_small(id, picture);
             app.renderer.forgive_thumb(id);
         }
-        Err(e) => failed(app, ctx, key, id, &e),
+        Err(e) if asked => failed(app, ctx, key, id, &e),
+        Err(_) => {}
     }
 }
 
@@ -190,9 +245,15 @@ pub fn waits_for_picture(app: &mut LightcraftApp, id: PhotoId) -> bool {
     waits(app, id, For::Measuring)
 }
 
-/// Whether there is nothing yet to make the thumbnail of photo `id`, `size` pixels, from: its picture is asked for.
-pub fn waits_for_thumb(app: &mut LightcraftApp, id: PhotoId, size: usize) -> bool {
-    wait(app, id, For::Grid, |app, _| app.session.linked_thumb_ready(id, size))
+/// The size to make the thumbnail of photo `id` in, for a view that wants `size` pixels. `None`: there is nothing yet to
+/// make it from, and its picture is asked for.
+pub fn thumb_size(app: &mut LightcraftApp, id: PhotoId, size: usize, priority: u32) -> Option<usize> {
+    if priority >= ON_SCREEN && app.linked_library.live.is_some() && app.renderer.thumb(id).is_none() {
+        app.linked_library.shown.waits.begun.entry(id).or_insert_with(Instant::now);
+    }
+    let mut found = size;
+    let waits = wait(app, id, For::Grid, |app, _| app.session.linked_thumb_size(id, size).inspect(|s| found = *s).is_some());
+    (!waits).then_some(found)
 }
 
 fn waits(app: &mut LightcraftApp, id: PhotoId, what: For) -> bool {

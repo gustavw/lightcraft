@@ -41,6 +41,7 @@ pub struct State {
     /// The albums that only the provider changes, as of the last step of a sync.
     pub(super) read_only: HashSet<AlbumId>,
     pub(super) shown: Shown,
+    pub(super) ahead: super::ahead::Ahead,
     pub(super) developing: super::developing::Developing,
     /// A culling command that waits for pictures.
     pub(crate) culling: Option<super::cull::Waiting>,
@@ -66,6 +67,7 @@ pub fn tick(app: &mut LightcraftApp, ctx: &egui::Context) {
         let live = &mut app.linked_library;
         live.stop();
         live.shown = Shown::default();
+        live.ahead = Default::default();
         live.culling = None;
         live.developing = Default::default();
         live.library = Some((library, dir.as_deref().map(name_of)));
@@ -87,6 +89,7 @@ pub fn tick(app: &mut LightcraftApp, ctx: &egui::Context) {
     }
     pictures::tick(app);
     super::cull::tick(app, ctx);
+    super::ahead::tick(app, ctx);
     super::developing::tick(app, ctx);
     // a large library arrives in many steps, of which a frame takes only what fits in it
     let begin = Instant::now();
@@ -142,6 +145,7 @@ fn follow(app: &mut LightcraftApp, ctx: &egui::Context, dir: &std::path::Path) -
     // photos left open with nothing unsaved needn't keep their originals
     app.session.close_saved_linked().map_err(|e| e.to_string())?;
     let token = app.session.follow_linked(&provider.info()).map_err(|e| e.to_string())?;
+    app.session.leave_out_linked_videos().map_err(|e| e.to_string())?;
     let ctx = ctx.clone();
     let live = Live::start(provider, token, dir, move || ctx.request_repaint_of(egui::ViewportId::ROOT));
     app.linked_library.live = Some(live.map_err(|e| e.to_string())?);
@@ -183,7 +187,11 @@ fn apply(app: &mut LightcraftApp, ctx: &egui::Context, event: Event) {
                 app.toast_error(ctx, e.to_string());
             }
         }
-        Event::UpToDate => app.linked_library.syncing = None,
+        Event::UpToDate => {
+            app.linked_library.syncing = None;
+            super::ahead::look(app);
+        }
+        Event::Kept => app.linked_library.ahead.kept(),
         Event::Fetching { at, total } => {
             if let Some((_, row, _)) = &app.linked_library.originals {
                 row.progress((at * 100.0 / total.max(1) as f64) as u64, 100);

@@ -248,6 +248,9 @@ impl PhotoLibrary for StandIn {
             _ => Ok(item.picture.clone()),
         }
     }
+    fn picture_here(&self, id: &str, long_edge: u32) -> Result<Option<Vec<u8>>, String> {
+        if self.original_here(id) == Some(true) { self.picture(id, long_edge).map(Some) } else { Ok(None) }
+    }
     fn original_here(&self, id: &str) -> Option<bool> {
         self.items.iter().find(|i| i.asset.id == id).map(|i| i.cloud == Cloud::Here)
     }
@@ -368,6 +371,9 @@ impl PhotoLibrary for Shared {
     }
     fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, String> {
         self.edit(|l| l.picture(id, long_edge))
+    }
+    fn picture_here(&self, id: &str, long_edge: u32) -> Result<Option<Vec<u8>>, String> {
+        self.edit(|l| l.picture_here(id, long_edge))
     }
     fn original_here(&self, id: &str) -> Option<bool> {
         self.edit(|l| l.original_here(id))

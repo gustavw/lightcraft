@@ -97,7 +97,10 @@ The user ran the viewer on their own library of about 19,000 photos and videos, 
 | Pictures of 1,440 pixels for a grid of the whole library | 4.4 a second, 0.65 MB each. It would have taken over an hour, and the limit of 2 GB would have been reached at about 3,000 |
 | Deleting a photo | Refused |
 
-Since then a grid asks for small pictures instead. **That has not been measured with Apple Photos yet.**
+With small pictures for the grid, the same day: 6 to 12 ms for a picture, and 84 ms in one period of the log. Nothing failed
+and nothing queued. The user found it slow all the same. What was not on screen, or one screen away, was not loaded, so
+every scroll met empty cells. Thumbnails of the whole library are made in the background since then, and the log says how
+long cells on screen wait. **That has not been measured with Apple Photos yet.**
 
 ## What was changed at the provider, and how it goes
 
@@ -109,7 +112,6 @@ Since then a grid asks for small pictures instead. **That has not been measured 
 
 ## Not shown
 
-
 - **Windows, Linux and the web build** with these changes.
 - **A screen reader** on what is new.
 - **Writing to a person's own library.** No build can do it.
@@ -117,6 +119,7 @@ Since then a grid asks for small pictures instead. **That has not been measured 
 ## Known limits
 
 - Live Photos show their still picture only.
+- Videos are left out. An album that holds only videos is shown empty.
 - Export, merging and Denoise are refused in a linked library.
 - Moving or ordering albums and smart albums is refused.
 - The command line and MCP can't open Apple Photos.

@@ -32,7 +32,7 @@ builds on that loop.
 - Libraries other than the System Photo Library (PhotoKit opens no other).
 - Creating or editing smart albums and shared albums.
 - Emptying Recently Deleted, and any unattended deletion.
-- Developing video. Videos are listed and can be filtered, but not edited.
+- Video. Videos are left out, because LightCraft can't play them. They stay in Apple Photos. (Decided 2027-01-01; they were listed before.)
 - Changing anything in a production library during this assignment.
 
 ## 2. Platform
@@ -270,7 +270,7 @@ talks to PhotoKit in `photokit`.
 ### FR-01 Library access
 
 - Browse all photos, favourites, albums and nested folders directly from PhotoKit.
-- Show thumbnails, previews and metadata, and filter by photo or video.
+- Show thumbnails, previews and metadata.
 - Load lazily and in pages. Never import the whole library.
 - Handle full, limited, denied and restricted access, each with a clear explanation.
 - Mark cloud-only assets, and fetch their originals only when needed.

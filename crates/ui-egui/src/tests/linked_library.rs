@@ -748,6 +748,41 @@ fn a_large_library_in_the_window() {
     let still: Vec<Duration> = (0..50).map(|_| (Instant::now(), h.step()).0.elapsed()).collect();
     println!("a frame when all is done: {}", ms(still.iter().sum::<Duration>() / 50));
 
+    // somewhere else in the grid, as after a long scroll: until everything around it has its picture
+    let small =
+        lightcraft_raster::Rgba8 { width: 512, height: 384, data: (0..512 * 384).map(|n| [(n % 251) as u8, (n / 512) as u8, 90, 255]).collect() };
+    let small = lightcraft_codecs::encode_png(&lightcraft_codecs::EncodeImage::rgba8(&small), &Default::default()).unwrap();
+    photos.edit(|l| l.items.iter_mut().filter(|i| i.picture.is_empty()).take(6000).for_each(|i| i.picture = small.clone()));
+    let order = h.app.session.visible().to_vec();
+    let has = |h: &Headless, id: &lightcraft_catalog::PhotoId| h.app.renderer.thumb(*id).is_some();
+    for jump in 1..=8 {
+        let at = order.len() - 300 - jump * 400;
+        let around: Vec<_> = order[at - 8..at + 8].to_vec();
+        let before = order.iter().filter(|id| has(&h, id)).count();
+        let begin = Instant::now();
+        h.app.run("library.select", json!({"ids": [order[at].0]})).unwrap();
+        let (mut frames, mut first) = (Vec::new(), None);
+        while !around.iter().all(|id| has(&h, id)) && begin.elapsed() < Duration::from_secs(10) {
+            let at = Instant::now();
+            h.step();
+            frames.push(at.elapsed());
+            first = first.or_else(|| around.iter().any(|id| has(&h, id)).then(|| begin.elapsed()));
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let all = begin.elapsed();
+        h.step_until(Duration::from_secs(10), |h| !h.busy());
+        let more = order.iter().filter(|id| has(&h, id)).count().saturating_sub(before);
+        frames.sort();
+        println!(
+            "jump {jump}: first picture {}, the 16 nearest {} in {} frames (longest {}), {more} pictures in {}",
+            first.map_or("none".into(), ms),
+            ms(all),
+            frames.len(),
+            of(&frames, 100),
+            ms(begin.elapsed())
+        );
+    }
+
     // one photo to the next, as when culling: its picture is here already
     let first = h.app.session.visible()[0];
     h.app.run("library.select", json!({"ids": [first.0]})).unwrap();
@@ -991,7 +1026,7 @@ fn a_grid_keeps_its_thumbnails_and_only_an_opened_photo_has_a_large_picture_made
     select(&mut h, &["b.RW2"]);
     h.app.run("view.detail", json!({})).unwrap();
     assert!(h.step_until(WAIT, |h| h.app.renderer.textures.contains_key(&Slot::Main)), "{:?}", h.app.ui.toast);
-    assert!(stand_ins(&h) >= 1);
+    assert!(h.step_until(WAIT, |h| stand_ins(h) > active), "the large one comes too");
 
     // opened again, with no provider to ask: the thumbnails are the library's own by now
     let library = dir.0.join(folder_name(&photos.info()));
@@ -1003,4 +1038,28 @@ fn a_grid_keeps_its_thumbnails_and_only_an_opened_photo_has_a_large_picture_made
     photos.edit(|l| l.items.iter_mut().for_each(|i| i.picture = Vec::new()));
     h.app.run("app.openLibrary", json!({"path": library.to_string_lossy()})).unwrap();
     assert!(h.step_until(WAIT, |h| pictures(h) == 2), "{} pictures", pictures(&h));
+}
+
+#[test]
+fn thumbnails_are_made_before_they_are_scrolled_to() {
+    let (_dir, photos, mut h) = app("ahead");
+    photos.edit(|l| {
+        (0..300).for_each(|n| drop(l.add(&format!("P{n}.jpg"), b"", Cloud::Here)));
+        let picture = l.items[0].picture.clone();
+        l.items.iter_mut().for_each(|i| i.picture = picture.clone());
+    });
+    h.app.run("view.photoGrid", json!({})).unwrap();
+    let all = |h: &Headless| h.app.session.catalog.photos().map(|p| p.id).collect::<Vec<_>>();
+    assert!(h.step_until(WAIT, |h| all(h).len() > 300));
+    let end = std::time::Instant::now() + WAIT;
+    loop {
+        h.step();
+        let ids = all(&h);
+        if ids.into_iter().all(|id| h.app.session.linked_thumb_ahead(id, 384).is_none()) {
+            break;
+        }
+        assert!(std::time::Instant::now() < end, "some are still to be made");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(pictures(&h) < 300, "and only some were on screen");
 }

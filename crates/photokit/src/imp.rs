@@ -40,7 +40,7 @@ use changes::{TOKEN, changes};
 use edit::{EDIT_FORMAT, editing, named, output, revision};
 use organize::{Outcome, album_named, commit, prepare};
 use originals::{Enough, download, originals};
-use picture::picture;
+use picture::{picture, picture_here};
 
 pub use host::ThisProcess;
 
@@ -295,6 +295,10 @@ impl PhotoLibrary for PhotoKit {
             let asset = assets_named(&[id.to_owned()]).into_iter().next().ok_or("the photo is no longer there")?;
             picture(&asset, long_edge)
         })
+    }
+
+    fn picture_here(&self, id: &str, long_edge: u32) -> Result<Option<Vec<u8>>, String> {
+        autoreleasepool(|_| Ok(picture_here(assets_named(&[id.to_owned()]).first().ok_or("the photo is no longer there")?, long_edge)))
     }
 
     fn original_here(&self, id: &str) -> Option<bool> {

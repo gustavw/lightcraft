@@ -42,8 +42,8 @@ pub fn only_in_cloud(_: &LightcraftApp, _: &Photo) -> bool {
 pub fn original_note(_: &LightcraftApp, _: &Photo) -> Option<String> {
     None
 }
-pub fn waits_for_thumb(_: &mut LightcraftApp, _: PhotoId, _: usize) -> bool {
-    false
+pub fn thumb_size(_: &mut LightcraftApp, _: PhotoId, size: usize, _: u32) -> Option<usize> {
+    Some(size)
 }
 impl Question {
     pub fn body(self, app: &LightcraftApp, ui: &mut egui::Ui, ids: &mut Vec<u64>) {

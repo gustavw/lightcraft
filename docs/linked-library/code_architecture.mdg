@@ -97,6 +97,7 @@ general.VerticalContainer(code_win_open, "What is open"):
     general.RoundedRectangle(window_linked_library, "linked_library.rs")
     general.RoundedRectangle(window_linked_library_open, "open.rs")
 general.VerticalContainer(code_win_pictures, "Pictures"):
+    general.RoundedRectangle(window_linked_library_ahead, "ahead.rs")
     general.RoundedRectangle(window_linked_library_pictures, "pictures.rs")
 general.VerticalContainer(code_win_question, "Questions"):
     general.RoundedRectangle(window_linked_library_question, "question.rs")

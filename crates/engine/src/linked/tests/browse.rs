@@ -19,7 +19,7 @@ fn an_asset_identifier_survives_being_part_of_a_path() {
 fn the_library_shows_what_the_provider_holds_and_follows_it() {
     let dir = Dir::new("follow");
     let lib = Shared::default();
-    let (raw, pair, video, hidden) = lib.edit(|l| {
+    let (raw, pair, third, video, hidden) = lib.edit(|l| {
         let raw = l.add("P1.RW2", b"", Cloud::Here);
         let pair = l.add("P2.JPG", b"", Cloud::Here);
         l.change_elsewhere(&pair, |a| {
@@ -30,11 +30,12 @@ fn the_library_shows_what_the_provider_holds_and_follows_it() {
             a.location = Some((59.3, 18.1));
             a.favourite = true;
         });
+        let third = l.add("P3.JPG", b"", Cloud::Here);
         let video = l.add("V.MOV", b"", Cloud::Here);
-        l.change_elsewhere(&video, |a| (a.video, a.duration) = (true, Some(2.0)));
+        l.change_elsewhere(&video, |a| a.video = true);
         let hidden = l.add("H.JPG", b"", Cloud::Here);
         l.change_elsewhere(&hidden, |a| a.hidden = true);
-        (raw, pair, video, hidden)
+        (raw, pair, third, video, hidden)
     });
     let mut s = dir.session();
     assert_eq!(sync(&dir, &mut s, &lib).added, 3);
@@ -42,7 +43,7 @@ fn the_library_shows_what_the_provider_holds_and_follows_it() {
     let p = photo(&s, &pair);
     assert_eq!((p.file_name.as_str(), p.rating, p.meta.caption.as_str()), ("P2.RW2", 4, "Harbour"), "a pair shows as its raw");
     assert_eq!((p.meta.gps, &p.meta.keywords), (Some((59.3, 18.1)), &vec!["sea".to_owned()]));
-    assert!(photo(&s, &video).is_video());
+    assert!(s.linked_photo(&video).is_none(), "videos are left out");
     assert!(s.catalog.photos().all(|p| asset_of(p).as_deref() != Some(&*hidden)), "hidden photos stay hidden");
     assert_eq!(album_names(&s, &pair), ["Favourites"]);
     assert!(s.undo.is_empty(), "following Photos is nothing to undo");
@@ -54,7 +55,7 @@ fn the_library_shows_what_the_provider_holds_and_follows_it() {
     drop(s);
     let before = lib.edit(|l| {
         l.change_elsewhere(&raw, |a| a.rating = 5);
-        l.delete_elsewhere(&video);
+        l.delete_elsewhere(&third);
         l.change_elsewhere(&pair, |a| a.favourite = false);
         l.history.len()
     });
@@ -62,7 +63,7 @@ fn the_library_shows_what_the_provider_holds_and_follows_it() {
     let done = sync(&dir, &mut s, &lib);
     assert_eq!((done.added, done.removed), (0, 1));
     assert_eq!((photo(&s, &raw).rating, photo(&s, &raw).flag), (5, Flag::Pick), "Photos' rating, and our own mark kept");
-    assert!(photo(&s, &video).deleted && album_names(&s, &pair).is_empty());
+    assert!(photo(&s, &third).deleted && album_names(&s, &pair).is_empty());
     assert_eq!(sync(&dir, &mut s, &lib), Applied::default(), "nothing new");
 
     // the token expired: everything is compared, nothing is made twice
@@ -421,4 +422,58 @@ fn nothing_shared_or_chosen_by_the_provider_can_be_changed() {
     // a mark of LightCraft's own is no change there
     s.execute("photo.pick", &json!({"ids": shared})).unwrap();
     assert_eq!((photo(&s, &theirs).flag, s.linked_waiting()), (Flag::Pick, 0));
+}
+
+#[test]
+fn videos_that_an_earlier_version_took_in_are_left_out() {
+    let dir = Dir::new("videos");
+    let lib = Shared::default();
+    let [still, video] = lib.edit(|l| ["a.jpg", "v.MOV"].map(|n| l.add(n, b"", Cloud::Here)));
+    let mut s = dir.session();
+    sync(&dir, &mut s, &lib);
+    // as one was kept then
+    let mut old = lightcraft_catalog::Photo::clone(photo(&s, &video));
+    old.kind = lightcraft_catalog::MediaKind::Video;
+    let id = old.id;
+    s.apply_outside_history(vec![lightcraft_catalog::Op::RemovePhoto { id }, lightcraft_catalog::Op::AddPhoto { photo: Box::new(old) }]).unwrap();
+    s.close_library().unwrap();
+    drop(s);
+
+    let mut s = dir.session();
+    s.follow_linked(&lib.info()).unwrap();
+    s.leave_out_linked_videos().unwrap();
+    assert!(s.linked_photo(&video).is_none(), "not in Recently Deleted either");
+    assert!(!photo(&s, &still).deleted);
+    assert!(lib.edit(|l| l.items.iter().any(|i| i.asset.id == video)), "the provider keeps it");
+}
+
+#[test]
+fn a_thumbnail_made_ahead_serves_smaller_views_and_downloads_nothing() {
+    let dir = Dir::new("ahead");
+    let lib = Shared::default();
+    let ids = lib.edit(|l| {
+        let ids = [Cloud::Here, Cloud::Downloads].map(|cloud| l.add("a.jpg", b"", cloud));
+        l.items.iter_mut().for_each(|i| i.picture = png(600, 400));
+        ids
+    });
+    let mut s = dir.session();
+    sync(&dir, &mut s, &lib);
+    let live = Live::start(Arc::new(lib.clone()), Vec::new(), &dir.library(), || ()).unwrap();
+    let [here, online] = ids.each_ref().map(|id| photo(&s, id).id);
+    for (asset, id) in ids.iter().zip([here, online]) {
+        assert_eq!(s.linked_thumb_size(id, 256), None);
+        live.keep(asset.clone(), s.linked_thumb_ahead(id, 384).unwrap());
+    }
+    let (mut kept, end) = (0, Instant::now() + Duration::from_secs(20));
+    while kept < 2 {
+        assert!(Instant::now() < end);
+        match live.poll() {
+            Some(Event::Kept) => kept += 1,
+            Some(_) => {}
+            None => std::thread::sleep(Duration::from_millis(2)),
+        }
+    }
+    assert_eq!((s.linked_thumb_size(here, 256), s.linked_thumb_size(here, 512)), (Some(384), None));
+    assert!(s.linked_thumb_ahead(here, 384).is_none(), "once is enough");
+    assert_eq!(s.linked_thumb_size(online, 256), None, "it is only online");
 }

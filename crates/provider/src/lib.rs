@@ -36,7 +36,7 @@ pub struct Info {
     pub follow_every: Duration,
 }
 
-/// A photo or video, as the provider describes it.
+/// A photo, as the provider describes it. Videos may be listed with them, and are left out.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Asset {
     /// Names the asset to its provider, now and the next time the library is opened.
@@ -45,9 +45,8 @@ pub struct Asset {
     pub file_name: String,
     /// File name of the raw original of a RAW+JPEG pair.
     pub raw_name: Option<String>,
+    /// Not shown: LightCraft can't play one.
     pub video: bool,
-    /// Seconds, for a video.
-    pub duration: Option<f64>,
     pub width: u32,
     pub height: u32,
     /// Seconds since 1970.
@@ -379,6 +378,11 @@ pub trait PhotoLibrary: Send + Sync {
     /// The asset as its provider shows it now, edits included, about `long_edge` pixels: an
     /// encoded image file. May wait for the network.
     fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, String>;
+    /// [`Self::picture`] from what is on this computer, possibly smaller: nothing is downloaded. `None`: it is only
+    /// online, or the provider can't tell.
+    fn picture_here(&self, _id: &str, _long_edge: u32) -> Result<Option<Vec<u8>>, String> {
+        Ok(None)
+    }
     /// Whether the original [`Self::fetch_original`] gives is on this computer, and not only
     /// online; `None` when that is not known. Downloads nothing.
     fn original_here(&self, id: &str) -> Option<bool>;
