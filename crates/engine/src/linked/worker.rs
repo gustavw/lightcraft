@@ -54,9 +54,9 @@ pub enum Event {
     /// How far a fetch, save or revert is: `at` of `total`, with a fraction for the one under way.
     Fetching { at: f64, total: usize },
     /// An asset's original is in the cache, and what the file says about itself.
-    Original(String, Box<ProbeInfo>),
+    Original(Wanted, Box<ProbeInfo>),
     /// The same, of a photo that is to be developed, and the edit it has ([`crate::Session::develop_linked`]).
-    Develop(String, Box<ProbeInfo>, EditState),
+    Develop(Wanted, Box<ProbeInfo>, EditState),
     /// An asset's edit was saved, and is there ([`crate::Session::saved_linked`]).
     Saved(String, EditState),
     /// An asset shows its original again ([`crate::Session::reverted_linked`]).

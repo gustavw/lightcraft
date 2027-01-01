@@ -468,13 +468,23 @@ pub fn before_quitting(app: &mut LightcraftApp) -> Option<String> {
     super::sending(app)
 }
 
-/// Refuse to open another library while changes wait for the provider of this one.
+/// Refuse to open another library while changes wait for the provider of this one, or for an original, or an edit is about
+/// to be saved. One that can't be saved, or whose crop is not done, stays in LightCraft.
 pub fn may_leave(app: &LightcraftApp) -> Result<(), String> {
-    if app.linked_library.originals.as_ref().is_some_and(|(doing, ..)| matches!(doing, Doing::Save | Doing::SaveByItself)) {
-        return Err("wait until your edit has been saved before switching libraries".into());
+    use Doing::{Delete, Revert, Save, SaveByItself};
+    let waits = "wait until your edit has been saved before switching libraries";
+    match app.linked_library.originals.as_ref().map(|(doing, ..)| *doing) {
+        Some(Save | SaveByItself) => return Err(waits.into()),
+        Some(Revert | Delete) => return Err("wait until your changes have been made before switching libraries".into()),
+        _ => {}
     }
-    match super::sending(app) {
-        Some(_) => Err("wait until your changes have been sent before switching libraries".into()),
-        None => Ok(()),
+    if !app.linked_library.developing.held.is_empty() {
+        return Err("wait until the original of the photo you changed is here before switching libraries".into());
     }
+    if super::sending(app).is_some() {
+        return Err("wait until your changes have been sent before switching libraries".into());
+    }
+    let open = app.linked_library.developing.open.as_ref().filter(|_| app.linked_library.live.is_some() && app.ui.right != RightPanel::Crop);
+    let soon = |id: &&PhotoId| untried(app, **id) && app.session.unsaved_linked(**id) && app.session.linked_elsewhere(&[**id]).is_empty();
+    if open.is_some_and(|(_, _, ids)| ids.iter().any(|id| soon(&id))) { Err(waits.into()) } else { Ok(()) }
 }

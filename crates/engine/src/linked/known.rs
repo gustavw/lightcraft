@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 
-use lightcraft_catalog::{Catalog, Op, PhotoId};
+use lightcraft_catalog::{Catalog, Meta, Op, PhotoId};
 
 use super::provider::Info;
 use super::{Records, State, linked, none_open};
@@ -105,5 +105,26 @@ impl Session {
         self.pending_log.push(op);
         self.commits = self.commits.wrapping_add(1);
         Ok(())
+    }
+
+    /// The file of photo `id` has been read. That is no change of the person's: give the undo steps what it says too, or
+    /// undoing a caption would take it away.
+    pub(super) fn keep_read_facts(&mut self, id: PhotoId) {
+        fn keep(op: &mut Op, id: PhotoId, now: &Meta) {
+            match op {
+                Op::Batch { ops } => ops.iter_mut().for_each(|op| keep(op, id, now)),
+                Op::SetMeta { id: of, meta } if *of == id => {
+                    **meta = Meta {
+                        gps: meta.gps,
+                        caption: std::mem::take(&mut meta.caption),
+                        keywords: std::mem::take(&mut meta.keywords),
+                        ..now.clone()
+                    };
+                }
+                _ => {}
+            }
+        }
+        let Some(now) = self.catalog.photo(id).map(|p| p.meta.clone()) else { return };
+        self.undo.iter_mut().chain(&mut self.redo).for_each(|e| keep(&mut e.op, id, &now));
     }
 }

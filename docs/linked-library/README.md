@@ -8,7 +8,7 @@ The drawings are a model: `cargo xtask model` fails when they and the code diffe
 | Drawing | What it answers |
 |---|---|
 | [overview.drawio](overview.drawio) | What talks to what? One page |
-| [flows.drawio](flows.drawio) | What happens when a photo is followed, changed, saved, deleted or put back? A page each |
+| [flows.drawio](flows.drawio) | What happens when a photo is followed, changed, saved, deleted or put back? A page each, and one for what a photo goes through |
 | [c4_architecture.drawio](c4_architecture.drawio) | Which parts are there, and which uses which? Context, containers, then a page for each container |
 | [code_architecture.drawio](code_architecture.drawio) | Which file has what? |
 | [user_interface.drawio](user_interface.drawio) | What do the menus show with a linked library open, what is left out, and how is a photo developed? |

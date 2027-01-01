@@ -115,7 +115,7 @@ pub(super) fn work(s: &mut Session, live: &Live, job: Job) -> super::cache::Fetc
     loop {
         assert!(Instant::now() < end, "the job didn't end");
         match live.poll() {
-            Some(Event::Develop(asset, info, edit)) => drop(s.develop_linked(&asset, &info, edit).unwrap()),
+            Some(Event::Develop(wanted, info, edit)) => drop(s.develop_linked(&wanted.asset, &info, edit).unwrap()),
             Some(Event::Saved(asset, now)) => s.saved_linked(&asset, &now).unwrap(),
             Some(Event::Reverted(asset, now)) => s.reverted_linked(&asset, now).unwrap(),
             Some(Event::Sync(batch)) => drop(s.apply_linked(*batch).unwrap()),
@@ -290,4 +290,21 @@ fn settings_of_a_newer_version_are_left_alone() {
     assert!(s.develop_linked(&asset, &info, edit).is_err());
     assert!(!super::edit::is_open(photo(&s, &asset)));
     assert!(lib.edit(|l| l.items[0].edited == newer));
+}
+
+#[test]
+fn opening_several_photos_leaves_each_its_original_whatever_the_limit() {
+    let dir = Dir::new("open-several");
+    let lib = Shared::default();
+    let assets = lib.edit(|l| ["P.png", "Q.png"].map(|n| l.add(n, &png(60, 40), Cloud::Here)));
+    let (mut s, live) = followed(&dir, &lib);
+    let file = |s: &Session, a: &String| fetched_path(&dir.library(), photo(s, a)).unwrap();
+    let wanted = assets.iter().map(|a| Wanted { asset: a.clone(), file: file(&s, a) }).collect();
+    let probe = crate::cmd::reload::file_probe(&s).unwrap();
+    let dir_of = fetched_dir(&dir.library());
+    let fetch = Fetch { wanted, cancel: Default::default(), limit: 1, dir: dir_of, probe, keep: Default::default(), develop: true };
+    assert_eq!(work(&mut s, &live, Job::Fetch(fetch)).fetched, 2);
+    for a in &assets {
+        assert!(super::edit::is_open(photo(&s, a)) && Path::new(photo(&s, a).library_file().unwrap()).exists());
+    }
 }

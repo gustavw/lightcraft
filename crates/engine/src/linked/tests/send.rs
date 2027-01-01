@@ -350,3 +350,35 @@ fn every_change_and_its_answer_is_noted_and_without_a_note_nothing_is_changed() 
     assert!(refused.iter().any(|why| why.contains("could not be noted")), "{refused:?}");
     assert_eq!(lib.edit(|l| l.items.iter().map(|i| i.asset.rating).collect::<Vec<_>>()), before);
 }
+
+#[test]
+fn what_changes_elsewhere_while_a_photo_waits_for_its_album_is_not_lost() {
+    let dir = Dir::new("send-meanwhile");
+    let (lib, ids, mut s, live) = changing(&dir);
+    let album = s.execute("album.create", &json!({"name": "New"})).unwrap()["id"].as_u64().unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    s.execute("album.addPhotos", &json!({"id": album, "ids": numbers(&s, &ids[..1])})).unwrap();
+    // told while the change of the album waits, which is no change of the photo
+    lib.edit(|l| l.change_elsewhere(&ids[0], |a| (a.caption, a.rating) = ("Harbour".into(), 4)));
+    until(&mut s, &live, |e| matches!(e, Event::Sync(b) if !b.assets.is_empty()));
+    assert!(settle(&mut s, &live).is_empty());
+    let p = photo(&s, &ids[0]);
+    assert_eq!((p.meta.caption.as_str(), p.rating), ("Harbour", 4));
+}
+
+#[test]
+fn a_caption_can_be_undone_after_the_original_was_read() {
+    let dir = Dir::new("undo-read");
+    let (lib, ids, mut s, live) = changing(&dir);
+    let caption = |s: &mut Session, text: &str| s.execute("photo.setMeta", &json!({"ids": numbers(s, &ids[..1]), "caption": text})).unwrap();
+    caption(&mut s, "One");
+    caption(&mut s, "Two");
+    assert!(settle(&mut s, &live).is_empty());
+    let mut info = crate::media::ProbeInfo::default();
+    info.meta.camera = "Panasonic DC-S1RM2".into();
+    s.apply_linked_original(&ids[0], info).unwrap();
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert!(settle(&mut s, &live).is_empty());
+    assert_eq!(lib.edit(|l| l.items[0].asset.caption.clone()), "One");
+    assert_eq!(photo(&s, &ids[0]).meta.camera, "Panasonic DC-S1RM2", "what the file says is no change of the person's");
+}

@@ -196,6 +196,21 @@ The flow in the engine and the window:
 - Quitting saves first.
 - A change to more than 20 photos that are not open is refused, since it would fetch all their originals.
 
+**At the same time.** One thread follows the provider and makes the changes in order, one has the originals and does one job at
+a time, and the window applies what both tell. So these can overlap. Each row has a test that forces the order.
+
+| While | This happens | Then |
+|---|---|---|
+| A change of ours waits for a photo | The photo changes there | It is not taken in, and is read again after the changes |
+| An edit is saved | It is changed here | That is saved next |
+| An edit is saved | Another program edits it | Neither is lost: LightCraft asks |
+| An edit is saved by itself | Revert or Close is asked for | It waits for the save |
+| A photo is reverted | It is changed here | The change stays, and is saved |
+| An original is fetched | The photo is hidden there | Its original is deleted |
+| Several photos are opened | The originals take more than their limit | Those that are opened stay |
+| Anything waits or is saved | Another library is opened | Refused until it is done |
+| The original was read | A caption is undone | What the file says stays |
+
 These are the commands for scripts:
 
 | Command | What it does |

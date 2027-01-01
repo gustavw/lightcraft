@@ -88,6 +88,8 @@ pub(super) struct Follower<'a> {
     pub asked: &'a Receiver<Ask>,
     pub tell: &'a dyn Fn(Event) -> bool,
     owed: Option<Owed>,
+    /// Something that had to be read again could not be: everything is listed once more.
+    again: bool,
     /// How long reading the albums took the last time.
     albums_take: Duration,
 }
@@ -101,7 +103,7 @@ impl<'a> Follower<'a> {
         nudge: Nudge,
         tell: &'a dyn Fn(Event) -> bool,
     ) -> Self {
-        Self { library, every, nudge, told_of: false, token, asked, tell, owed: None, albums_take: Duration::ZERO }
+        Self { library, every, nudge, told_of: false, token, asked, tell, owed: None, again: false, albums_take: Duration::ZERO }
     }
 
     fn told(&self, event: Event) -> Step {
@@ -120,7 +122,7 @@ impl<'a> Follower<'a> {
         let mut behind = true;
         loop {
             match self.answer_waiting() {
-                Ok(true) => looked = None, // what came of it is there to see now
+                Ok(true) => (looked, behind) = (None, true), // what came of it is there to see now
                 Ok(false) => {}
                 Err(_) => return,
             }
@@ -164,7 +166,7 @@ impl<'a> Follower<'a> {
             let left = self.look_in(looked, failed, ordinary);
             match self.asked.recv_timeout(self.albums_due().map_or(left, |due| due.min(left))) {
                 Ok(ask) => match self.answer(ask) {
-                    Ok(true) => looked = None,
+                    Ok(true) => (looked, behind) = (None, true),
                     Ok(false) => {}
                     Err(_) => return,
                 },
@@ -200,7 +202,10 @@ impl<'a> Follower<'a> {
             Ask::Read(assets) => match self.read_again(assets) {
                 Ok(batch) => self.told(Event::Sync(Box::new(batch)))?,
                 // everything then, as soon as it answers
-                Err(_) => self.token.clear(),
+                Err(_) => {
+                    self.token.clear();
+                    self.again = true;
+                }
             },
             Ask::Look => {
                 self.nudge.waits.store(false, Ordering::Release);
@@ -271,12 +276,14 @@ impl<'a> Follower<'a> {
         if self.token == now {
             return Ok(false);
         }
+        self.again = false;
         let since = if self.token.is_empty() { None } else { self.library.changes_since(&self.token)? };
         match since {
             Some(changes) => self.tell_changes(changes, now.clone())?,
             None => self.tell_everything(now.clone())?,
         }
-        self.token = now;
+        // (also when that was found out while it was listed)
+        self.token = if self.again { Vec::new() } else { now };
         Ok(true)
     }
 

@@ -180,7 +180,9 @@ impl Session {
         let mut state = self.linked_state().into_owned();
         let zone = super::zone_name();
         let waiting = self.linked.outbox.assets();
-        for asset in shown.iter().filter(|a| !waiting.contains(a.id.as_str())) {
+        let (later, now_due): (Vec<_>, Vec<_>) = shown.iter().partition(|a| waiting.contains(a.id.as_str()));
+        let later: Vec<String> = later.into_iter().map(|a| a.id.clone()).collect();
+        for asset in now_due {
             if let Some(open) = state.open.get_mut(&asset.id) {
                 (open.content, open.size) = (content(asset), (asset.width, asset.height));
             }
@@ -198,6 +200,9 @@ impl Session {
                 }
             }
         }
+        // What was not taken in is read again after the changes that wait: none of them need be a change of the photo that
+        // the provider tells of.
+        self.linked.outbox.read_later(later);
         // Set aside, not dropped: an asset recovered there comes back under the same
         // identifier, and with it LightCraft's own marks.
         let mut gone: HashSet<String> = batch.deleted.into_iter().collect();
@@ -240,7 +245,9 @@ impl Session {
             }
         }
         // (with a change of an album under way, what was listed before it is out of date; it is listed again after)
-        if let Some(listed) = batch.albums.as_ref().filter(|_| !self.linked.outbox.albums()) {
+        if batch.albums.is_some() && self.linked.outbox.albums() {
+            self.linked.outbox.read_later([]);
+        } else if let Some(listed) = &batch.albums {
             let ops = album_ops(&mut self.catalog, &mut state, listed, &records);
             self.forget_older(&ops);
             self.apply_outside_history(ops)?;
@@ -279,7 +286,7 @@ impl Session {
     /// What the provider stores stays as it has it.
     pub fn apply_linked_original(&mut self, asset: &str, info: crate::media::ProbeInfo) -> Result<()> {
         let Some(p) = self.linked_photo(asset).and_then(|id| self.catalog.photo(id)) else { return Ok(()) };
-        let old = &p.meta;
+        let (id, old) = (p.id, &p.meta);
         let meta = Meta { gps: old.gps, caption: old.caption.clone(), keywords: old.keywords.clone(), ..info.meta };
         let mut ops = Vec::new();
         if meta != *old {
@@ -296,7 +303,9 @@ impl Session {
                 preview_checked: p.preview_checked.clone(),
             });
         }
-        self.apply_outside_history(ops)
+        self.apply_outside_history(ops)?;
+        self.keep_read_facts(id);
+        Ok(())
     }
 
     /// Forget the undo steps when one would bring back what `ops`, from the provider, replace: undoing it would also

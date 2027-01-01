@@ -112,13 +112,16 @@ fn changing(dir: &Dir) -> (Shared, Vec<String>, Session, Live) {
 
 /// Send what waits and apply what comes, as the window does, until the catalog has followed it. What was refused.
 fn settle(s: &mut Session, live: &Live) -> Vec<String> {
-    let mut refused = Vec::new();
+    let (mut refused, mut reading) = (Vec::new(), false);
     let end = Instant::now() + Duration::from_secs(20);
     loop {
         assert!(Instant::now() < end, "it did not settle");
         match s.next_linked_change() {
             Some(Next::Send(change)) => live.change(change),
-            Some(Next::Read(assets)) => live.read(assets),
+            Some(Next::Read(assets)) => {
+                reading = true;
+                live.read(assets);
+            }
             None => {}
         }
         match live.poll() {
@@ -128,13 +131,10 @@ fn settle(s: &mut Session, live: &Live) -> Vec<String> {
                 s.answered_linked_change(&done).unwrap();
             }
             Some(Event::Sync(batch)) => {
-                let again = batch.again;
+                reading &= !batch.again;
                 s.apply_linked(*batch).unwrap();
-                if again && s.linked_waiting() == 0 {
-                    return refused;
-                }
             }
-            Some(Event::UpToDate) if s.linked_waiting() == 0 && refused.is_empty() => return refused,
+            Some(Event::UpToDate) if s.linked.outbox.is_done() && !reading => return refused,
             Some(_) => {}
             None => std::thread::sleep(Duration::from_millis(2)),
         }

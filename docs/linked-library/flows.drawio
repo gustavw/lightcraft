@@ -381,4 +381,54 @@
       </root>
     </mxGraphModel>
   </diagram>
+  <diagram id="diagram-5" name="6. One photo">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1000" pageHeight="750" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="one_title" value="&lt;b&gt;What a photo goes through while it is developed&lt;/b&gt;" style="align=left;strokeColor=none;fillColor=none;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="1" y="0" width="420" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="one_shown" value="&lt;b&gt;Shown&lt;/b&gt;&lt;br&gt;The provider's picture" style="fillColor=#DAE69A;strokeColor=none;rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="1" y="60" width="180" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="one_opening" value="&lt;b&gt;Opening&lt;/b&gt;&lt;br&gt;Its original is fetched. Changes wait" style="fillColor=#D6D8E2;strokeColor=none;rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="460" y="60" width="200" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="one_open" value="&lt;b&gt;Open&lt;/b&gt;&lt;br&gt;LightCraft's own picture" style="fillColor=#D6D8E2;strokeColor=none;rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="840" y="60" width="300" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="one_saving" value="&lt;b&gt;Saving&lt;/b&gt;&lt;br&gt;It can be changed meanwhile" style="fillColor=#CDE2F6;strokeColor=none;rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="840" y="300" width="300" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="one_ask" value="&lt;b&gt;Question&lt;/b&gt;&lt;br&gt;Replace the other edit?" style="fillColor=#FFE6C0;strokeColor=none;rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="1400" y="300" width="180" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="one_left" value="&lt;b&gt;Left&lt;/b&gt;&lt;br&gt;Still LightCraft's picture" style="fillColor=#D6D8E2;strokeColor=none;rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="1" y="300" width="180" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="one_shown-one_opening" style="endArrow=classic;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="one_shown" target="one_opening" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="changed, or shown with a saved edit">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="one_opening-one_open" style="endArrow=classic;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="one_opening" target="one_open" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="the original is here">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="one_open-one_saving" style="endArrow=classic;html=1;exitX=0.15;exitY=1;exitDx=0;exitDy=0;entryX=0.15;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="one_open" target="one_saving" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="1.5 s without a change, or left">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="one_saving-one_ask" style="endArrow=classic;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="one_saving" target="one_ask" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="another program has edited it">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="one_saving-one_open" style="endArrow=classic;html=1;exitX=0.85;exitY=0;exitDx=0;exitDy=0;entryX=0.85;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="one_saving" target="one_open" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="saved, and still in use">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="one_saving-one_left" style="endArrow=classic;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="one_saving" target="one_left" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="saved, and not in use">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="one_left-one_shown" style="endArrow=classic;html=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="one_left" target="one_shown" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="the new picture is here, or 10 s">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
 </mxfile>

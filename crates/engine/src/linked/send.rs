@@ -471,6 +471,14 @@ impl Outbox {
         self.queue.iter().flat_map(|q| q.change.ids()).map(String::as_str).collect()
     }
 
+    /// Read `assets` and the albums once nothing waits any more, if anything does.
+    pub(super) fn read_later(&mut self, assets: impl IntoIterator<Item = String>) {
+        if self.queue.is_empty() {
+            return;
+        }
+        self.again.get_or_insert_default().extend(assets);
+    }
+
     /// Whether a change of an album waits.
     pub(super) fn albums(&self) -> bool {
         self.queue.iter().any(|q| q.makes.is_some() || q.change.album().is_some())

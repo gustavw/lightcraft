@@ -57,6 +57,10 @@ fn open(app: &mut LightcraftApp, p: &Value) -> Result<Value, String> {
     provider.available()?;
     let info = provider.info();
     if linked(&app.session).and_then(|dir| provider_of(&app.session, dir)).is_some_and(|open| open.info().id == info.id) {
+        // (without its thread nothing is under way)
+        if app.linked_library.live.is_some() {
+            super::developing::may_leave(app)?;
+        }
         app.linked_library.library = None; // follow again, after a refusal
         return Ok(Value::Null);
     }

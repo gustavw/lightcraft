@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use lightcraft_catalog::AlbumId;
 use lightcraft_engine::activity::{Cancel, TaskGuard};
 use lightcraft_engine::linked::send::{Changed, Next};
-use lightcraft_engine::linked::worker::{Event, Live};
+use lightcraft_engine::linked::worker::{Event, Live, Wanted};
 use lightcraft_engine::linked::{linked, name_of, provider_of};
 
 use super::commands::Doing;
@@ -154,6 +154,17 @@ fn follow(app: &mut LightcraftApp, ctx: &egui::Context, dir: &std::path::Path) -
     Ok(())
 }
 
+/// Whether the photo of a fetched original was hidden or taken away meanwhile. Then nothing of it is kept.
+fn gone(app: &mut LightcraftApp, wanted: &Wanted) -> bool {
+    if app.session.linked_photo(&wanted.asset).is_some() {
+        return false;
+    }
+    if let Err(e) = std::fs::remove_file(&wanted.file) {
+        log::warn!("linked library: the original of a photo that is gone could not be deleted: {e}");
+    }
+    true
+}
+
 fn apply(app: &mut LightcraftApp, ctx: &egui::Context, event: Event) {
     match event {
         Event::Refused(why) => {
@@ -201,7 +212,8 @@ fn apply(app: &mut LightcraftApp, ctx: &egui::Context, event: Event) {
             app.linked_library.shown.found(&asset, here);
             app.linked_library.developing.found(&asset, ours);
         }
-        Event::Original(asset, info) => {
+        Event::Original(wanted, _) if gone(app, &wanted) => {}
+        Event::Original(Wanted { asset, .. }, info) => {
             app.linked_library.shown.fetched(asset.clone());
             if let Err(e) = app.session.apply_linked_original(&asset, *info) {
                 // stop there: a count of what was fetched must not take this message's place
@@ -211,7 +223,8 @@ fn apply(app: &mut LightcraftApp, ctx: &egui::Context, event: Event) {
                 app.toast_error(ctx, e.to_string());
             }
         }
-        Event::Develop(asset, info, edit) => {
+        Event::Develop(wanted, ..) if gone(app, &wanted) => app.toast_error(ctx, crate::i18n::tr("The photo is no longer there")),
+        Event::Develop(Wanted { asset, .. }, info, edit) => {
             app.linked_library.shown.fetched(asset.clone());
             match app.session.develop_linked(&asset, &info, edit) {
                 // (its settings are on the controls, as when it was left)

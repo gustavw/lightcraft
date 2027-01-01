@@ -184,6 +184,7 @@ impl Session {
             content: photo.content_hash.clone().unwrap_or_default(),
             size: (photo.width, photo.height),
             before: None,
+            asked_with: None,
         };
         if let Some(develop) = &saved {
             open.saved = mark(&kept(develop)?);
@@ -196,6 +197,7 @@ impl Session {
         let mut ops = Vec::new();
         crate::cmd::convert::reload_ops(&self.catalog, id, info, &mut ops, &mut Vec::new(), [id], |_| true);
         self.apply_outside_history(ops)?;
+        self.keep_read_facts(id);
         self.start_linked(id, saved)?;
         Ok(elsewhere)
     }
@@ -236,14 +238,19 @@ impl Session {
         assets.iter().filter_map(|asset| self.linked_photo(asset)).collect()
     }
 
-    /// The edit of `asset` was reverted: the provider shows `now`. An open photo starts over.
+    /// The edit of `asset` was reverted: the provider shows `now`. An open photo starts over, unless
+    /// it was changed meanwhile: then that is what the person wants now.
     pub fn reverted_linked(&mut self, asset: &str, now: EditState) -> Result<()> {
         let known = self.change_linked_state(|state| {
             let open = state.open.get_mut(asset)?;
             (open.revision, open.elsewhere, open.saved) = (now.revision, false, String::new());
-            Some(())
+            Some(open.asked_with.take())
         })?;
-        let id = known.and_then(|()| self.linked_photo(asset));
+        let id = known.as_ref().and_then(|_| self.linked_photo(asset));
+        let settings = id.and_then(|id| self.catalog.photo(id)).and_then(|p| Some(mark(&kept(&p.develop).ok()?)));
+        if known.flatten().is_some_and(|asked| Some(asked) != settings) {
+            return Ok(());
+        }
         match id.filter(|id| self.catalog.photo(*id).is_some_and(|p| is_open(p))) {
             Some(id) => self.start_linked(id, None),
             None => Ok(()),
@@ -252,11 +259,16 @@ impl Session {
 
     /// The edits of `ids` are about to be saved or reverted: what the provider shows will be another picture.
     pub fn expect_linked(&mut self, ids: &[PhotoId]) -> Result<()> {
-        let assets: Vec<String> = ids.iter().filter_map(|id| asset_of(self.catalog.photo(*id)?)).collect();
+        let marked = |id: &PhotoId| {
+            let photo = self.catalog.photo(*id)?;
+            Some((asset_of(photo)?, mark(&kept(&photo.develop).ok()?)))
+        };
+        let assets: Vec<(String, String)> = ids.iter().filter_map(marked).collect();
         self.change_linked_state(|state| {
-            for asset in &assets {
+            for (asset, settings) in &assets {
                 if let Some(open) = state.open.get_mut(asset) {
                     open.before = Some(open.content.clone());
+                    open.asked_with = Some(settings.clone());
                 }
             }
         })
@@ -314,9 +326,14 @@ impl Session {
         let mut open = self.linked_state().open.clone();
         let mut ops = Vec::new();
         let mut closed = 0;
-        for photo in ids.iter().filter_map(|id| self.catalog.photo(*id)).filter(|p| is_open(p)) {
+        for photo in ids.iter().filter_map(|id| self.catalog.photo(*id)) {
             let Some(asset) = asset_of(photo) else { continue };
-            let shown = shown(photo, &library, &asset, &open.remove(&asset).unwrap_or_default());
+            // (a note is there before the photo is open, and would stay after a crash between the two)
+            let known = open.remove(&asset).unwrap_or_default();
+            if !is_open(photo) {
+                continue;
+            }
+            let shown = shown(photo, &library, &asset, &known);
             let id = photo.id;
             ops.extend([
                 Op::SetDevelop { id, settings: shown.develop.clone(), label: "Close".into(), edited: None },

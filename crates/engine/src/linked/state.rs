@@ -92,4 +92,7 @@ pub struct Open {
     /// said yet what it shows now.
     #[serde(skip)]
     pub(super) before: Option<String>,
+    /// The settings when that was asked for.
+    #[serde(skip)]
+    pub(super) asked_with: Option<String>,
 }

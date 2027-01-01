@@ -143,3 +143,23 @@ general.Rel(putback_2, putback_3, "", type="connector", variant=8)
 general.Rel(putback_3, putback_4, "", type="connector", variant=8)
 general.Rel(putback_4, putback_5, "", type="connector", variant=8)
 
+
+---
+page: "6. One photo"
+mode: layered
+---
+
+general.Text(one_title, "<b>What a photo goes through while it is developed</b>")
+general.RoundedRectangle(one_shown, "<b>Shown</b><br>The provider's picture")
+general.RoundedRectangle(one_opening, "<b>Opening</b><br>Its original is fetched. Changes wait")
+general.RoundedRectangle(one_open, "<b>Open</b><br>LightCraft's own picture")
+general.RoundedRectangle(one_saving, "<b>Saving</b><br>It can be changed meanwhile")
+general.RoundedRectangle(one_ask, "<b>Question</b><br>Replace the other edit?")
+general.RoundedRectangle(one_left, "<b>Left</b><br>Still LightCraft's picture")
+general.Rel(one_shown, one_opening, "changed, or shown with a saved edit", type="connector", variant=8)
+general.Rel(one_opening, one_open, "the original is here", type="connector", variant=8)
+general.Rel(one_open, one_saving, "1.5 s without a change, or left", type="connector", variant=8)
+general.Rel(one_saving, one_ask, "another program has edited it", type="connector", variant=8)
+general.Rel(one_saving, one_open, "saved, and still in use", type="connector", variant=8)
+general.Rel(one_saving, one_left, "saved, and not in use", type="connector", variant=8)
+general.Rel(one_left, one_shown, "the new picture is here, or 10 s", type="connector", variant=8)

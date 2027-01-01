@@ -957,6 +957,56 @@ fn a_refused_save_is_said_once_and_tried_again_after_the_next_change() {
     assert!(h.step_until(WAIT, |h| matches!(edit_of(&photos, 0), Edited::Here(_)) && unsaved(h) == Some(false)), "{:?}", h.app.ui.toast);
 }
 
+#[test]
+fn what_is_changed_while_an_edit_is_reverted_stays() {
+    let (_dir, photos, mut h, [id, _]) = in_detail("revert-meanwhile");
+    expose(&mut h, 1.0);
+    assert!(h.step_until(WAIT, |h| photos.edit(|l| l.items[0].edits) == 1 && unsaved(h) == Some(false) && idle(h)));
+    h.app.run(REVERT, json!({"confirmed": true})).unwrap();
+    expose(&mut h, 2.0);
+    assert!(h.step_until(WAIT, |h| photos.edit(|l| l.items[0].edits) == 2 && idle(h)), "{:?}", h.app.ui.toast);
+    assert_eq!(exposure(&h, id), 2.0);
+    assert!(h.step_until(WAIT, |h| matches!(edit_of(&photos, 0), Edited::Here(_)) && unsaved(h) == Some(false)), "{:?}", h.app.ui.toast);
+}
+
+#[test]
+fn another_library_is_not_opened_while_something_would_be_dropped() {
+    let (dir, photos, mut h, [id, _]) = in_detail("leave");
+    let own = json!({"path": dir.0.join("own").to_string_lossy()});
+    h.app.run("photo.rate", json!({"ids": [id], "rating": 4})).unwrap();
+    assert!(h.app.run(crate::linked_library::OPEN, json!({})).is_err(), "nor the same one from the start");
+    assert!(h.step_until(WAIT, |h| h.app.session.linked_waiting() == 0 && photos.edit(|l| l.items[0].asset.rating) == 4));
+    expose(&mut h, 1.0);
+    assert!(h.app.run("app.openLibrary", own.clone()).is_err(), "the change waits for its original");
+    assert!(h.step_until(WAIT, |h| exposure(h, id) == 1.0 && idle(h)));
+    h.step();
+    assert!(h.app.run("app.openLibrary", own.clone()).is_err(), "the edit is saved first");
+    assert!(h.step_until(WAIT, |h| matches!(edit_of(&photos, 0), Edited::Here(_)) && unsaved(h) == Some(false) && idle(h)), "{:?}", h.app.ui.toast);
+    h.app.run("app.openLibrary", own).unwrap();
+}
+
+#[test]
+fn nothing_stays_of_a_photo_that_is_hidden_while_its_original_comes() {
+    let (_dir, photos, mut h, [id, _]) = in_detail("hidden-meanwhile");
+    let library = lightcraft_engine::linked::linked(&h.app.session).unwrap().to_path_buf();
+    let photo = h.app.session.catalog.photo(lightcraft_catalog::PhotoId(id)).unwrap().clone();
+    let file = lightcraft_engine::linked::fetched_path(&library, &photo).unwrap();
+    h.app.run(DEVELOP, json!({})).unwrap();
+    let end = std::time::Instant::now() + WAIT;
+    while !file.exists() {
+        assert!(std::time::Instant::now() < end);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // (the window has not heard of the original when it hears that the photo is hidden)
+    let asset = photos.edit(|l| l.items[0].asset.clone());
+    let hidden = lightcraft_provider::Asset { hidden: true, ..asset };
+    std::fs::rename(&file, file.with_extension("later")).unwrap();
+    h.app.session.apply_linked(lightcraft_engine::linked::sync::Batch { assets: vec![hidden], ..Default::default() }).unwrap();
+    std::fs::rename(file.with_extension("later"), &file).unwrap();
+    assert!(h.step_until(WAIT, idle));
+    assert!(!file.exists());
+}
+
 /// The content of photo `id` as the catalog has it, which is what its picture is shown by.
 fn content(h: &Headless, id: u64) -> String {
     h.app.session.catalog.photo(lightcraft_catalog::PhotoId(id)).unwrap().content_hash.clone().unwrap()

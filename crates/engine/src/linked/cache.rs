@@ -58,7 +58,13 @@ pub struct Fetched {
 
 pub(super) fn serve(library: &dyn PhotoLibrary, asked: &Receiver<Job>, send: &dyn Fn(Event) -> bool) -> Option<()> {
     let sent = |e| send(e).then_some(());
-    while let Ok(job) = asked.recv() {
+    while let Ok(mut job) = asked.recv() {
+        // (the record of a photo that is opened names its original)
+        if let Job::Fetch(fetch) = &mut job
+            && fetch.develop
+        {
+            fetch.keep.extend(fetch.wanted.iter().map(|w| w.file.clone()));
+        }
         let mut done = Fetched::default();
         let (total, cancel) = match &job {
             Job::Fetch(f) => (f.wanted.len(), f.cancel.clone()),
@@ -78,8 +84,8 @@ pub(super) fn serve(library: &dyn PhotoLibrary, asked: &Receiver<Job>, send: &dy
             Job::Fetch(fetch) => {
                 for (n, wanted) in fetch.wanted.iter().enumerate() {
                     match one(library, &fetch, wanted, &|f| at(n, f)) {
-                        Ok((info, None)) => sent(Event::Original(wanted.asset.clone(), Box::new(info)))?,
-                        Ok((info, Some(edit))) => sent(Event::Develop(wanted.asset.clone(), Box::new(info), edit))?,
+                        Ok((info, None)) => sent(Event::Original(wanted.clone(), Box::new(info)))?,
+                        Ok((info, Some(edit))) => sent(Event::Develop(wanted.clone(), Box::new(info), edit))?,
                         Err(FetchError::Cancelled) => done.cancelled = true,
                         Err(why) => {
                             let name = wanted.file.file_name().unwrap_or_default().to_string_lossy().into_owned();
