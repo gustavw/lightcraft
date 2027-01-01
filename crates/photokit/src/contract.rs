@@ -1,4 +1,4 @@
-//! What the guard and the viewer need of Photos, besides the provider interface.
+//! What the guard, the viewer and the live build need of Photos, besides the provider interface.
 
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -48,3 +48,49 @@ pub trait PhotosLibrary: PhotoLibrary + AskAccess {
 
 /// The guard's answer to whether an asset may be written to now ([`crate::guard::Library::clear_write`]).
 pub type Clear<'a> = &'a dyn Fn() -> Result<WritePass<'a>, EditError>;
+
+/// The calls of [`PhotoLibrary`] that only read, handed on to the field `photos`.
+macro_rules! reads_through {
+    ($photos:ident) => {
+        fn asset_ids(&self) -> Result<Vec<String>, String> {
+            self.$photos.asset_ids()
+        }
+        fn assets_by_id(&self, ids: &[String]) -> Result<Vec<lightcraft_provider::Asset>, String> {
+            self.$photos.assets_by_id(ids)
+        }
+        fn favourites(&self) -> Result<Option<Vec<String>>, String> {
+            self.$photos.favourites()
+        }
+        fn albums(&self) -> Result<Vec<lightcraft_provider::Album>, String> {
+            self.$photos.albums()
+        }
+        fn album_assets(&self, album: &str) -> Result<Vec<String>, String> {
+            self.$photos.album_assets(album)
+        }
+        fn change_token(&self) -> Result<Vec<u8>, String> {
+            self.$photos.change_token()
+        }
+        fn changes_since(&self, token: &[u8]) -> Result<Option<lightcraft_provider::Changes>, String> {
+            self.$photos.changes_since(token)
+        }
+        fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, String> {
+            self.$photos.picture(id, long_edge)
+        }
+        fn picture_here(&self, id: &str, long_edge: u32) -> Result<Option<Vec<u8>>, String> {
+            self.$photos.picture_here(id, long_edge)
+        }
+        fn original_here(&self, id: &str) -> Option<bool> {
+            self.$photos.original_here(id)
+        }
+        fn fetch_original(
+            &self,
+            id: &str,
+            to: &std::path::Path,
+            cancel: &std::sync::atomic::AtomicBool,
+            progress: &mut dyn FnMut(f64),
+        ) -> Result<(), lightcraft_provider::FetchError> {
+            self.$photos.fetch_original(id, to, cancel, progress)
+        }
+    };
+}
+pub(crate) use reads_through;

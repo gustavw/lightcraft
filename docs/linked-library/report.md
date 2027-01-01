@@ -128,7 +128,8 @@ to say how scrolling through the photos that are only in iCloud feels.**
 
 - **Windows, Linux and the web build** with these changes.
 - **A screen reader** on what is new.
-- **Writing to a person's own library.** No build can do it.
+- **Writing to a person's own library.** The live build can, for at most 20 photos in one album. It has passed its tests on
+  the stand-in library and has not been tried with Photos.
 
 ## Known limits
 
@@ -148,6 +149,7 @@ to say how scrolling through the photos that are only in iCloud feels.**
 | Test build | `tools/photos-test-app.sh FOLDER lightcraft`, for the test account |
 | Trial program | `tools/photos-test-app.sh FOLDER` |
 | Viewer, which can't change anything | `tools/photos-test-app.sh FOLDER viewer`, in the account it is for |
+| Live, which can change up to 20 photos in the album `LightCraft Live` | `tools/photos-test-app.sh FOLDER live`, in the account it is for |
 
 The script starts none of them, and neither should an agent. `FOLDER` has to exist.
 

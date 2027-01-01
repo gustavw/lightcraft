@@ -136,13 +136,22 @@
           <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
         </mxCell>
         <mxCell id="code_pk_guard" value="Guard" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
-          <mxGeometry x="500.0" y="60.0" width="242.0" height="144.0" as="geometry" />
+          <mxGeometry x="500.0" y="60.0" width="242.0" height="188.0" as="geometry" />
         </mxCell>
         <mxCell id="photokit_contract" value="contract.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_guard">
           <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
         </mxCell>
         <mxCell id="photokit_guard" value="guard.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_guard">
           <mxGeometry x="12.0" y="82.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_personal" value="personal.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_guard">
+          <mxGeometry x="12.0" y="126.0" width="200.0" height="32.0" as="geometry" />
+        </mxCell>
+        <mxCell id="code_pk_live" value="Live" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
+          <mxGeometry x="250.0" y="288.0" width="242.0" height="100.0" as="geometry" />
+        </mxCell>
+        <mxCell id="photokit_guard_live" value="live.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_live">
+          <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
         </mxCell>
         <mxCell id="code_pk_standin" value="Stand-in" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
           <mxGeometry x="250.0" y="174.0" width="242.0" height="100.0" as="geometry" />
@@ -151,7 +160,7 @@
           <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />
         </mxCell>
         <mxCell id="code_pk_viewer" value="Viewer" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
-          <mxGeometry x="500.0" y="218.0" width="242.0" height="100.0" as="geometry" />
+          <mxGeometry x="500.0" y="262.0" width="242.0" height="100.0" as="geometry" />
         </mxCell>
         <mxCell id="photokit_viewer" value="viewer.rs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="code_pk_viewer">
           <mxGeometry x="12.0" y="38.0" width="200.0" height="32.0" as="geometry" />

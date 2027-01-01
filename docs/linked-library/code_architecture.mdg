@@ -57,6 +57,9 @@ general.VerticalContainer(code_pk_entry, "Entry"):
 general.VerticalContainer(code_pk_guard, "Guard"):
     general.RoundedRectangle(photokit_contract, "contract.rs")
     general.RoundedRectangle(photokit_guard, "guard.rs")
+    general.RoundedRectangle(photokit_personal, "personal.rs")
+general.VerticalContainer(code_pk_live, "Live"):
+    general.RoundedRectangle(photokit_guard_live, "live.rs")
 general.VerticalContainer(code_pk_standin, "Stand-in"):
     general.RoundedRectangle(photokit_standin, "standin.rs")
 general.VerticalContainer(code_pk_viewer, "Viewer"):

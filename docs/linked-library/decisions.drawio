@@ -1,6 +1,6 @@
 <mxfile host="app.diagrams.net" modified="2024-01-01T00:00:00.000Z" agent="mdg-drawio" type="device">
   <diagram id="diagram-0" name="Decisions">
-    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1062" pageHeight="797" math="0" shadow="0">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1206" pageHeight="904" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -8,7 +8,7 @@
           <mxGeometry x="0.0" y="0.0" width="900.0" height="34.0" as="geometry" />
         </mxCell>
         <mxCell id="safety" value="Nothing is lost" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
-          <mxGeometry x="0.0" y="60.0" width="322.0" height="504.0" as="geometry" />
+          <mxGeometry x="0" y="60" width="322" height="568" as="geometry" />
         </mxCell>
         <mxCell id="d01" value="D01: Photos is reached through PhotoKit only" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="safety">
           <mxGeometry x="12.0" y="38.0" width="280.0" height="52.0" as="geometry" />
@@ -30,6 +30,9 @@
         </mxCell>
         <mxCell id="d15" value="D15: No change is asked for without a receipt" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="safety">
           <mxGeometry x="12.0" y="422.0" width="280.0" height="52.0" as="geometry" />
+        </mxCell>
+        <mxCell id="d16" value="D16: In a person's own library, only the photos of one small album can be changed" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DADCE0;" vertex="1" parent="safety">
+          <mxGeometry x="12" y="486" width="280" height="52" as="geometry" />
         </mxCell>
         <mxCell id="shape" value="The parts stay apart" style="swimlane;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#CFE3F7;strokeColor=#5F6368;" vertex="1" parent="1">
           <mxGeometry x="330.0" y="60.0" width="322.0" height="312.0" as="geometry" />

@@ -6,23 +6,33 @@
 #
 # With `viewer`, build LightCraft to look at the photos of the person who runs this script. It can't
 # change them (crates/photokit/src/viewer.rs), and keeps its settings and libraries in a folder of its
-# own, away from an installed LightCraft. This script starts none of them.
+# own, away from an installed LightCraft.
 #
-#   tools/photos-test-app.sh FOLDER [lightcraft|viewer]
+# With `live`, build the same with a folder of its own, but able to change the photos of the album
+# "LightCraft Live" (crates/photokit/src/guard/live.rs). This script starts none of them.
+#
+#   tools/photos-test-app.sh FOLDER [lightcraft|viewer|live]
 set -eu
-usage() { echo "usage: $0 EXISTING_FOLDER [lightcraft|viewer]" >&2; exit 2; }
+usage() { echo "usage: $0 EXISTING_FOLDER [lightcraft|viewer|live]" >&2; exit 2; }
 [ -d "${1:-}" ] || usage
-case "${2:-}" in ""|lightcraft|viewer) ;; *) usage ;; esac
+case "${2:-}" in ""|lightcraft|viewer|live) ;; *) usage ;; esac
 out=$(cd "$1" && pwd)
 cd "$(dirname "$0")/.."
 bundle=io.github.gustavw.lightcraft-photos-test
 why="Shows and edits the photos of the disposable LightCraft test library."
 environment=
-if [ "${2:-}" = viewer ]; then
-    name="LightCraft Viewer for Apple Photos" program=lightcraft built=lightcraft
-    bundle=io.github.gustavw.lightcraft-photos-viewer
-    why="Shows your photos. This build of LightCraft can not change them."
-    own="$HOME/Library/Application Support/LightCraft Photos Viewer"
+if [ "${2:-}" = viewer ] || [ "${2:-}" = live ]; then
+    program=lightcraft built=lightcraft
+    if [ "$2" = viewer ]; then
+        name="LightCraft Viewer for Apple Photos" folder="LightCraft Photos Viewer"
+        bundle=io.github.gustavw.lightcraft-photos-viewer
+        why="Shows your photos. This build of LightCraft can not change them."
+    else
+        name="LightCraft Live for Apple Photos" folder="LightCraft Photos Live"
+        bundle=io.github.gustavw.lightcraft-photos-live
+        why="Shows your photos, and changes those you put in the album LightCraft Live. It deletes nothing."
+    fi
+    own="$HOME/Library/Application Support/$folder"
     case "$own" in *[\&\<\>]*) echo "the name of the home folder can't be written in Info.plist" >&2; exit 1 ;; esac
     environment="  <key>LSEnvironment</key><dict>
     <key>LIGHTCRAFT_CONFIG_DIR</key><string>$own/Settings</string>

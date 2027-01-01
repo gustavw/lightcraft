@@ -1,6 +1,8 @@
 use std::cell::Cell;
 use std::path::Path;
 
+use lightcraft_provider::Album;
+
 use super::*;
 use crate::standin::{Cloud, StandIn};
 
@@ -104,6 +106,7 @@ fn a_wrong_process_or_account_never_reaches_photokit() {
 fn this_process_is_refused() {
     assert_eq!(crate::open().err(), Some(Refusal::NotTestBuild));
     assert_eq!(crate::open_viewer().err(), Some(Refusal::NotViewer));
+    assert_eq!(crate::open_live().err(), Some(Refusal::NotLive));
     assert_eq!(crate::set_up(yes()).err(), Some(Refusal::NotTestBuild));
     // the way LightCraft takes
     use lightcraft_provider::Provider;

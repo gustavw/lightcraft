@@ -344,7 +344,7 @@ build of its own that shows the library and can't change it:
 
 - `Viewer` in `crates/photokit/src/viewer.rs` implements reading only. It has no editor and no organizer, and knows
   PhotoKit by traits without any call that writes. Every write in `imp` wants a pass that only the test library's guard
-  gives.
+  (or its submodule, below) gives.
 - It has its own bundle identifier. The test build and an ordinary LightCraft can't open the viewer's library, and the
   viewer can't open the test library.
 - It keeps settings and libraries in `~/Library/Application Support/LightCraft Photos Viewer`, away from an installed
@@ -368,3 +368,18 @@ Measurements are in the [report](linked-library/report.md).
 
 **Bursts and kinds of picture.** Photos shows one photo of a burst and keeps the others, and PhotoKit lists it the same way.
 LightCraft shows that one. Screenshots, panoramas, selfies, bursts and the like are found as smart albums.
+
+### The live build
+
+Status: built, 2027-01-01. **Never opened on any library.** The agent doesn't start it.
+
+`Live` in `crates/photokit/src/guard/live.rs` shows a person's library as the viewer does, and can change the photos of the
+album `LightCraft Live`: edits, rating, favourite, caption, keywords, date and place. The limits are in
+[the specification](../APPLE_PHOTOS_SPEC.md), 3.7. It lies in `guard`, because only that module can make the pass that every
+write in `imp` wants. The kinds of change are listed one by one, so a new kind is refused until it is added there.
+
+- Undo and putting earlier values back are changes too, so they work only while the photo is in the album.
+- A photo in the album is the photo itself and not a copy. Changing it changes it everywhere in Photos.
+- Developing a photo fetches its original from iCloud.
+
+Build it with `tools/photos-test-app.sh FOLDER live`.

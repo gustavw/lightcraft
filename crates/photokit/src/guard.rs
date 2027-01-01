@@ -19,9 +19,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use lightcraft_provider::{Ability, Album, Asset, Change, Changes, EditError, EditState, Editor, FetchError, Organizer, PhotoLibrary, Settings};
+use lightcraft_provider::{Ability, Change, EditError, EditState, Editor, Organizer, PhotoLibrary, Settings};
 
-use crate::{Access, PhotosLibrary};
+use crate::{Access, PhotosLibrary, personal};
+
+pub mod live;
 
 /// The bundle identifier of the test build.
 pub const TEST_BUNDLE: &str = "io.github.gustavw.lightcraft-photos-test";
@@ -48,7 +50,7 @@ pub trait Host {
     fn has_usage_description(&self) -> bool;
     /// The account the process runs as, from the system's records and not the environment.
     fn account(&self) -> Option<Account>;
-    /// Whether it was started with the viewer's own folders for settings and libraries, and not an installed LightCraft's.
+    /// Whether it was started with the own folders of its build for settings and libraries ([`crate::personal`]), and not an installed LightCraft's.
     fn has_own_settings(&self) -> bool;
 }
 
@@ -58,6 +60,8 @@ pub enum Refusal {
     NotTestBuild,
     /// Not the build that looks at a person's own library ([`crate::viewer`]).
     NotViewer,
+    /// Not the build that may change a few photos in it ([`live`]).
+    NotLive,
     SharedSettings,
     OldMacOs,
     NoUsageDescription,
@@ -72,6 +76,10 @@ pub enum Refusal {
     /// Setup needs an empty library.
     NotEmpty,
     UnknownAsset(String),
+    /// No album, or more than one, with the name of [`personal::ALBUM`].
+    NoLiveAlbum,
+    LiveAlbumTooLarge(usize),
+    NotInLiveAlbum,
     /// Photos refused or failed.
     Photos(String),
 }
@@ -83,6 +91,7 @@ impl Refusal {
             self,
             Self::NotTestBuild
                 | Self::NotViewer
+                | Self::NotLive
                 | Self::SharedSettings
                 | Self::OldMacOs
                 | Self::NoUsageDescription
@@ -99,7 +108,13 @@ impl std::fmt::Display for Refusal {
         match self {
             Self::NotTestBuild => f.write_str("this is not the LightCraft Photos test build"),
             Self::NotViewer => f.write_str("this is not the LightCraft viewer for Apple Photos"),
-            Self::SharedSettings => f.write_str("the viewer has no settings folder of its own; start it by opening the application"),
+            Self::SharedSettings => f.write_str("this build has no settings folder of its own here; start it by opening the application"),
+            Self::NotLive => f.write_str("this is not the build of LightCraft that may change photos in your own library"),
+            Self::NoLiveAlbum => write!(f, "make one album named “{}” in Photos first; only photos in it can be changed here", personal::ALBUM),
+            Self::LiveAlbumTooLarge(n) => {
+                write!(f, "the album “{}” holds {n} photos; with more than {} none can be changed here", personal::ALBUM, personal::MOST)
+            }
+            Self::NotInLiveAlbum => write!(f, "only photos in the album “{}” can be changed here", personal::ALBUM),
             Self::OldMacOs => write!(f, "macOS {MIN_MACOS} or later is needed"),
             Self::NoUsageDescription => f.write_str("this build has no NSPhotoLibraryUsageDescription"),
             Self::WrongAccount => write!(f, "this is not the test account “{TEST_ACCOUNT}”"),
@@ -292,7 +307,8 @@ pub struct Library<P> {
     setup: Setup,
 }
 
-/// Proof that check 6 passed for these assets just now: write operations take it.
+/// Proof that check 6, or that of [`live`], passed for these assets just now: write operations take it. Only this module can
+/// make one.
 #[derive(Debug)]
 pub struct WritePass<'a> {
     ids: Vec<&'a str>,
@@ -417,39 +433,7 @@ impl<P: PhotosLibrary> PhotoLibrary for Library<P> {
     fn check(&self) -> Result<(), String> {
         self.recheck().map_err(|e| e.to_string())
     }
-    fn asset_ids(&self) -> Result<Vec<String>, String> {
-        self.photos.asset_ids()
-    }
-    fn assets_by_id(&self, ids: &[String]) -> Result<Vec<Asset>, String> {
-        self.photos.assets_by_id(ids)
-    }
-    fn favourites(&self) -> Result<Option<Vec<String>>, String> {
-        self.photos.favourites()
-    }
-    fn albums(&self) -> Result<Vec<Album>, String> {
-        self.photos.albums()
-    }
-    fn album_assets(&self, album: &str) -> Result<Vec<String>, String> {
-        self.photos.album_assets(album)
-    }
-    fn change_token(&self) -> Result<Vec<u8>, String> {
-        self.photos.change_token()
-    }
-    fn changes_since(&self, token: &[u8]) -> Result<Option<Changes>, String> {
-        self.photos.changes_since(token)
-    }
-    fn picture(&self, id: &str, long_edge: u32) -> Result<Vec<u8>, String> {
-        self.photos.picture(id, long_edge)
-    }
-    fn picture_here(&self, id: &str, long_edge: u32) -> Result<Option<Vec<u8>>, String> {
-        self.photos.picture_here(id, long_edge)
-    }
-    fn original_here(&self, id: &str) -> Option<bool> {
-        self.photos.original_here(id)
-    }
-    fn fetch_original(&self, id: &str, to: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(f64)) -> Result<(), FetchError> {
-        self.photos.fetch_original(id, to, cancel, progress)
-    }
+    crate::contract::reads_through!(photos);
 }
 
 #[cfg(test)]

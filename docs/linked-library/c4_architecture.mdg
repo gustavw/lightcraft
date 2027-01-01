@@ -107,17 +107,19 @@ direction: TB
 c4.Component_DiagramTitle(photokit_title, "[Components] Apple Photos as a provider", "crates/photokit. An arrow means: imports. Only PhotoKit calls have unsafe code.")
 c4.Container_Boundary(photokit_box, "Apple Photos as a provider"):
     c4.Component(pk_entry, "Entry", "Which build this is, and what it may open.", technology="lib")
-    c4.Component(pk_guard, "Guard", "Six checks, again before every change.", technology="guard, contract")
+    c4.Component(pk_guard, "Guard", "Checks the build, the account and the library.", technology="guard, contract, personal")
     c4.Component(pk_viewer, "Viewer", "Looks at a person's own library. Can't change it.", technology="viewer")
+    c4.Component(pk_live, "Live", "Changes photos of one album in a person's own library.", technology="live")
     c4.Component(pk_calls, "PhotoKit calls", "Reads, edits and changes. The only unsafe code.", technology="imp")
     c4.Component(pk_standin, "Stand-in", "A Photos library for the guard's tests.", technology="standin")
 
 c4.Rel(pk_entry, pk_guard, "Opens the test library through", description="")
 c4.Rel(pk_entry, pk_viewer, "Opens a person's library through", description="")
-c4.Rel(pk_entry, pk_calls, "Hands PhotoKit to the two", description="")
+c4.Rel(pk_entry, pk_live, "Opens it to change a few photos", description="")
+c4.Rel(pk_entry, pk_calls, "Hands PhotoKit to the three", description="")
 c4.Rel(pk_viewer, pk_guard, "Shares its checks of the Mac", description="")
 c4.Rel(pk_calls, pk_guard, "Asks right before a change", description="")
-c4.Rel(pk_calls, pk_viewer, "Asks for its own folders", description="")
+c4.Rel(pk_live, pk_guard, "Gets its passes to write from", description="")
 c4.Rel(pk_standin, pk_guard, "Implements what it needs", description="")
 
 ---
@@ -174,7 +176,9 @@ trace win_cull -> code.window_linked_library_cull : realized-by
 trace pk_entry -> code.photokit_root : realized-by
 trace pk_guard -> code.photokit_guard : realized-by
 trace pk_guard -> code.photokit_contract : realized-by
+trace pk_guard -> code.photokit_personal : realized-by
 trace pk_viewer -> code.photokit_viewer : realized-by
+trace pk_live -> code.photokit_guard_live : realized-by
 trace pk_calls -> code.photokit_imp : realized-by
 trace pk_calls -> code.photokit_imp_albums : realized-by
 trace pk_calls -> code.photokit_imp_assets : realized-by
@@ -191,6 +195,7 @@ trace trial -> code.provider_trial : realized-by
 trace pk_calls -> decisions.d01 : satisfies
 trace pk_guard -> decisions.d02 : satisfies
 trace pk_viewer -> decisions.d03 : satisfies
+trace pk_live -> decisions.d16 : satisfies
 trace journal -> decisions.d04 : satisfies
 trace send -> decisions.d04 : satisfies
 trace receipts -> decisions.d15 : satisfies

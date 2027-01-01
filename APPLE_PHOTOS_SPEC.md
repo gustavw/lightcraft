@@ -6,8 +6,8 @@
   [docs/apple-photos-integration.md](docs/apple-photos-integration.md) and
   [docs/photo-provider-design.md](docs/photo-provider-design.md)
 - **Next step:** the user has tried the build of Phase 6 in the test account, and the viewer (3.6) on their own library with
-  iCloud Photos. Whether a build may write to that library is the user's decision, and it needs a checked backup first
-  (3.6). On 1 January 2027 the computer had no Time Machine disk set up. Live Photos are left for later.
+  iCloud Photos. The live build (3.7) is the next to try, and only the user starts it.
+  Live Photos are left for later.
 
 MUST, SHOULD and MAY are used as in RFC 2119. `AGENTS.md` applies to all work. Section 3 takes precedence over every
 functional requirement.
@@ -150,7 +150,21 @@ which MUST NOT be able to change the library:
 - It has its own bundle identifier, and its own folder for settings and libraries.
 - It opens no other library and no files on disk, and ends at once when it is started without its own folder.
 - **Only the user starts it.** Section 3.1 still holds for the agent, for tests and for every other build.
-- Writing to the user's own library is a later decision of the user's. It needs a recent backup, and starts with few photos.
+
+### 3.7 Live build: a few photos in the user's own library
+
+Decided by the user on 1 January 2027. A backup of their own was first a condition. The user has chosen to do without one
+and relies on iCloud Photos and on PhotoKit. iCloud Photos is not a backup: it carries every change to all devices (3.0).
+The build therefore has narrow limits, in the PhotoKit crate and not only in the window:
+
+- It MUST change only photos that are in the one album named `LightCraft Live`, which the user makes and fills in Photos.
+  With no such album, two of them, or more than 20 photos in it, nothing is changed.
+- It MUST NOT delete anything, and MUST NOT make, change or fill albums.
+- All of this is checked again right before every change.
+- It has its own bundle identifier and folders, as the viewer has, and opens no other library and no files on disk.
+- **Only the user starts it.** Section 3.1 still holds for the agent, for tests and for every other build.
+- The user is advised to fill the album with duplicates (Image > Duplicate 1 Photo in Photos).
+- Wider limits are a new decision of the user's.
 
 ## 4. Starting point
 

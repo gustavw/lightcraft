@@ -15,6 +15,6 @@ pub fn register(app: &mut lightcraft_ui_egui::LightcraftApp) {
     app.session.linked.providers.push(std::sync::Arc::new(lightcraft_photokit::ApplePhotos));
     if lightcraft_photokit::is_guarded_build() {
         app.session.apple_photos = None;
-        app.session.linked.only = lightcraft_photokit::is_viewer();
+        app.session.linked.only = lightcraft_photokit::is_personal_build();
     }
 }
