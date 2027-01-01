@@ -12,7 +12,7 @@ use lightcraft_engine::linked::edit::Closing;
 use lightcraft_engine::linked::{asset_of, edit, policy};
 use serde_json::{Value, json};
 
-use super::commands::{Doing, idle, originals, question, save_by_itself};
+use super::commands::{Doing, idle, originals, question, save_by_itself, save_hidden};
 use super::rules::keeps_edits;
 use super::{CLEAR, CLOSE, DELETE, DEVELOP, FETCH, Question, REVERT, SAVE, is_open, name};
 use crate::LightcraftApp;
@@ -208,6 +208,9 @@ pub(super) fn tick(app: &mut LightcraftApp, ctx: &egui::Context) {
     if app.session.interaction_serial().is_some() || idle(app).is_err() {
         return;
     }
+    if save_hidden(app, ctx) {
+        return;
+    }
     if let Some(held) = app.linked_library.developing.held.front_mut() {
         held.fetching = true;
         let ids = held.ids.clone();
@@ -237,7 +240,7 @@ pub(super) fn tick(app: &mut LightcraftApp, ctx: &egui::Context) {
 /// Keep a command that needs the thread for originals while that saves an edit by itself: the person didn't start that, and
 /// should not be told to wait for it. `None`: it can run now.
 pub(super) fn after_saving(app: &mut LightcraftApp, id: &str, p: &Value) -> Option<Result<Value, String>> {
-    let saves = app.linked_library.originals.as_ref().is_some_and(|(doing, ..)| *doing == Doing::SaveByItself);
+    let saves = app.linked_library.originals.as_ref().is_some_and(|(doing, ..)| matches!(doing, Doing::SaveByItself | Doing::SaveHidden));
     // (a revert asks first, which needs no waiting)
     let asks = id == REVERT && p.get("confirmed").and_then(Value::as_bool) != Some(true);
     if !saves || asks || ![CLEAR, CLOSE, DELETE, DEVELOP, FETCH, REVERT, SAVE].contains(&id) {
@@ -329,7 +332,7 @@ pub(super) fn opened(app: &mut LightcraftApp, ctx: &egui::Context) {
             return app.toast_error(ctx, why);
         }
     }
-    if elsewhere {
+    if elsewhere && !edited {
         let text = crate::i18n::tr_format!("Its edit in {name} was made by another program: you start from the original", name = name(app));
         app.toast(ctx, text);
     } else if edited && lost {
@@ -453,6 +456,9 @@ pub fn before_quitting(app: &mut LightcraftApp) -> Option<String> {
     if idle && !app.linked_library.developing.held.is_empty() {
         return Some(crate::i18n::tr("Fetching originals").into());
     }
+    if app.linked_library.live.is_some() && app.session.hidden_edits_wait() {
+        return Some(crate::i18n::tr_format!("Saving to {name}", name = name(app)));
+    }
     if idle && is_open(app) {
         let unsaved = app.session.developing_linked().into_iter().filter(|id| app.session.unsaved_linked(*id));
         let ids: Vec<PhotoId> = unsaved.filter(|id| untried(app, *id) && app.session.linked_elsewhere(&[*id]).is_empty()).collect();
@@ -471,11 +477,13 @@ pub fn before_quitting(app: &mut LightcraftApp) -> Option<String> {
 /// Refuse to open another library while changes wait for the provider of this one, or for an original, or an edit is about
 /// to be saved. One that can't be saved, or whose crop is not done, stays in LightCraft.
 pub fn may_leave(app: &LightcraftApp) -> Result<(), String> {
-    use Doing::{Delete, Revert, Save, SaveByItself};
+    use Doing::{Delete, Revert, Save, SaveByItself, SaveHidden};
     let waits = "wait until your edit has been saved before switching libraries";
     match app.linked_library.originals.as_ref().map(|(doing, ..)| *doing) {
-        Some(Save | SaveByItself) => return Err(waits.into()),
+        Some(Save | SaveByItself | SaveHidden) => return Err(waits.into()),
         Some(Revert | Delete) => return Err("wait until your changes have been made before switching libraries".into()),
+        // (without the threads nothing saves it, and its settings are noted)
+        _ if app.linked_library.live.is_some() && app.session.hidden_edits_wait() => return Err(waits.into()),
         _ => {}
     }
     if !app.linked_library.developing.held.is_empty() {

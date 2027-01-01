@@ -33,7 +33,7 @@ pub fn is_open(photo: &Photo) -> bool {
 }
 
 /// Settings as they are kept with an edit.
-fn kept(develop: &DevelopSettings) -> Result<Vec<u8>> {
+pub(super) fn kept(develop: &DevelopSettings) -> Result<Vec<u8>> {
     let kept = json!({"app": "LightCraft", "develop": develop});
     serde_json::to_vec(&kept).map_err(|e| EngineError::Other(e.to_string()))
 }
@@ -46,7 +46,7 @@ fn read(settings: &Settings) -> Option<DevelopSettings> {
     serde_json::from_value(kept.get_mut("develop")?.take()).ok()
 }
 
-fn mark(data: &[u8]) -> String {
+pub(super) fn mark(data: &[u8]) -> String {
     lightcraft_preview::hash_bytes(data).to_string()
 }
 
@@ -71,6 +71,11 @@ pub struct Save {
 }
 
 impl Save {
+    /// What it builds on is `revision` now: another edit of ours was saved first.
+    pub(super) fn builds_on(&mut self, revision: String) {
+        self.on = Some(revision);
+    }
+
     /// Render the edit, hand it to the provider and read it back. `Ok` only when it is there.
     pub(super) fn run(self, editor: &dyn Editor, cancel: &AtomicBool) -> std::result::Result<EditState, EditError> {
         let failed = |e: String| EditError::Failed(e);
@@ -189,6 +194,13 @@ impl Session {
         if let Some(develop) = &saved {
             open.saved = mark(&kept(develop)?);
         }
+        // What was done before the photo was hidden, and could not be saved then.
+        let hidden = self.linked_state().hidden.get(asset).cloned();
+        let back = hidden.as_ref().and_then(|h| read(&Settings { version: FORMAT.into(), data: h.settings.clone().into_bytes() }));
+        if hidden.as_ref().is_some_and(|h| back.is_some() && h.revision != open.revision) {
+            open.elsewhere = true; // another edit came since: the person is asked before it is replaced
+        }
+        let unsaved = back.is_some().then(|| open.saved.clone());
         // Noted first: a photo that is open without a note can't be saved over what is there.
         self.change_linked_state(|state| state.open.insert(asset.to_owned(), open))?;
         let source = Source::File { path: file.to_string_lossy().into_owned() };
@@ -198,7 +210,15 @@ impl Session {
         crate::cmd::convert::reload_ops(&self.catalog, id, info, &mut ops, &mut Vec::new(), [id], |_| true);
         self.apply_outside_history(ops)?;
         self.keep_read_facts(id);
-        self.start_linked(id, saved)?;
+        self.start_linked(id, back.or(saved))?;
+        if hidden.is_some() {
+            self.change_linked_state(|state| {
+                state.hidden.remove(asset);
+                if let (Some(open), Some(saved)) = (state.open.get_mut(asset), unsaved) {
+                    open.saved = saved;
+                }
+            })?;
+        }
         Ok(elsewhere)
     }
 
@@ -286,18 +306,21 @@ impl Session {
         }
     }
 
-    /// A save of `asset` found that something else has edited it: from now on a save would replace that.
-    pub fn conflict_linked(&mut self, asset: &str) -> Result<()> {
+    /// A save of `asset` found that something else has edited it: from now on a save would replace that. `revision`: that
+    /// edit, which is the one the person is asked about.
+    pub fn conflict_linked(&mut self, asset: &str, revision: Option<String>) -> Result<()> {
         self.change_linked_state(|state| {
             if let Some(open) = state.open.get_mut(asset) {
                 open.elsewhere = true;
+                open.revision = revision.unwrap_or_else(|| open.revision.clone());
             }
         })
     }
 
-    /// Originals that must stay in the cache: those of the open photos.
+    /// Originals that must stay in the cache: those of the open photos, and of hidden ones until their edit is saved.
     pub fn linked_in_use(&self) -> std::collections::HashSet<std::path::PathBuf> {
-        self.catalog.photos().filter(|p| is_open(p)).filter_map(|p| p.library_file().map(Into::into)).collect()
+        let open = self.catalog.photos().filter(|p| is_open(p)).filter_map(|p| p.library_file().map(Into::into));
+        open.chain(self.linked_state().hidden.values().filter_map(|h| h.original.clone())).collect()
     }
 
     /// Of open photos `ids`, those whose save would replace an edit made by something else.
@@ -370,20 +393,13 @@ impl Session {
         if done.is_empty() { Ok(0) } else { self.close_linked(&done) }
     }
 
-    /// Set up saving the edits of open photos `ids`. With `replace`, an edit made by something else goes.
+    /// Set up saving the edits of open photos `ids`. With `replace`, an edit made by something else goes, but not one that
+    /// came after the one that is known: nobody has agreed to that.
     pub fn save_linked(&mut self, ids: &[PhotoId], replace: bool) -> Result<Vec<Save>> {
         let library = self.linked_library()?;
         let open_photos = self.linked_state().open.clone();
         let name = name_of(&library);
         let other = |e: String| EngineError::Other(e);
-        let options = ExportOptions {
-            format: ExportFormat::Jpeg,
-            quality: QUALITY,
-            metadata: MetadataPolicy::All,
-            color_space: lightcraft_pipeline::OutputSpace::DisplayP3,
-            hdr: false,
-            ..ExportOptions::default()
-        };
         let mut saves = Vec::new();
         for id in ids {
             let Some(photo) = self.catalog.photo(*id).cloned() else { continue };
@@ -394,17 +410,34 @@ impl Session {
             if !replace && open.is_none_or(|o| o.elsewhere) {
                 return Err(other(format!("{}: {name} has an edit that LightCraft didn't make. Saving would replace it.", photo.file_name)));
             }
-            // without its original, the picture would be made from a small stand-in
-            if !fetched_path(&library, &photo).is_some_and(|f| f.exists()) {
-                return Err(other(format!("{}: its original has to be fetched again first", photo.file_name)));
-            }
-            let settings = Settings { version: FORMAT.into(), data: kept(&photo.develop)? };
-            let export = crate::export::prepare_export(self, *id, &options, 1).map_err(other)?;
-            let on = open.filter(|_| !replace).map(|o| o.revision.clone());
-            saves.push(Save { asset, file_name: photo.file_name.clone(), export, settings, on });
+            let on = open.filter(|o| !replace || o.elsewhere).map(|o| o.revision.clone());
+            saves.push(self.set_up_save(*id, on)?);
         }
         self.expect_linked(ids)?;
         Ok(saves)
+    }
+
+    /// Set up saving the edit of open photo `id` over revision `on`.
+    pub(super) fn set_up_save(&mut self, id: PhotoId, on: Option<String>) -> Result<Save> {
+        let library = self.linked_library()?;
+        let other = |e: String| EngineError::Other(e);
+        let photo = self.catalog.photo(id).cloned().ok_or_else(|| other("the photo is gone".into()))?;
+        let asset = asset_of(&photo).ok_or_else(|| other("not a linked photo".into()))?;
+        // without its original, the picture would be made from a small stand-in
+        if !fetched_path(&library, &photo).is_some_and(|f| f.exists()) {
+            return Err(other(format!("{}: its original has to be fetched again first", photo.file_name)));
+        }
+        let options = ExportOptions {
+            format: ExportFormat::Jpeg,
+            quality: QUALITY,
+            metadata: MetadataPolicy::All,
+            color_space: lightcraft_pipeline::OutputSpace::DisplayP3,
+            hdr: false,
+            ..ExportOptions::default()
+        };
+        let settings = Settings { version: FORMAT.into(), data: kept(&photo.develop)? };
+        let export = crate::export::prepare_export(self, id, &options, 1).map_err(other)?;
+        Ok(Save { asset, file_name: photo.file_name.clone(), export, settings, on })
     }
 
     /// The edit of `asset` was saved: the provider now shows `state`.

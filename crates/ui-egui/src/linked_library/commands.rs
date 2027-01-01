@@ -7,7 +7,7 @@ use lightcraft_catalog::{Photo, PhotoId};
 use lightcraft_engine::activity::{Cancel, Unit};
 use lightcraft_engine::linked::cache::{DEFAULT_LIMIT, Fetch, Fetched, Job};
 use lightcraft_engine::linked::edit;
-use lightcraft_engine::linked::provider::Ability;
+use lightcraft_engine::linked::provider::{Ability, EditError};
 use lightcraft_engine::linked::worker::Wanted;
 use lightcraft_engine::linked::{asset_of, dir_for, fetched_dir, fetched_path, linked, provider_of};
 use serde_json::{Value, json};
@@ -147,6 +147,42 @@ fn saving(app: &mut LightcraftApp, ids: &[PhotoId], replace: bool, doing: Doing)
     let title = crate::i18n::tr_format!("Saving to {name}", name = name(app));
     start(app, &title, doing, |cancel| Job::Save(saves, cancel))?;
     Ok(json!({"started": ids.len()}))
+}
+
+/// Save the next edit of a photo that was hidden before that was done. Whether one is being saved.
+pub(super) fn save_hidden(app: &mut LightcraftApp, ctx: &egui::Context) -> bool {
+    let Some(save) = app.session.next_hidden_save() else { return false };
+    let title = crate::i18n::tr_format!("Saving to {name}", name = name(app));
+    let begun = save.and_then(|save| start(app, &title, Doing::SaveHidden, |cancel| Job::Save(vec![save], cancel)));
+    match begun {
+        Ok(()) => true,
+        Err(why) => {
+            let failed = vec![(String::new(), why)];
+            hidden_saved(app, ctx, &Fetched { failed, ..Fetched::default() });
+            false
+        }
+    }
+}
+
+/// What [`save_hidden`] began has ended. The photo is not named: it was hidden.
+fn hidden_saved(app: &mut LightcraftApp, ctx: &egui::Context, done: &Fetched) {
+    match app.session.end_hidden_save() {
+        Ok(true) => {}
+        Ok(false) => {
+            log::warn!("linked library: the edit of a hidden photo was not saved");
+            let why = match done.failed.first() {
+                Some((_, why)) => why.clone(),
+                None if done.cancelled => EditError::Cancelled.to_string(),
+                None => EditError::Changed.to_string(),
+            };
+            let text = crate::i18n::tr_format!(
+                "A photo was hidden before its edit was saved: {why}. The settings are kept, and are back when the photo is shown again and you open it",
+                why = why
+            );
+            app.toast_error(ctx, text);
+        }
+        Err(e) => app.toast_error(ctx, e.to_string()),
+    }
 }
 
 /// `linkedLibrary.revert {ids?, confirmed?}`: remove the edits at the provider, so that it shows the originals.
@@ -353,6 +389,8 @@ pub(super) enum Doing {
     Save,
     /// It was not asked for, so what is asked for meanwhile waits for it ([`super::developing::after_saving`]).
     SaveByItself,
+    /// As that, of a photo that was hidden before its edit was saved.
+    SaveHidden,
     Revert,
     Clear,
     Delete,
@@ -375,10 +413,8 @@ fn start(app: &mut LightcraftApp, title: &str, doing: Doing, job: impl FnOnce(Ar
 /// Say how a job for originals went.
 pub(super) fn fetched(app: &mut LightcraftApp, ctx: &egui::Context, done: &Fetched) {
     let Some((job, ..)) = app.linked_library.originals.take() else { return };
-    for asset in &done.conflicts {
-        if let Err(e) = app.session.conflict_linked(asset) {
-            app.toast_error(ctx, e.to_string());
-        }
+    if job == Doing::SaveHidden {
+        return hidden_saved(app, ctx, done);
     }
     super::developing::saved(app);
     say(app, ctx, job, done);
@@ -388,8 +424,9 @@ pub(super) fn fetched(app: &mut LightcraftApp, ctx: &egui::Context, done: &Fetch
 }
 
 fn say(app: &mut LightcraftApp, ctx: &egui::Context, job: Doing, done: &Fetched) {
-    if !done.conflicts.is_empty() {
-        let ids: Vec<PhotoId> = done.conflicts.iter().filter_map(|asset| app.session.linked_photo(asset)).collect();
+    // (not one that was hidden meanwhile: that is told of by itself)
+    let ids: Vec<PhotoId> = done.conflicts.iter().filter_map(|asset| app.session.linked_photo(asset)).collect();
+    if !ids.is_empty() {
         if app.ui.dialog.is_none() {
             let _ = question(app, Question::Replace, &ids);
         } else {
@@ -406,10 +443,12 @@ fn say(app: &mut LightcraftApp, ctx: &egui::Context, job: Doing, done: &Fetched)
     }
     let (provider, n) = (name(app), done.fetched);
     if let Some((photo, why)) = done.failed.first() {
-        log::warn!("linked library: not done: {:?}", done.failed);
+        log::warn!("linked library: not done: {:?}", done.failed.iter().map(|(_, why)| why).collect::<Vec<_>>());
         let n = done.failed.len();
         let text = match job {
-            Doing::Save | Doing::SaveByItself => crate::i18n::tr_format!("Not saved: {n}. {name}: {why}", n = n, name = photo, why = why),
+            Doing::Save | Doing::SaveByItself | Doing::SaveHidden => {
+                crate::i18n::tr_format!("Not saved: {n}. {name}: {why}", n = n, name = photo, why = why)
+            }
             Doing::Delete => crate::i18n::tr_format!("Deleting in {name}: {why}", name = provider, why = why),
             Doing::Revert => crate::i18n::tr_format!("Not reverted: {n}. {name}: {why}", n = n, name = photo, why = why),
             Doing::Fetch | Doing::Develop | Doing::Clear => {
@@ -421,10 +460,13 @@ fn say(app: &mut LightcraftApp, ctx: &egui::Context, job: Doing, done: &Fetched)
     }
     let size = crate::panels::notices::size_words(done.cached);
     let text = match job {
+        Doing::Save | Doing::SaveByItself if n == 0 && done.cancelled => {
+            crate::i18n::tr_format!("Stopped: your edit is not saved to {name}. It is saved with your next change", name = provider)
+        }
         // (the question above says why there is none)
-        Doing::Save if n == 0 && !done.cancelled => return,
+        Doing::Save if n == 0 => return,
         // (after each pause: the row that is shown meanwhile says enough)
-        Doing::SaveByItself => return,
+        Doing::SaveByItself | Doing::SaveHidden => return,
         // what was said of a photo as it was opened stays
         Doing::Develop if !done.cancelled => return,
         Doing::Save => crate::i18n::tr_format!("Saved to {name}: {n}", name = provider, n = n),

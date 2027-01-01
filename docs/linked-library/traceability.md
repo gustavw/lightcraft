@@ -5,7 +5,7 @@ Made by `cargo xtask model --write`. Do not edit it by hand.
 | Container | Component | Files |
 |---|---|---|
 | engine | Culling | `crates/engine/src/linked/cull.rs` |
-| engine | Developing | `crates/engine/src/linked/edit.rs` |
+| engine | Developing | `crates/engine/src/linked/edit.rs`<br>`crates/engine/src/linked/hidden.rs` |
 | engine | Earlier values | `crates/engine/src/linked/journal.rs` |
 | engine | Held by the session | `crates/engine/src/linked/session.rs`<br>`crates/engine/src/linked/status.rs` |
 | engine | Foundation | `crates/engine/src/linked.rs`<br>`crates/engine/src/linked/known.rs`<br>`crates/engine/src/linked/records.rs`<br>`crates/engine/src/linked/state.rs` |

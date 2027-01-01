@@ -206,17 +206,37 @@ a time, and the window applies what both tell. So these can overlap. Each row ha
 | An edit is saved | Another program edits it | Neither is lost: LightCraft asks |
 | An edit is saved by itself | Revert or Close is asked for | It waits for the save |
 | A photo is reverted | It is changed here | The change stays, and is saved |
-| An original is fetched | The photo is hidden there | Its original is deleted |
+| An original is fetched | The photo is hidden there | Its original is deleted, and a change that waited for it is said to be lost |
+| An edit is not saved yet | The photo is hidden there | It is gone here at once, and its edit is saved first. See below |
+| An edit is saved or reverted | The photo is hidden there | What was wanted last is what it ends as |
+| The edit of a hidden photo is not saved yet | The photo is deleted there | The edit goes too |
+| Whether to replace another edit is asked | There comes a newer one | It is asked about again: the yes was not for that one |
+| An edit is saved by itself | That is stopped in the list of activities | LightCraft says that it isn't saved |
 | Several photos are opened | The originals take more than their limit | Those that are opened stay |
 | Anything waits or is saved | Another library is opened | Refused until it is done |
 | The original was read | A caption is undone | What the file says stays |
+
+**A photo is hidden before its edit is saved** (`linked/hidden.rs`). Nothing of a hidden photo is kept here, and no edit is
+dropped in silence either:
+
+1. With nothing unsaved, the photo, its pictures and its original go at once.
+2. Otherwise its settings are first noted in `linked.json`. Then the photo goes, and the edit is saved from its original. After
+   that the original and the note go. The photo stays hidden at the provider.
+3. When that fails, or another program has edited the photo, the original goes and the settings stay. LightCraft says so without
+   naming the photo. They are back, and saved as usual, when the photo is shown again and opened.
+4. When the photo is deleted there, the settings go too, also when that happened while LightCraft was closed: the changes since
+   the last time say it, or else the listing of everything. Recovering the photo does not bring them back.
+
+It is not known whether Apple Photos tells of hidden photos while its Hidden album is locked, nor whether it lets an edit of one
+be saved. If it doesn't tell, a hidden photo looks deleted, and is shown in Recently Deleted here. The live build always ends
+at 3: it may only change the photos of one album, and an album is read without its hidden photos.
 
 These are the commands for scripts:
 
 | Command | What it does |
 |---|---|
 | `linkedLibrary.develop {ids?}` | Steps 1 and 2 |
-| `linkedLibrary.save {ids?, replace?}` | Step 3. Asks first when another edit is there, unless `replace` |
+| `linkedLibrary.save {ids?, replace?}` | Step 3. Asks first when another edit is there, unless `replace`. It asks even then about an edit that came after the one it knew of |
 | `linkedLibrary.revert {ids?, confirmed?}` | Step 5. Asks first, unless `confirmed` |
 | `linkedLibrary.close {ids?, discard?}` | Shows the provider's picture again. Asks first when settings would be lost, unless `discard` |
 

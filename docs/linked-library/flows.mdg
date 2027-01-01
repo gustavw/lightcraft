@@ -163,3 +163,22 @@ general.Rel(one_saving, one_ask, "another program has edited it", type="connecto
 general.Rel(one_saving, one_open, "saved, and still in use", type="connector", variant=8)
 general.Rel(one_saving, one_left, "saved, and not in use", type="connector", variant=8)
 general.Rel(one_left, one_shown, "the new picture is here, or 10 s", type="connector", variant=8)
+
+
+---
+page: "7. A hidden photo"
+mode: layered
+---
+
+general.Text(hid_title, "<b>When a photo is hidden at its provider</b>")
+general.RoundedRectangle(hid_hidden, "<b>Hidden there</b><br>Gone here at once")
+general.RoundedRectangle(hid_nothing, "<b>Nothing is kept here</b><br>A saved edit is with the provider")
+general.RoundedRectangle(hid_saving, "<b>Saving</b><br>From its original, without the photo")
+general.RoundedRectangle(hid_settings, "<b>Only its settings are kept</b><br>LightCraft says so")
+general.RoundedRectangle(hid_open, "<b>Open</b><br>With its settings, and saved (page 6)")
+general.Rel(hid_hidden, hid_nothing, "nothing unsaved", type="connector", variant=8)
+general.Rel(hid_hidden, hid_saving, "an unsaved edit", type="connector", variant=8)
+general.Rel(hid_saving, hid_nothing, "saved", type="connector", variant=8)
+general.Rel(hid_saving, hid_settings, "refused, or edited by another program", type="connector", variant=8)
+general.Rel(hid_settings, hid_nothing, "deleted there", type="connector", variant=8)
+general.Rel(hid_settings, hid_open, "shown again there, and opened here", type="connector", variant=8)

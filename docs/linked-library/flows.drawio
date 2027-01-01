@@ -431,4 +431,48 @@
       </root>
     </mxGraphModel>
   </diagram>
+  <diagram id="diagram-6" name="7. A hidden photo">
+    <mxGraphModel dx="1422" dy="794" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="800" pageHeight="600" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="hid_title" value="&lt;b&gt;When a photo is hidden at its provider&lt;/b&gt;" style="align=left;strokeColor=none;fillColor=none;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="1" y="0" width="420" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="hid_hidden" value="&lt;b&gt;Hidden there&lt;/b&gt;&lt;br&gt;Gone here at once" style="fillColor=#DAE69A;strokeColor=none;rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="1" y="60" width="240" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="hid_nothing" value="&lt;b&gt;Nothing is kept here&lt;/b&gt;&lt;br&gt;A saved edit is with the provider" style="fillColor=#DAE69A;strokeColor=none;rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="560" y="60" width="240" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="hid_saving" value="&lt;b&gt;Saving&lt;/b&gt;&lt;br&gt;From its original, without the photo" style="fillColor=#CDE2F6;strokeColor=none;rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="1" y="300" width="240" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="hid_settings" value="&lt;b&gt;Only its settings are kept&lt;/b&gt;&lt;br&gt;LightCraft says so" style="fillColor=#FFE6C0;strokeColor=none;rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="560" y="300" width="240" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="hid_open" value="&lt;b&gt;Open&lt;/b&gt;&lt;br&gt;With its settings, and saved (page 6)" style="fillColor=#D6D8E2;strokeColor=none;rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="1120" y="300" width="240" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="hid_hidden-hid_nothing" style="endArrow=classic;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="hid_hidden" target="hid_nothing" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="nothing unsaved">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="hid_hidden-hid_saving" style="endArrow=classic;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="hid_hidden" target="hid_saving" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="an unsaved edit">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="hid_saving-hid_nothing" style="endArrow=classic;html=1;exitX=0.85;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.85;entryDx=0;entryDy=0;" edge="1" parent="1" source="hid_saving" target="hid_nothing" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="saved">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="hid_saving-hid_settings" style="endArrow=classic;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="hid_saving" target="hid_settings" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="refused, or edited by another program">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="hid_settings-hid_nothing" style="endArrow=classic;html=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="hid_settings" target="hid_nothing" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="deleted there">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="hid_settings-hid_open" style="endArrow=classic;html=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="hid_settings" target="hid_open" mdgVisibility="auto" mdgType="general.Rel" mdgVariant="8" mdgExpectedVisible="1" value="shown again there, and opened here">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
 </mxfile>

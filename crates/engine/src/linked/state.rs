@@ -39,6 +39,9 @@ pub struct State {
     /// By asset, the photos that are open for developing.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) open: BTreeMap<String, Open>,
+    /// By asset, the edits of hidden photos that are not saved ([`super::hidden`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) hidden: BTreeMap<String, Hidden>,
 }
 
 impl State {
@@ -74,6 +77,18 @@ impl State {
         };
         write().map_err(|e| EngineError::Other(format!("{STATE_FILE}: {e}")))
     }
+}
+
+/// All that is kept of a hidden photo whose edit is not saved ([`State::hidden`]).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Hidden {
+    /// Its settings, as they are kept with an edit.
+    pub(super) settings: String,
+    /// The provider's revision that they build on.
+    pub(super) revision: String,
+    /// The original, until the edit has been tried to be saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) original: Option<std::path::PathBuf>,
 }
 
 /// What is known of an open photo besides its record ([`State::open`]).

@@ -28,6 +28,7 @@ pub mod cull;
 pub mod edit;
 #[cfg(not(target_arch = "wasm32"))]
 mod follow;
+mod hidden;
 pub mod journal;
 mod known;
 #[cfg(not(target_arch = "wasm32"))]

@@ -991,9 +991,17 @@ fn nothing_stays_of_a_photo_that_is_hidden_while_its_original_comes() {
     let library = lightcraft_engine::linked::linked(&h.app.session).unwrap().to_path_buf();
     let photo = h.app.session.catalog.photo(lightcraft_catalog::PhotoId(id)).unwrap().clone();
     let file = lightcraft_engine::linked::fetched_path(&library, &photo).unwrap();
+    // (the thread has read it, and only tells of it)
+    let read = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (probe, done) = (h.app.session.media.file_probe.clone().unwrap(), read.clone());
+    h.app.session.media.file_probe = Some(std::sync::Arc::new(move |path: &str| {
+        let info = probe(path);
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        info
+    }));
     h.app.run(DEVELOP, json!({})).unwrap();
     let end = std::time::Instant::now() + WAIT;
-    while !file.exists() {
+    while !read.load(std::sync::atomic::Ordering::Relaxed) {
         assert!(std::time::Instant::now() < end);
         std::thread::sleep(Duration::from_millis(2));
     }
@@ -1005,6 +1013,186 @@ fn nothing_stays_of_a_photo_that_is_hidden_while_its_original_comes() {
     std::fs::rename(file.with_extension("later"), &file).unwrap();
     assert!(h.step_until(WAIT, idle));
     assert!(!file.exists());
+}
+
+/// Hide the first photo at the provider, and have the window hear of it now.
+fn hide(h: &mut Headless, photos: &Shared) {
+    let asset = photos.edit(|l| {
+        let id = l.items[0].asset.id.clone();
+        l.change_elsewhere(&id, |a| a.hidden = true);
+        l.items[0].asset.clone()
+    });
+    h.app.session.apply_linked(lightcraft_engine::linked::sync::Batch { assets: vec![asset], ..Default::default() }).unwrap();
+}
+
+/// The first photo open and changed to `value`, and not saved as its crop is not done. Its original.
+fn not_saved(h: &mut Headless, id: u64, value: f64) -> PathBuf {
+    h.app.ui.right = crate::state::RightPanel::Crop;
+    expose(h, value);
+    assert!(h.step_until(WAIT, |h| unsaved(h) == Some(true) && exposure(h, id) == value && idle(h)), "{:?}", h.app.ui.toast);
+    h.app.session.catalog.photo(lightcraft_catalog::PhotoId(id)).unwrap().library_file().unwrap().into()
+}
+
+/// What the library keeps beside its catalog.
+fn notes(h: &Headless) -> String {
+    let library = lightcraft_engine::linked::linked(&h.app.session).unwrap();
+    std::fs::read_to_string(library.join(lightcraft_engine::linked::STATE_FILE)).unwrap()
+}
+
+/// Show the first photo again and choose it next to the controls. Its identifier now.
+fn show_again(h: &mut Headless, photos: &Shared) -> u64 {
+    // (from the thread that follows, which may have told of older things last)
+    photos.edit(|l| {
+        let id = l.items[0].asset.id.clone();
+        l.change_elsewhere(&id, |a| a.hidden = false);
+    });
+    assert!(h.step_until(WAIT, |h| h.app.session.catalog.photos().any(|p| p.file_name == "a.jpg")));
+    h.app.ui.right = crate::state::RightPanel::Edit;
+    h.app.ui.toast = None;
+    select(h, &["a.jpg"])[0]
+}
+
+fn said(h: &Headless, what: &str) -> bool {
+    h.app.ui.toast.as_ref().is_some_and(|t| t.0.contains(what))
+}
+
+#[test]
+fn an_edit_of_a_photo_that_is_hidden_is_saved_and_nothing_of_it_stays() {
+    let (_dir, photos, mut h, [id, other]) = in_detail("hidden-unsaved");
+    let asset = photos.edit(|l| l.items[0].asset.id.clone());
+    // one without a change leaves at once
+    let untouched = h.app.session.catalog.photo(lightcraft_catalog::PhotoId(other)).unwrap().clone();
+    let original = not_saved(&mut h, id, 1.5);
+    hide(&mut h, &photos);
+    assert!(h.app.session.catalog.photo(lightcraft_catalog::PhotoId(id)).is_none(), "not shown while it is saved");
+    assert!(h.app.run("app.openLibrary", json!({"path": _dir.0.join("own").to_string_lossy()})).is_err(), "it is saved first");
+    assert!(!crate::panels::notices::may_close(&mut h.app), "it is saved first");
+    h.app.quit_prompt = None;
+    assert!(h.step_until(WAIT, |h| matches!(edit_of(&photos, 0), Edited::Here(_)) && idle(h)), "{:?}", h.app.ui.toast);
+    assert!(!original.exists() && !notes(&h).contains(&asset), "{}", notes(&h));
+    assert!(photos.edit(|l| l.items[0].asset.hidden), "it is hidden still");
+    assert!(!said(&h, "hidden"), "{:?}", h.app.ui.toast);
+    assert!(crate::panels::notices::may_close(&mut h.app));
+    assert_eq!(**h.app.session.catalog.photo(lightcraft_catalog::PhotoId(other)).unwrap(), *untouched);
+
+    let id = show_again(&mut h, &photos);
+    assert!(h.step_until(WAIT, |h| exposure(h, id) == 1.5 && unsaved(h) == Some(false)), "{:?}", h.app.ui.toast);
+}
+
+#[test]
+fn an_edit_of_a_hidden_photo_that_cannot_be_saved_is_back_when_it_is_shown_again() {
+    let (_dir, photos, mut h, [id, _]) = in_detail("hidden-refused");
+    let original = not_saved(&mut h, id, 1.5);
+    photos.edit(|l| l.refuses = Some(lightcraft_provider::EditError::Declined));
+    hide(&mut h, &photos);
+    assert!(h.step_until(WAIT, |h| said(h, "hidden") && idle(h)), "{:?}", h.app.ui.toast);
+    assert!(!said(&h, "a.jpg") && !original.exists() && edit_of(&photos, 0) == Edited::No);
+    assert!(crate::panels::notices::may_close(&mut h.app), "nothing more can be done for it");
+
+    photos.edit(|l| l.refuses = None);
+    let id = show_again(&mut h, &photos);
+    assert!(h.step_until(WAIT, |h| said(h, "is back")), "{:?}", h.app.ui.toast);
+    assert_eq!(exposure(&h, id), 1.5);
+    assert!(h.step_until(WAIT, |h| matches!(edit_of(&photos, 0), Edited::Here(_)) && unsaved(h) == Some(false)), "{:?}", h.app.ui.toast);
+}
+
+#[test]
+fn what_is_kept_of_a_hidden_photo_goes_when_it_is_deleted() {
+    let (_dir, photos, mut h, [id, _]) = in_detail("hidden-deleted");
+    let asset = photos.edit(|l| l.items[0].asset.id.clone());
+    not_saved(&mut h, id, 1.5);
+    photos.edit(|l| l.refuses = Some(lightcraft_provider::EditError::Declined));
+    hide(&mut h, &photos);
+    assert!(h.step_until(WAIT, |h| said(h, "hidden") && idle(h)), "{:?}", h.app.ui.toast);
+    assert!(notes(&h).contains(&asset));
+    photos.edit(|l| l.delete_elsewhere(&asset));
+    assert!(h.step_until(WAIT, |h| !notes(h).contains(&asset)), "{}", notes(&h));
+
+    // and a listing of everything finds one that nobody told of
+    let asset = photos.edit(|l| l.items[0].asset.id.clone());
+    select(&mut h, &["b.RW2"]);
+    let id = h.app.session.active().unwrap().0;
+    not_saved(&mut h, id, 1.0);
+    h.app.ui.toast = None;
+    hide(&mut h, &photos);
+    assert!(h.step_until(WAIT, |h| said(h, "hidden") && idle(h)), "{:?}", h.app.ui.toast);
+    assert!(notes(&h).contains(&asset));
+    h.app.session.apply_linked(lightcraft_engine::linked::sync::Batch { all: Some(Default::default()), ..Default::default() }).unwrap();
+    assert!(!notes(&h).contains(&asset), "{}", notes(&h));
+}
+
+#[test]
+fn a_photo_hidden_while_its_edit_is_saved_or_reverted_ends_as_it_was_last_wanted() {
+    let (_dir, photos, mut h, _) = in_detail("hidden-saving");
+    expose(&mut h, 1.0);
+    saves_by_itself(&mut h);
+    expose(&mut h, 2.0);
+    hide(&mut h, &photos);
+    assert!(h.step_until(WAIT, |h| !h.app.session.hidden_edits_wait() && idle(h)), "{:?}", h.app.ui.toast);
+    let id = show_again(&mut h, &photos);
+    assert!(h.step_until(WAIT, |h| unsaved(h) == Some(false) && idle(h)), "{:?}", h.app.ui.toast);
+    assert_eq!(exposure(&h, id), 2.0);
+
+    h.app.ui.right = crate::state::RightPanel::Crop;
+    expose(&mut h, 3.0);
+    h.app.run(REVERT, json!({"confirmed": true})).unwrap();
+    hide(&mut h, &photos);
+    assert!(h.step_until(WAIT, |h| !h.app.session.hidden_edits_wait() && idle(h)), "{:?}", h.app.ui.toast);
+    assert_eq!(edit_of(&photos, 0), Edited::No, "the revert was the last thing that was asked for");
+}
+
+#[test]
+fn another_programs_edit_of_a_hidden_photo_is_not_replaced() {
+    let (_dir, photos, mut h, [id, _]) = in_detail("hidden-elsewhere");
+    not_saved(&mut h, id, 1.5);
+    photos.edit(|l| {
+        let asset = l.items[0].asset.id.clone();
+        l.edit_elsewhere(&asset, &picture(), Edited::Elsewhere);
+    });
+    hide(&mut h, &photos);
+    assert!(h.step_until(WAIT, |h| said(h, "hidden") && idle(h)), "{:?}", h.app.ui.toast);
+    assert!(asked(&h).is_none() && edit_of(&photos, 0) == Edited::Elsewhere);
+    let id = show_again(&mut h, &photos);
+    assert!(h.step_until(WAIT, |h| asked(h) == Some(Question::Replace)), "{:?}", h.app.ui.toast);
+    assert!(exposure(&h, id) == 1.5 && edit_of(&photos, 0) == Edited::Elsewhere);
+}
+
+#[test]
+fn a_rating_given_right_before_a_photo_is_hidden_reaches_the_provider() {
+    let (_dir, photos, mut h, [id, _]) = in_detail("hidden-rated");
+    h.app.run("photo.rate", json!({"ids": [id], "rating": 4})).unwrap();
+    hide(&mut h, &photos);
+    assert!(h.step_until(WAIT, |h| photos.edit(|l| l.items[0].asset.rating) == 4 && h.app.session.linked_waiting() == 0));
+}
+
+#[test]
+fn a_yes_is_only_for_the_edit_that_was_asked_about() {
+    let (_dir, photos, mut h, _) = developing("replace-newer");
+    let another = |photos: &Shared| {
+        photos.edit(|l| {
+            let id = l.items[0].asset.id.clone();
+            l.edit_elsewhere(&id, &picture(), Edited::Elsewhere);
+        });
+    };
+    another(&photos);
+    h.app.run(SAVE, json!({})).unwrap();
+    assert!(h.step_until(WAIT, |h| asked(h) == Some(Question::Replace) && idle(h)), "{:?}", h.app.ui.toast);
+    another(&photos);
+    answer_yes(&mut h);
+    assert!(h.step_until(WAIT, |h| asked(h) == Some(Question::Replace) && idle(h)), "{:?}", h.app.ui.toast);
+    assert_eq!(edit_of(&photos, 0), Edited::Elsewhere);
+    answer_yes(&mut h);
+    assert!(h.step_until(WAIT, |h| unsaved(h) == Some(false)), "{:?}", h.app.ui.toast);
+    assert!(matches!(edit_of(&photos, 0), Edited::Here(_)));
+}
+
+#[test]
+fn stopping_a_save_that_nobody_asked_for_says_that_the_edit_is_not_saved() {
+    let (_dir, photos, mut h, _) = in_detail("stopped");
+    photos.edit(|l| l.refuses = Some(lightcraft_provider::EditError::Cancelled));
+    expose(&mut h, 1.0);
+    assert!(h.step_until(WAIT, |h| said(h, "not saved")), "{:?}", h.app.ui.toast);
+    assert!(unsaved(&h) == Some(true) && edit_of(&photos, 0) == Edited::No);
 }
 
 /// The content of photo `id` as the catalog has it, which is what its picture is shown by.

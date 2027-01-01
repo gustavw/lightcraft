@@ -59,6 +59,9 @@ pub enum Event {
     Develop(Wanted, Box<ProbeInfo>, EditState),
     /// An asset's edit was saved, and is there ([`crate::Session::saved_linked`]).
     Saved(String, EditState),
+    /// An asset's edit was not saved, as something else has edited it: that edit's revision, when it could be read
+    /// ([`crate::Session::conflict_linked`]).
+    Conflict(String, Option<String>),
     /// An asset shows its original again ([`crate::Session::reverted_linked`]).
     Reverted(String, EditState),
     /// A fetch, save or revert ended.

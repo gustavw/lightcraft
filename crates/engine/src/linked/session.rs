@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use super::hidden::Partings;
 use super::known::Known;
 use super::provider::Provider;
 use super::send::Outbox;
@@ -17,6 +18,8 @@ pub struct Linked {
     pub(super) known: Option<Known>,
     /// What was changed here and waits for the provider.
     pub(super) outbox: Outbox,
+    /// Edits of photos that were hidden before they were saved.
+    pub(super) partings: Partings,
     /// Pictures measured for Assisted Culling before the command runs, by the key of their content.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) scores: std::collections::HashMap<String, super::cull::Score>,

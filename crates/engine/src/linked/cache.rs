@@ -112,7 +112,11 @@ pub(super) fn serve(library: &dyn PhotoLibrary, asked: &Receiver<Job>, send: &dy
                             done.fetched += 1;
                             sent(Event::Saved(asset, state))?;
                         }
-                        Ok(Err(EditError::Changed)) => done.conflicts.push(asset),
+                        Ok(Err(EditError::Changed)) => {
+                            let now = editor().ok().and_then(|e| e.state(&asset, &AtomicBool::new(false)).ok());
+                            sent(Event::Conflict(asset.clone(), now.map(|now| now.revision)))?;
+                            done.conflicts.push(asset);
+                        }
                         Ok(Err(EditError::Cancelled)) => done.cancelled = true,
                         Ok(Err(why)) => done.failed.push((name, why.to_string())),
                         Err(why) => done.failed.push((name, why)),

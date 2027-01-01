@@ -10,6 +10,7 @@ general.VerticalContainer(code_cull, "Culling"):
     general.RoundedRectangle(engine_linked_cull, "cull.rs")
 general.VerticalContainer(code_develop, "Developing"):
     general.RoundedRectangle(engine_linked_edit, "edit.rs")
+    general.RoundedRectangle(engine_linked_hidden, "hidden.rs")
 general.VerticalContainer(code_journal, "Earlier values"):
     general.RoundedRectangle(engine_linked_journal, "journal.rs")
 general.VerticalContainer(code_known, "Held by the session"):

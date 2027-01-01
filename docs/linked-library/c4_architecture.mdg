@@ -159,6 +159,7 @@ trace send -> code.engine_linked_send : realized-by
 trace journal -> code.engine_linked_journal : realized-by
 trace receipts -> code.engine_linked_receipts : realized-by
 trace develop -> code.engine_linked_edit : realized-by
+trace develop -> code.engine_linked_hidden : realized-by
 trace policy -> code.engine_linked_policy : realized-by
 trace cull -> code.engine_linked_cull : realized-by
 trace win_open -> code.window_linked_library_open : realized-by

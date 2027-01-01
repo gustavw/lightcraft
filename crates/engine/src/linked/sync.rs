@@ -207,7 +207,7 @@ impl Session {
         // identifier, and with it LightCraft's own marks.
         let mut gone: HashSet<String> = batch.deleted.into_iter().collect();
         if let Some(all) = &batch.all {
-            gone.extend(records.keys().filter(|id| !all.contains(*id)).cloned());
+            gone.extend(records.keys().chain(state.hidden.keys()).filter(|id| !all.contains(*id)).cloned());
         }
         let mut dropped: Vec<PhotoId> = hidden.iter().filter_map(|a| records.remove(&a.id)).collect();
         for id in gone.iter().filter_map(|a| records.get(a)).copied() {
@@ -221,6 +221,9 @@ impl Session {
                 _ => {}
             }
         }
+        self.forget_hidden(&gone, &mut state);
+        // (an edit that is not saved yet is, though its photo goes)
+        self.part_with(&dropped, &mut state)?;
         records.retain(|_, id| !dropped.contains(id));
         if !dropped.is_empty() {
             let gone = dropped.iter().filter_map(|id| asset_of(self.catalog.photo(*id)?)).collect();
@@ -231,7 +234,9 @@ impl Session {
             // (one being developed has a stand-in too, under the name it had while shown)
             let was = asset_of(p).and_then(|a| Some(super::edit::shown(p, &library, &a, &state.open.remove(&a)?)));
             files.extend(was.and_then(|p| super::stand_in_path(self, &p)));
-            files.extend(super::stand_in_path(self, p).into_iter().chain(super::fetched_path(&library, p)));
+            files.extend(super::stand_in_path(self, p));
+            let original = super::fetched_path(&library, p);
+            files.extend(original.filter(|f| state.hidden.values().all(|h| h.original.as_ref() != Some(f))));
             ops.push(Op::RemovePhoto { id: p.id });
             done.removed += 1;
         }

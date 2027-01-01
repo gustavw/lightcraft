@@ -128,9 +128,9 @@ fn refused(app: &mut LightcraftApp, ctx: &egui::Context, done: &Changed) {
     let text = match (&done.refused, done.failed.first()) {
         (Some(why), _) => crate::i18n::tr_format!("Not changed in {name}: {why}", name = name(app), why = why),
         (_, Some((asset, why))) => {
-            log::warn!("linked library: not changed: {:?}", done.failed);
+            log::warn!("linked library: not changed: {:?}", done.failed.iter().map(|(_, why)| why).collect::<Vec<_>>());
             let photo = app.session.linked_photo(asset).and_then(|id| app.session.catalog.photo(id));
-            let photo = photo.map(|p| p.file_name.clone()).unwrap_or_default();
+            let photo = photo.map_or_else(|| crate::i18n::tr("a photo that is no longer shown").into(), |p| p.file_name.clone());
             crate::i18n::tr_format!("Photos not changed: {n}. {name}: {why}", n = done.failed.len(), name = photo, why = why)
         }
         _ => return,
@@ -144,6 +144,7 @@ fn follow(app: &mut LightcraftApp, ctx: &egui::Context, dir: &std::path::Path) -
     };
     // photos left open with nothing unsaved needn't keep their originals
     app.session.close_saved_linked().map_err(|e| e.to_string())?;
+    app.session.stop_hidden_saves().map_err(|e| e.to_string())?;
     let token = app.session.follow_linked(&provider.info()).map_err(|e| e.to_string())?;
     app.session.leave_out_linked_videos().map_err(|e| e.to_string())?;
     let ctx = ctx.clone();
@@ -210,6 +211,8 @@ fn apply(app: &mut LightcraftApp, ctx: &egui::Context, event: Event) {
         }
         Event::Place { asset, here, ours } => {
             app.linked_library.shown.found(&asset, here);
+            // (what could not be saved before it was hidden is as good as an edit there)
+            let ours = ours || app.session.keeps_hidden_edit(&asset);
             app.linked_library.developing.found(&asset, ours);
         }
         Event::Original(wanted, _) if gone(app, &wanted) => {}
@@ -226,7 +229,9 @@ fn apply(app: &mut LightcraftApp, ctx: &egui::Context, event: Event) {
         Event::Develop(wanted, ..) if gone(app, &wanted) => app.toast_error(ctx, crate::i18n::tr("The photo is no longer there")),
         Event::Develop(Wanted { asset, .. }, info, edit) => {
             app.linked_library.shown.fetched(asset.clone());
+            let back = app.session.keeps_hidden_edit(&asset);
             match app.session.develop_linked(&asset, &info, edit) {
+                Ok(_) if back => app.toast(ctx, crate::i18n::tr("Your edit from before this photo was hidden is back")),
                 // (its settings are on the controls, as when it was left)
                 Ok(false) if app.linked_library.developing.comes_back(&asset) => {}
                 Ok(false) => app.toast(ctx, crate::i18n::tr("Open for developing. Your changes are saved as you make them")),
@@ -239,12 +244,17 @@ fn apply(app: &mut LightcraftApp, ctx: &egui::Context, event: Event) {
             }
         }
         Event::Saved(asset, now) => {
-            if let Err(e) = app.session.saved_linked(&asset, &now) {
+            if let Err(e) = app.session.saved_linked(&asset, &now).and_then(|()| app.session.saved_hidden(&asset, &now)) {
+                app.toast_error(ctx, e.to_string());
+            }
+        }
+        Event::Conflict(asset, revision) => {
+            if let Err(e) = app.session.conflict_linked(&asset, revision) {
                 app.toast_error(ctx, e.to_string());
             }
         }
         Event::Reverted(asset, now) => {
-            if let Err(e) = app.session.reverted_linked(&asset, now) {
+            if let Err(e) = app.session.reverted_hidden(&asset, &now).and_then(|()| app.session.reverted_linked(&asset, now)) {
                 app.toast_error(ctx, e.to_string());
             }
         }
