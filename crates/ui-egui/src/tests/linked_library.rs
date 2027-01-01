@@ -1257,6 +1257,27 @@ fn a_photo_shown_next_to_the_controls_has_its_saved_settings() {
 }
 
 #[test]
+fn the_controls_beside_the_grid_keep_and_bring_back_the_settings_too() {
+    let (_dir, photos, mut h, [id, _]) = in_detail("grid-controls");
+    h.app.run("view.photoGrid", json!({})).unwrap();
+    expose(&mut h, 1.5);
+    assert!(h.step_until(WAIT, |h| matches!(edit_of(&photos, 0), Edited::Here(_)) && unsaved(h) == Some(false)), "{:?}", h.app.ui.toast);
+    // however long the person looks at it there, or at the provider's own program
+    assert!(!h.step_until(Duration::from_secs(7), |h| exposure(h, id) != 1.5), "the controls say that nothing is set");
+
+    select(&mut h, &["b.RW2"]);
+    assert!(h.step_until(WAIT, |h| unsaved(h).is_none()), "left like in Detail");
+    select(&mut h, &["a.jpg"]);
+    assert!(h.step_until(WAIT, |h| exposure(h, id) == 1.5 && idle(h)), "{:?}", h.app.ui.toast);
+
+    // with no controls to see it is closed, and is back with them
+    h.app.run("panel.info", json!({})).unwrap();
+    assert!(h.step_until(WAIT, |h| unsaved(h).is_none()));
+    h.app.run("panel.edit", json!({})).unwrap();
+    assert!(h.step_until(WAIT, |h| exposure(h, id) == 1.5), "{:?}", h.app.ui.toast);
+}
+
+#[test]
 fn looking_at_a_photo_opens_nothing_and_a_tool_does() {
     let (_dir, _photos, mut h, _) = in_detail("looking");
     for panel in ["panel.edit", "panel.presets", "panel.crop", "panel.masking", "panel.remove", "panel.info", "panel.edit"] {
@@ -1317,6 +1338,7 @@ fn a_photo_turned_in_the_grid_is_saved_once_nothing_more_is_done() {
     photos.edit(|l| l.items[0].original = picture());
     select(&mut h, &["a.jpg"]);
     h.app.run("view.photoGrid", json!({})).unwrap();
+    h.app.run("panel.info", json!({})).unwrap(); // (with the controls it would stay open)
     h.app.run("photo.rotateRight", json!({})).unwrap();
     assert!(h.step_until(WAIT, |h| matches!(edit_of(&photos, 0), Edited::Here(_)) && unsaved(h).is_none()), "{:?}", h.app.ui.toast);
 }

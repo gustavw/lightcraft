@@ -16,6 +16,7 @@ use super::commands::{Doing, idle, originals, question, save_by_itself, save_hid
 use super::rules::keeps_edits;
 use super::{CLEAR, CLOSE, DELETE, DEVELOP, FETCH, Question, REVERT, SAVE, is_open, name};
 use crate::LightcraftApp;
+use crate::docking::Panel;
 use crate::state::{RightPanel, ViewMode};
 
 /// An edit is saved once it has not changed for this long, or for as long as the last save took if that is more: each is a
@@ -29,7 +30,8 @@ const LONGEST: Duration = Duration::from_secs(10);
 /// the picture from before for a moment.
 const FOR_PICTURE: Duration = Duration::from_secs(10);
 
-/// In the grid no photo is left by going to the next one: there it is closed once nothing has changed for this long.
+/// In the grid without the controls, where a photo is turned for example, it may be long until another one is chosen: there
+/// it is closed once nothing has changed for this long.
 const SETTLED: Duration = Duration::from_secs(5);
 
 /// The most photos that a change opens. More would be a long download that nobody asked for by name.
@@ -266,10 +268,21 @@ pub(super) fn saved(app: &mut LightcraftApp) {
     }
 }
 
+/// Whether the panel that has the controls is on screen. It is beside the grid too, and not only in Detail.
+fn tools_drawn(app: &LightcraftApp) -> bool {
+    crate::docking::drawn_exposed(app, Panel::Tools)
+}
+
+/// Whether the chosen photo's settings can be seen: closed then, it would seem to have none.
+fn settings_drawn(app: &LightcraftApp) -> bool {
+    use RightPanel::{Crop, Edit, Masking, Negative, Profiles, RedEye, Remove};
+    tools_drawn(app) && matches!(app.ui.right, Edit | Profiles | Crop | Remove | Masking | RedEye | Negative)
+}
+
 /// Note which photo is shown next to the controls, and whether it has been open. Every frame, also while something is
 /// saved: one that is closed right after must not come back.
 fn note_looked(app: &mut LightcraftApp) {
-    let controls = app.ui.view == ViewMode::Detail && matches!(app.ui.right, RightPanel::Edit | RightPanel::Profiles);
+    let controls = tools_drawn(app) && matches!(app.ui.right, RightPanel::Edit | RightPanel::Profiles);
     let photo = app.session.active().filter(|_| controls).and_then(|id| app.session.catalog.photo(id));
     let photo = photo.filter(|p| !(p.local || p.deleted || p.is_video())).and_then(|p| Some((p.id, asset_of(p)?, edit::is_open(p))));
     let looked = &mut app.linked_library.developing.looked;
@@ -344,7 +357,7 @@ pub(super) fn opened(app: &mut LightcraftApp, ctx: &egui::Context) {
 
 /// Save the edits of open photos after a pause, and close those that are no longer in use.
 fn leave(app: &mut LightcraftApp, ctx: &egui::Context) {
-    let commits = app.session.commits();
+    let (commits, settings) = (app.session.commits(), settings_drawn(app));
     let developing = &mut app.linked_library.developing;
     if developing.open.as_ref().is_none_or(|o| o.0 != commits) {
         developing.open = Some((commits, Instant::now(), app.session.developing_linked()));
@@ -355,7 +368,7 @@ fn leave(app: &mut LightcraftApp, ctx: &egui::Context) {
         return;
     }
     let left = SETTLED.checked_sub(since.elapsed());
-    let grid = matches!(app.ui.view, ViewMode::PhotoGrid | ViewMode::SquareGrid | ViewMode::People | ViewMode::Map);
+    let grid = !settings && matches!(app.ui.view, ViewMode::PhotoGrid | ViewMode::SquareGrid | ViewMode::People | ViewMode::Map);
     let in_use = |id: &PhotoId| (!grid || left.is_some()) && (app.session.selection.ids.contains(id) || app.session.active() == Some(*id));
     let (used, done): (Vec<PhotoId>, Vec<PhotoId>) = open.iter().copied().partition(in_use);
     if let (true, Some(left)) = (grid, left) {
